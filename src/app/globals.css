@@ -1,0 +1,45 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+  --color-canvas: #080808;
+  --color-surface: #121212;
+  --color-ink-primary: #fafafa;
+  --color-ink-secondary: #a3a3a3;
+  --color-success: #4ade80;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background-color: #080808;
+  color: #fafafa;
+  font-family: var(--font-sans);
+}
+
+.react-flow {
+  --xy-background-color-default: #080808;
+  --xy-controls-button-background-color-default: #121212;
+  --xy-controls-button-background-color-hover-default: #1c1c1c;
+  --xy-controls-button-color-default: #fafafa;
+  --xy-controls-button-color-hover-default: #fafafa;
+  --xy-controls-button-border-color-default: #262626;
+}
+
+.react-flow__controls {
+  box-shadow: none;
+  border: 1px solid #262626;
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.react-flow__attribution {
+  background: transparent;
+  color: #525252;
+  font-size: 10px;
+}
