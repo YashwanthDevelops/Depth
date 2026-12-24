@@ -1,5 +1,21 @@
 import type { PrerequisiteEdge, QuestionRecommendation, RegionName } from "./types";
 
+export const ROADMAP_REGIONS: readonly RegionName[] = [
+  "Foundations",
+  "Array techniques",
+  "Mathematical foundations",
+  "Linear structures",
+  "Recursive and hierarchical structures",
+  "Advanced algorithms",
+] as const;
+
+export interface PrerequisiteTrace {
+  activeTopicId: string | null;
+  directPrerequisiteIds: ReadonlySet<string>;
+  prerequisiteTopicIds: ReadonlySet<string>;
+  tracedEdgeIds: ReadonlySet<string>;
+}
+
 const TOPIC_REGIONS: Record<number, RegionName> = {
   1: "Foundations",
   2: "Foundations",
@@ -76,6 +92,17 @@ export function getTopicRegion(topicNumber: number): RegionName {
   return region;
 }
 
+export function getRegionSlug(region: RegionName): string {
+  return region
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+export function getPrerequisiteEdgeId(edge: PrerequisiteEdge): string {
+  return `edge-${edge.prerequisiteTopicId}-to-${edge.topicId}`;
+}
+
 export function getPrerequisiteTopicIds(
   topicId: string,
   edges: readonly PrerequisiteEdge[] = PREREQUISITE_EDGES,
@@ -83,6 +110,61 @@ export function getPrerequisiteTopicIds(
   return edges
     .filter((edge) => edge.topicId === topicId)
     .map((edge) => edge.prerequisiteTopicId);
+}
+
+export function traceTopicPrerequisites(
+  topicId: string | null,
+  edges: readonly PrerequisiteEdge[] = PREREQUISITE_EDGES,
+): PrerequisiteTrace {
+  const directPrerequisiteIds = new Set<string>();
+  const prerequisiteTopicIds = new Set<string>();
+  const tracedEdgeIds = new Set<string>();
+
+  if (!topicId) {
+    return {
+      activeTopicId: null,
+      directPrerequisiteIds,
+      prerequisiteTopicIds,
+      tracedEdgeIds,
+    };
+  }
+
+  const incomingByTopic = new Map<string, PrerequisiteEdge[]>();
+  for (const edge of edges) {
+    const list = incomingByTopic.get(edge.topicId);
+    if (list) {
+      list.push(edge);
+    } else {
+      incomingByTopic.set(edge.topicId, [edge]);
+    }
+  }
+
+  const queue: string[] = [topicId];
+  const visited = new Set<string>([topicId]);
+
+  while (queue.length > 0) {
+    const currentId = queue.shift()!;
+    const incoming = incomingByTopic.get(currentId) ?? [];
+
+    for (const edge of incoming) {
+      tracedEdgeIds.add(getPrerequisiteEdgeId(edge));
+      if (currentId === topicId && edge.prerequisiteTopicId !== topicId) {
+        directPrerequisiteIds.add(edge.prerequisiteTopicId);
+      }
+      if (!visited.has(edge.prerequisiteTopicId)) {
+        visited.add(edge.prerequisiteTopicId);
+        prerequisiteTopicIds.add(edge.prerequisiteTopicId);
+        queue.push(edge.prerequisiteTopicId);
+      }
+    }
+  }
+
+  return {
+    activeTopicId: topicId,
+    directPrerequisiteIds,
+    prerequisiteTopicIds,
+    tracedEdgeIds,
+  };
 }
 
 export function getQuestionRecommendation(

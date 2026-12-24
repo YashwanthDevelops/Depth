@@ -19,7 +19,11 @@ import {
 } from "lucide-react";
 import { getPrerequisiteTopicIds } from "@/lib/curriculum/roadmap-graph";
 import type { PracticeCurriculum, PrerequisiteEdge } from "@/lib/curriculum/types";
-import type { TopicFlowNode } from "@/lib/roadmap/layout";
+import {
+  isTopicFlowNode,
+  type DependencyFlowEdge,
+  type RoadmapFlowNode,
+} from "@/lib/roadmap/layout";
 import { PracticeCurriculumView } from "@/components/curriculum/practice-curriculum-view";
 import { RoadmapCanvas } from "@/components/roadmap/roadmap-canvas";
 import { Button } from "@/components/ui/button";
@@ -31,7 +35,8 @@ type ShellViewId = "roadmap" | "problems";
 
 interface DepthShellProps {
   curriculum: PracticeCurriculum;
-  initialNodes: TopicFlowNode[];
+  initialNodes: RoadmapFlowNode[];
+  initialEdges: DependencyFlowEdge[];
   prerequisiteEdges: readonly PrerequisiteEdge[];
 }
 
@@ -49,6 +54,7 @@ const RAIL_ITEMS = [
 export function DepthShell({
   curriculum,
   initialNodes,
+  initialEdges,
   prerequisiteEdges,
 }: DepthShellProps) {
   const [activeView, setActiveView] = useState<ShellViewId>("roadmap");
@@ -63,8 +69,10 @@ export function DepthShell({
 
   const selectedTopic = selectedTopicId ? (topicById.get(selectedTopicId) ?? null) : null;
   const recommendedTopic =
-    initialNodes.find((node) => node.data.isRecommended)?.data.topic ??
-    curriculum.topics[0];
+    initialNodes.find(
+      (node): node is Extract<RoadmapFlowNode, { type: "topic" }> =>
+        isTopicFlowNode(node) && node.data.isRecommended,
+    )?.data.topic ?? curriculum.topics[0];
 
   const selectedPrerequisiteTopics = useMemo(() => {
     if (!selectedTopic) {
@@ -198,6 +206,8 @@ export function DepthShell({
           {activeView === "roadmap" ? (
             <RoadmapCanvas
               initialNodes={initialNodes}
+              initialEdges={initialEdges}
+              prerequisiteEdges={prerequisiteEdges}
               selectedTopicId={selectedTopicId}
               onSelectTopic={setSelectedTopicId}
             />
