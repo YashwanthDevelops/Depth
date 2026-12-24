@@ -1,35 +1,61 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, type FocusEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+} from "react";
+import { useReducedMotion } from "motion/react";
 import {
   Background,
   BackgroundVariant,
   Controls,
   MarkerType,
+  Panel,
   ReactFlow,
+  useReactFlow,
   type EdgeTypes,
   type NodeMouseHandler,
   type NodeTypes,
   type OnNodesChange,
 } from "@xyflow/react";
+import { GitBranch, Route } from "lucide-react";
 import { traceTopicPrerequisites } from "@/lib/curriculum/roadmap-graph";
+import {
+  traceStudyPathStep,
+  type StudyPathEdge,
+} from "@/lib/curriculum/study-path";
 import type { PrerequisiteEdge } from "@/lib/curriculum/types";
 import {
+  isStudyStepFlowNode,
   isTopicFlowNode,
   type DependencyFlowEdge,
   type EdgeTraceState,
   type PrerequisiteDepth,
   type RoadmapFlowNode,
+  type RoadmapViewMode,
+  type StudyStepTraceState,
   type TopicTraceState,
 } from "@/lib/roadmap/layout";
+import { cn } from "@/lib/utils";
 import { DependencyEdge } from "./dependency-edge";
 import { RegionNode } from "./region-node";
+import { StudyStepNode } from "./study-step-node";
 import { TopicNode } from "./topic-node";
 
 interface RoadmapCanvasProps {
-  initialNodes: RoadmapFlowNode[];
-  initialEdges: DependencyFlowEdge[];
+  viewMode: RoadmapViewMode;
+  onViewModeChange: (mode: RoadmapViewMode) => void;
+  dependencyNodes: RoadmapFlowNode[];
+  dependencyEdges: DependencyFlowEdge[];
+  studyPathNodes: RoadmapFlowNode[];
+  studyPathEdges: DependencyFlowEdge[];
   prerequisiteEdges: readonly PrerequisiteEdge[];
+  studyPathEdgesModel: readonly StudyPathEdge[];
   selectedTopicId: string | null;
   onSelectTopic: (topicId: string | null) => void;
 }
@@ -37,6 +63,7 @@ interface RoadmapCanvasProps {
 const nodeTypes: NodeTypes = {
   region: RegionNode,
   topic: TopicNode,
+  studyStep: StudyStepNode,
 };
 
 const edgeTypes: EdgeTypes = {
@@ -82,83 +109,182 @@ const EDGE_TRACE_STYLES: Readonly<
   },
 };
 
-function getTopicNodeIdFromElement(element: EventTarget | null): string | null {
+function getInteractiveNodeIdFromElement(element: EventTarget | null): string | null {
   if (!(element instanceof HTMLElement)) {
     return null;
   }
-  const nodeElement = element.closest<HTMLElement>(".react-flow__node-topic[data-id]");
+  const nodeElement = element.closest<HTMLElement>(
+    ".react-flow__node-topic[data-id], .react-flow__node-studyStep[data-id]",
+  );
   return nodeElement?.dataset.id ?? null;
 }
 
+function getFlowNodeTopicId(node: RoadmapFlowNode): string | null {
+  if (isTopicFlowNode(node)) {
+    return node.data.topic.id;
+  }
+  if (isStudyStepFlowNode(node)) {
+    return node.data.step.topicId;
+  }
+  return null;
+}
+
+function RoadmapViewportController({ viewMode }: { viewMode: RoadmapViewMode }) {
+  const { fitView } = useReactFlow();
+  const prefersReducedMotion = useReducedMotion();
+  const previousViewModeRef = useRef<RoadmapViewMode>(viewMode);
+
+  useEffect(() => {
+    if (previousViewModeRef.current === viewMode) {
+      return;
+    }
+    previousViewModeRef.current = viewMode;
+
+    const frameId = requestAnimationFrame(() => {
+      void fitView({
+        padding: 0.08,
+        maxZoom: 1,
+        duration: prefersReducedMotion ? 0 : 180,
+      });
+    });
+
+    return () => cancelAnimationFrame(frameId);
+  }, [fitView, prefersReducedMotion, viewMode]);
+
+  return null;
+}
+
 export function RoadmapCanvas({
-  initialNodes,
-  initialEdges,
+  viewMode,
+  onViewModeChange,
+  dependencyNodes,
+  dependencyEdges,
+  studyPathNodes,
+  studyPathEdges,
   prerequisiteEdges,
+  studyPathEdgesModel,
   selectedTopicId,
   onSelectTopic,
 }: RoadmapCanvasProps) {
-  const [hoveredTopicId, setHoveredTopicId] = useState<string | null>(null);
-  const [focusedTopicId, setFocusedTopicId] = useState<string | null>(null);
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
   const [measuredById, setMeasuredById] = useState<
     ReadonlyMap<string, { width?: number; height?: number }>
   >(() => new Map());
   const pointerFocusingRef = useRef(false);
+  const dependencyTabRef = useRef<HTMLButtonElement>(null);
+  const studyPathTabRef = useRef<HTMLButtonElement>(null);
 
-  const topicIds = useMemo(
-    () => new Set(initialNodes.filter(isTopicFlowNode).map((node) => node.id)),
-    [initialNodes],
+  const baseNodes = viewMode === "dependency" ? dependencyNodes : studyPathNodes;
+  const baseEdges = viewMode === "dependency" ? dependencyEdges : studyPathEdges;
+
+  const nodeTopicIdById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const node of baseNodes) {
+      const topicId = getFlowNodeTopicId(node);
+      if (topicId) {
+        map.set(node.id, topicId);
+      }
+    }
+    return map;
+  }, [baseNodes]);
+
+  const activeHoveredNodeId =
+    hoveredNodeId && nodeTopicIdById.has(hoveredNodeId) ? hoveredNodeId : null;
+  const activeFocusedNodeId =
+    focusedNodeId && nodeTopicIdById.has(focusedNodeId) ? focusedNodeId : null;
+  const tracedNodeId = activeHoveredNodeId ?? activeFocusedNodeId;
+
+  const dependencyTrace = useMemo(
+    () =>
+      viewMode === "dependency"
+        ? traceTopicPrerequisites(tracedNodeId, prerequisiteEdges)
+        : traceTopicPrerequisites(null, prerequisiteEdges),
+    [prerequisiteEdges, tracedNodeId, viewMode],
   );
 
-  const tracedTopicId = hoveredTopicId ?? focusedTopicId;
-
-  const trace = useMemo(
-    () => traceTopicPrerequisites(tracedTopicId, prerequisiteEdges),
-    [prerequisiteEdges, tracedTopicId],
+  const studyPathTrace = useMemo(
+    () =>
+      viewMode === "study-path"
+        ? traceStudyPathStep(tracedNodeId, studyPathEdgesModel)
+        : traceStudyPathStep(null, studyPathEdgesModel),
+    [studyPathEdgesModel, tracedNodeId, viewMode],
   );
+
+  const activeTracedId =
+    viewMode === "dependency" ? dependencyTrace.activeTopicId : studyPathTrace.activeStepId;
 
   const nodes = useMemo<RoadmapFlowNode[]>(
     () =>
-      initialNodes.map((node) => {
+      baseNodes.map((node) => {
         const measured = measuredById.get(node.id);
-        if (!isTopicFlowNode(node)) {
-          return measured ? { ...node, measured } : node;
-        }
+        if (isTopicFlowNode(node)) {
+          let traceState: TopicTraceState = "idle";
+          let prerequisiteDepth: PrerequisiteDepth = null;
 
-        let traceState: TopicTraceState = "idle";
-        let prerequisiteDepth: PrerequisiteDepth = null;
-
-        if (trace.activeTopicId) {
-          if (node.id === trace.activeTopicId) {
-            traceState = "active";
-          } else if (trace.prerequisiteTopicIds.has(node.id)) {
-            traceState = "prerequisite";
-            prerequisiteDepth = trace.directPrerequisiteIds.has(node.id)
-              ? "direct"
-              : "transitive";
-          } else {
-            traceState = "dimmed";
+          if (dependencyTrace.activeTopicId) {
+            if (node.id === dependencyTrace.activeTopicId) {
+              traceState = "active";
+            } else if (dependencyTrace.prerequisiteTopicIds.has(node.id)) {
+              traceState = "prerequisite";
+              prerequisiteDepth = dependencyTrace.directPrerequisiteIds.has(node.id)
+                ? "direct"
+                : "transitive";
+            } else {
+              traceState = "dimmed";
+            }
           }
+
+          return {
+            ...node,
+            ...(measured ? { measured } : {}),
+            selected: node.data.topic.id === selectedTopicId,
+            data: {
+              ...node.data,
+              traceState,
+              prerequisiteDepth,
+            },
+          };
         }
 
-        return {
-          ...node,
-          ...(measured ? { measured } : {}),
-          selected: node.id === selectedTopicId,
-          data: {
-            ...node.data,
-            traceState,
-            prerequisiteDepth,
-          },
-        };
+        if (isStudyStepFlowNode(node)) {
+          let traceState: StudyStepTraceState = "idle";
+
+          if (studyPathTrace.activeStepId) {
+            if (node.id === studyPathTrace.activeStepId) {
+              traceState = "active";
+            } else if (studyPathTrace.neighborStepIds.has(node.id)) {
+              traceState = "neighbor";
+            } else {
+              traceState = "dimmed";
+            }
+          }
+
+          return {
+            ...node,
+            ...(measured ? { measured } : {}),
+            selected: node.data.step.topicId === selectedTopicId,
+            data: {
+              ...node.data,
+              traceState,
+            },
+          };
+        }
+
+        return measured ? { ...node, measured } : node;
       }),
-    [initialNodes, measuredById, selectedTopicId, trace],
+    [baseNodes, dependencyTrace, measuredById, selectedTopicId, studyPathTrace],
   );
 
   const edges = useMemo<DependencyFlowEdge[]>(
     () =>
-      initialEdges.map((edge) => {
-        const traceState: EdgeTraceState = trace.activeTopicId
-          ? trace.tracedEdgeIds.has(edge.id)
+      baseEdges.map((edge) => {
+        const tracedEdgeIds =
+          viewMode === "dependency"
+            ? dependencyTrace.tracedEdgeIds
+            : studyPathTrace.tracedEdgeIds;
+        const traceState: EdgeTraceState = activeTracedId
+          ? tracedEdgeIds.has(edge.id)
             ? "traced"
             : "dimmed"
           : "idle";
@@ -183,13 +309,42 @@ export function RoadmapCanvas({
           },
         };
       }),
-    [initialEdges, trace],
+    [activeTracedId, baseEdges, dependencyTrace.tracedEdgeIds, studyPathTrace.tracedEdgeIds, viewMode],
+  );
+
+  const handleViewModeSwitch = useCallback(
+    (nextMode: RoadmapViewMode) => {
+      if (nextMode === viewMode) {
+        return;
+      }
+      setHoveredNodeId(null);
+      setFocusedNodeId(null);
+      onViewModeChange(nextMode);
+    },
+    [onViewModeChange, viewMode],
+  );
+
+  const handleTabKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLButtonElement>) => {
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        const nextMode: RoadmapViewMode =
+          viewMode === "dependency" ? "study-path" : "dependency";
+        handleViewModeSwitch(nextMode);
+        if (nextMode === "dependency") {
+          dependencyTabRef.current?.focus();
+        } else {
+          studyPathTabRef.current?.focus();
+        }
+      }
+    },
+    [handleViewModeSwitch, viewMode],
   );
 
   const handleNodesChange: OnNodesChange<RoadmapFlowNode> = useCallback(
     (changes) => {
-      let nextSelectedId: string | undefined;
-      let deselectedCurrent = false;
+      let nextSelectedTopicId: string | undefined;
+      const deselectedNodeIds = new Set<string>();
       const dimensionUpdates: Array<[string, { width?: number; height?: number }]> = [];
 
       for (const change of changes) {
@@ -197,13 +352,17 @@ export function RoadmapCanvas({
           dimensionUpdates.push([change.id, change.dimensions]);
           continue;
         }
-        if (change.type !== "select" || !topicIds.has(change.id)) {
+        if (change.type !== "select") {
+          continue;
+        }
+        const topicId = nodeTopicIdById.get(change.id);
+        if (!topicId) {
           continue;
         }
         if (change.selected) {
-          nextSelectedId = change.id;
-        } else if (change.id === selectedTopicId) {
-          deselectedCurrent = true;
+          nextSelectedTopicId = topicId;
+        } else if (topicId === selectedTopicId) {
+          deselectedNodeIds.add(change.id);
         }
       }
 
@@ -222,19 +381,34 @@ export function RoadmapCanvas({
         });
       }
 
-      if (nextSelectedId !== undefined) {
-        onSelectTopic(nextSelectedId);
-      } else if (deselectedCurrent) {
-        onSelectTopic(null);
+      if (nextSelectedTopicId !== undefined) {
+        onSelectTopic(nextSelectedTopicId);
+        return;
+      }
+
+      if (selectedTopicId && deselectedNodeIds.size > 0) {
+        const currentTopicNodeIds: string[] = [];
+        for (const [nodeId, topicId] of nodeTopicIdById) {
+          if (topicId === selectedTopicId) {
+            currentTopicNodeIds.push(nodeId);
+          }
+        }
+        if (
+          currentTopicNodeIds.length > 0 &&
+          currentTopicNodeIds.every((nodeId) => deselectedNodeIds.has(nodeId))
+        ) {
+          onSelectTopic(null);
+        }
       }
     },
-    [onSelectTopic, selectedTopicId, topicIds],
+    [nodeTopicIdById, onSelectTopic, selectedTopicId],
   );
 
   const handleNodeClick: NodeMouseHandler<RoadmapFlowNode> = useCallback(
     (_event, node) => {
-      if (isTopicFlowNode(node)) {
-        onSelectTopic(node.id);
+      const topicId = getFlowNodeTopicId(node);
+      if (topicId) {
+        onSelectTopic(topicId);
       }
     },
     [onSelectTopic],
@@ -242,8 +416,8 @@ export function RoadmapCanvas({
 
   const handleNodeMouseEnter: NodeMouseHandler<RoadmapFlowNode> = useCallback(
     (_event, node) => {
-      if (isTopicFlowNode(node)) {
-        setHoveredTopicId(node.id);
+      if (getFlowNodeTopicId(node)) {
+        setHoveredNodeId(node.id);
       }
     },
     [],
@@ -251,8 +425,8 @@ export function RoadmapCanvas({
 
   const handleNodeMouseLeave: NodeMouseHandler<RoadmapFlowNode> = useCallback(
     (_event, node) => {
-      if (isTopicFlowNode(node)) {
-        setHoveredTopicId((current) => (current === node.id ? null : current));
+      if (getFlowNodeTopicId(node)) {
+        setHoveredNodeId((current) => (current === node.id ? null : current));
       }
     },
     [],
@@ -274,29 +448,30 @@ export function RoadmapCanvas({
       if (pointerFocusingRef.current) {
         return;
       }
-      const topicId = getTopicNodeIdFromElement(event.target);
-      if (topicId && topicIds.has(topicId)) {
-        setHoveredTopicId(null);
-        setFocusedTopicId(topicId);
+      const nodeId = getInteractiveNodeIdFromElement(event.target);
+      if (nodeId && nodeTopicIdById.has(nodeId)) {
+        setHoveredNodeId(null);
+        setFocusedNodeId(nodeId);
       }
     },
-    [topicIds],
+    [nodeTopicIdById],
   );
 
   const handleCanvasBlur = useCallback(
     (event: FocusEvent<HTMLDivElement>) => {
-      const nextTopicId = getTopicNodeIdFromElement(event.relatedTarget);
-      if (!nextTopicId || !topicIds.has(nextTopicId)) {
-        setFocusedTopicId(null);
+      const nextNodeId = getInteractiveNodeIdFromElement(event.relatedTarget);
+      if (!nextNodeId || !nodeTopicIdById.has(nextNodeId)) {
+        setFocusedNodeId(null);
       }
     },
-    [topicIds],
+    [nodeTopicIdById],
   );
 
   return (
     <div
       data-testid="roadmap-canvas"
-      data-traced-topic={trace.activeTopicId ?? ""}
+      data-view-mode={viewMode}
+      data-traced-topic={activeTracedId ?? ""}
       className="relative h-full w-full bg-canvas"
       aria-label="Curriculum roadmap canvas"
       onPointerDownCapture={handlePointerDownCapture}
@@ -314,7 +489,7 @@ export function RoadmapCanvas({
         onNodeMouseEnter={handleNodeMouseEnter}
         onNodeMouseLeave={handleNodeMouseLeave}
         onPaneClick={() => {
-          setFocusedTopicId(null);
+          setFocusedNodeId(null);
           onSelectTopic(null);
         }}
         nodesDraggable={false}
@@ -327,12 +502,56 @@ export function RoadmapCanvas({
         maxZoom={1.6}
         colorMode="dark"
       >
+        <RoadmapViewportController viewMode={viewMode} />
         <Background
           variant={BackgroundVariant.Dots}
           gap={24}
           size={1.25}
           color="#242424"
         />
+        <Panel position="top-left" className="m-4">
+          <div
+            role="tablist"
+            aria-label="Roadmap view mode"
+            data-testid="roadmap-view-switcher"
+            className="inline-flex rounded-lg border border-neutral-800 bg-surface/95 p-0.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-sm"
+          >
+            <button
+              ref={dependencyTabRef}
+              type="button"
+              role="tab"
+              aria-selected={viewMode === "dependency"}
+              onClick={() => handleViewModeSwitch("dependency")}
+              onKeyDown={handleTabKeyDown}
+              className={cn(
+                "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors motion-reduce:transition-none",
+                viewMode === "dependency"
+                  ? "bg-neutral-800 text-ink-primary"
+                  : "text-ink-secondary hover:text-ink-primary",
+              )}
+            >
+              <GitBranch className="h-3.5 w-3.5" />
+              <span>Dependency</span>
+            </button>
+            <button
+              ref={studyPathTabRef}
+              type="button"
+              role="tab"
+              aria-selected={viewMode === "study-path"}
+              onClick={() => handleViewModeSwitch("study-path")}
+              onKeyDown={handleTabKeyDown}
+              className={cn(
+                "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors motion-reduce:transition-none",
+                viewMode === "study-path"
+                  ? "bg-neutral-800 text-ink-primary"
+                  : "text-ink-secondary hover:text-ink-primary",
+              )}
+            >
+              <Route className="h-3.5 w-3.5" />
+              <span>Study path</span>
+            </button>
+          </div>
+        </Panel>
         <Controls showInteractive={false} position="bottom-left" />
       </ReactFlow>
     </div>

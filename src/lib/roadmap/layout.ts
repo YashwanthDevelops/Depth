@@ -9,6 +9,7 @@ import {
   getRegionSlug,
   ROADMAP_REGIONS,
 } from "@/lib/curriculum/roadmap-graph";
+import type { StudyPath, StudyPathStep } from "@/lib/curriculum/study-path";
 import type {
   PrerequisiteEdge,
   RegionName,
@@ -17,10 +18,18 @@ import type {
 
 export const TOPIC_NODE_WIDTH = 280;
 export const TOPIC_NODE_HEIGHT = 156;
+export const STUDY_STEP_NODE_WIDTH = TOPIC_NODE_WIDTH;
+export const STUDY_STEP_NODE_HEIGHT = 172;
+export const STUDY_PATH_COLUMNS = 6;
+export const STUDY_PATH_COL_GAP = 68;
+export const STUDY_PATH_ROW_GAP = 68;
+export const STUDY_PATH_PADDING = 36;
 export const CONNECTOR_BORDER_RADIUS = 12;
 export const CONNECTOR_OFFSET = 20;
 
+export type RoadmapViewMode = "dependency" | "study-path";
 export type TopicTraceState = "idle" | "active" | "prerequisite" | "dimmed";
+export type StudyStepTraceState = "idle" | "active" | "neighbor" | "dimmed";
 export type PrerequisiteDepth = "direct" | "transitive" | null;
 export type EdgeTraceState = "idle" | "traced" | "dimmed";
 
@@ -39,13 +48,21 @@ export interface TopicNodeData extends Record<string, unknown> {
   prerequisiteDepth: PrerequisiteDepth;
 }
 
+export interface StudyStepNodeData extends Record<string, unknown> {
+  step: StudyPathStep;
+  isRecommended: boolean;
+  traceState: StudyStepTraceState;
+  dependencyLabels: string[];
+}
+
 export interface DependencyEdgeData extends Record<string, unknown> {
   traceState: EdgeTraceState;
 }
 
 export type RegionFlowNode = Node<RegionNodeData, "region">;
 export type TopicFlowNode = Node<TopicNodeData, "topic">;
-export type RoadmapFlowNode = RegionFlowNode | TopicFlowNode;
+export type StudyStepFlowNode = Node<StudyStepNodeData, "studyStep">;
+export type RoadmapFlowNode = RegionFlowNode | TopicFlowNode | StudyStepFlowNode;
 export type DependencyFlowEdge = Edge<DependencyEdgeData, "smoothstep"> & {
   pathOptions?: {
     borderRadius?: number;
@@ -60,6 +77,10 @@ export interface RoadmapLayoutResult {
 
 export function isTopicFlowNode(node: RoadmapFlowNode): node is TopicFlowNode {
   return node.type === "topic";
+}
+
+export function isStudyStepFlowNode(node: RoadmapFlowNode): node is StudyStepFlowNode {
+  return node.type === "studyStep";
 }
 
 const elk = new ELK();
@@ -209,6 +230,99 @@ export async function layoutDependencyRoadmap(
 
   return {
     nodes: [...regionNodes, ...topicNodes],
+    edges,
+  };
+}
+
+export function layoutStudyPathRoadmap(
+  studyPath: StudyPath,
+  recommendedStepId?: string,
+): RoadmapLayoutResult {
+  const topicTitleById = new Map(
+    studyPath.steps.map((step) => [step.topicId, step.topic.title]),
+  );
+  const totalSteps = studyPath.steps.length;
+
+  const nodes: StudyStepFlowNode[] = studyPath.steps.map((step, index) => {
+    const row = Math.floor(index / STUDY_PATH_COLUMNS);
+    const isLeftToRight = row % 2 === 0;
+    const colInRow = index % STUDY_PATH_COLUMNS;
+    const col = isLeftToRight ? colInRow : STUDY_PATH_COLUMNS - 1 - colInRow;
+
+    const x = STUDY_PATH_PADDING + col * (STUDY_STEP_NODE_WIDTH + STUDY_PATH_COL_GAP);
+    const y = STUDY_PATH_PADDING + row * (STUDY_STEP_NODE_HEIGHT + STUDY_PATH_ROW_GAP);
+
+    const targetPosition =
+      index === 0
+        ? Position.Left
+        : colInRow === 0
+          ? Position.Top
+          : isLeftToRight
+            ? Position.Left
+            : Position.Right;
+
+    const sourcePosition =
+      index === totalSteps - 1
+        ? isLeftToRight
+          ? Position.Right
+          : Position.Left
+        : colInRow === STUDY_PATH_COLUMNS - 1
+          ? Position.Bottom
+          : isLeftToRight
+            ? Position.Right
+            : Position.Left;
+
+    const dependencyLabels = (step.returnRecommendation?.prerequisiteTopicIds ?? [])
+      .map((topicId) => topicTitleById.get(topicId))
+      .filter((title): title is string => Boolean(title));
+
+    const rangeLabel =
+      step.startPracticeNumber === step.endPracticeNumber
+        ? `problem ${step.startPracticeNumber}`
+        : `problems ${step.startPracticeNumber} to ${step.endPracticeNumber}`;
+    const titlePrefix = step.isReturnVisit ? `Return to ${step.topic.title}` : step.topic.title;
+    const dependencySuffix =
+      step.returnRecommendation && dependencyLabels.length > 0
+        ? `, after problem ${step.returnRecommendation.recommendedAfterPracticeNumber} ${dependencyLabels.join(", ")}`
+        : "";
+
+    return {
+      id: step.id,
+      type: "studyStep",
+      position: { x, y },
+      initialWidth: STUDY_STEP_NODE_WIDTH,
+      initialHeight: STUDY_STEP_NODE_HEIGHT,
+      sourcePosition,
+      targetPosition,
+      zIndex: 1,
+      ariaLabel: `Step ${step.stepNumber}, ${titlePrefix}, ${rangeLabel}, ${step.topic.region}${dependencySuffix}`,
+      data: {
+        step,
+        isRecommended: step.id === recommendedStepId,
+        traceState: "idle",
+        dependencyLabels,
+      },
+    };
+  });
+
+  const edges: DependencyFlowEdge[] = studyPath.edges.map((edge) => ({
+    id: edge.id,
+    type: "smoothstep",
+    source: edge.fromStepId,
+    target: edge.toStepId,
+    selectable: false,
+    focusable: false,
+    pathOptions: {
+      borderRadius: CONNECTOR_BORDER_RADIUS,
+      offset: CONNECTOR_OFFSET,
+    },
+    data: {
+      traceState: "idle",
+    },
+  }));
+
+  return {
+    nodes,
     edges,
   };
 }

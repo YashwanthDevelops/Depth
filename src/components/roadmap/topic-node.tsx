@@ -1,7 +1,7 @@
 "use client";
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { RotateCcw } from "lucide-react";
+import { ArrowRight, RotateCcw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   TOPIC_NODE_HEIGHT,
@@ -58,13 +58,14 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
             "pointer-events-none absolute -inset-6 rounded-3xl transition-opacity duration-200 motion-reduce:transition-none",
             isActiveHighlight
               ? "bg-[radial-gradient(circle_at_center,rgba(250,250,250,0.16),rgba(250,250,250,0.04)_48%,transparent_72%)] opacity-100"
-              : "bg-[radial-gradient(circle_at_center,rgba(250,250,250,0.09),transparent_68%)] opacity-90",
+              : "bg-[radial-gradient(circle_at_center,rgba(250,250,250,0.14),rgba(250,250,250,0.04)_48%,transparent_72%)] opacity-95",
           )}
         />
       )}
 
       <div
         data-testid={`topic-node-${topic.id}`}
+        data-recommended={isRecommended ? "true" : "false"}
         data-selected={selected ? "true" : "false"}
         data-trace-state={traceState}
         data-prerequisite-depth={prerequisiteDepth ?? undefined}
@@ -83,7 +84,7 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
                   ? "border-dashed border-neutral-600 opacity-45"
                   : "border-neutral-800/70 opacity-35"
                 : isRecommended
-                  ? "border-neutral-600 shadow-[0_0_0_1px_rgba(250,250,250,0.16),0_10px_28px_rgba(0,0,0,0.55)] hover:border-neutral-400"
+                  ? "border-ink-primary/65 shadow-[0_0_0_1px_rgba(250,250,250,0.28),0_0_28px_rgba(250,250,250,0.1),0_10px_28px_rgba(0,0,0,0.55)] hover:border-ink-primary/85"
                   : "border-neutral-800 hover:border-neutral-600",
         )}
       >
@@ -98,7 +99,10 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
               {topic.title}
             </h2>
             {isRecommended && (
-              <p className="mt-1 text-xs text-ink-secondary">Recommended next</p>
+              <p className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-ink-primary">
+                <ArrowRight className="h-3 w-3 text-ink-primary" aria-hidden="true" />
+                <span>Recommended next</span>
+              </p>
             )}
           </div>
 

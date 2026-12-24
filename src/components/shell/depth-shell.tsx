@@ -18,11 +18,12 @@ import {
   User,
 } from "lucide-react";
 import { getPrerequisiteTopicIds } from "@/lib/curriculum/roadmap-graph";
+import type { StudyPathEdge } from "@/lib/curriculum/study-path";
 import type { PracticeCurriculum, PrerequisiteEdge } from "@/lib/curriculum/types";
-import {
-  isTopicFlowNode,
-  type DependencyFlowEdge,
-  type RoadmapFlowNode,
+import type {
+  DependencyFlowEdge,
+  RoadmapFlowNode,
+  RoadmapViewMode,
 } from "@/lib/roadmap/layout";
 import { PracticeCurriculumView } from "@/components/curriculum/practice-curriculum-view";
 import { RoadmapCanvas } from "@/components/roadmap/roadmap-canvas";
@@ -35,9 +36,13 @@ type ShellViewId = "roadmap" | "problems";
 
 interface DepthShellProps {
   curriculum: PracticeCurriculum;
-  initialNodes: RoadmapFlowNode[];
-  initialEdges: DependencyFlowEdge[];
+  dependencyNodes: RoadmapFlowNode[];
+  dependencyEdges: DependencyFlowEdge[];
+  studyPathNodes: RoadmapFlowNode[];
+  studyPathEdges: DependencyFlowEdge[];
   prerequisiteEdges: readonly PrerequisiteEdge[];
+  studyPathEdgesModel: readonly StudyPathEdge[];
+  recommendedTopicId: string | null;
 }
 
 const RAIL_ITEMS = [
@@ -53,11 +58,16 @@ const RAIL_ITEMS = [
 
 export function DepthShell({
   curriculum,
-  initialNodes,
-  initialEdges,
+  dependencyNodes,
+  dependencyEdges,
+  studyPathNodes,
+  studyPathEdges,
   prerequisiteEdges,
+  studyPathEdgesModel,
+  recommendedTopicId,
 }: DepthShellProps) {
   const [activeView, setActiveView] = useState<ShellViewId>("roadmap");
+  const [roadmapViewMode, setRoadmapViewMode] = useState<RoadmapViewMode>("dependency");
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const prefersReducedMotion = useReducedMotion();
@@ -69,10 +79,8 @@ export function DepthShell({
 
   const selectedTopic = selectedTopicId ? (topicById.get(selectedTopicId) ?? null) : null;
   const recommendedTopic =
-    initialNodes.find(
-      (node): node is Extract<RoadmapFlowNode, { type: "topic" }> =>
-        isTopicFlowNode(node) && node.data.isRecommended,
-    )?.data.topic ?? curriculum.topics[0];
+    (recommendedTopicId ? topicById.get(recommendedTopicId) : undefined) ??
+    curriculum.topics[0];
 
   const selectedPrerequisiteTopics = useMemo(() => {
     if (!selectedTopic) {
@@ -205,9 +213,14 @@ export function DepthShell({
         <main className="relative min-w-0 flex-1">
           {activeView === "roadmap" ? (
             <RoadmapCanvas
-              initialNodes={initialNodes}
-              initialEdges={initialEdges}
+              viewMode={roadmapViewMode}
+              onViewModeChange={setRoadmapViewMode}
+              dependencyNodes={dependencyNodes}
+              dependencyEdges={dependencyEdges}
+              studyPathNodes={studyPathNodes}
+              studyPathEdges={studyPathEdges}
               prerequisiteEdges={prerequisiteEdges}
+              studyPathEdgesModel={studyPathEdgesModel}
               selectedTopicId={selectedTopicId}
               onSelectTopic={setSelectedTopicId}
             />
