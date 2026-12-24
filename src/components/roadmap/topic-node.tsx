@@ -21,10 +21,20 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
   const formattedNumber = String(topic.number).padStart(2, "0");
   const problemLabel = topic.questionCount === 1 ? "problem" : "problems";
   const subtopicLabel = topic.subtopics.length === 1 ? "subtopic" : "subtopics";
-  const isActive = selected || traceState === "active";
+  const isTraceActive = traceState === "active";
   const isPrerequisite = traceState === "prerequisite";
   const isDimmed = traceState === "dimmed";
-  const isHighlightedHandle = isActive || isPrerequisite;
+  const isSelectedIdle = selected && traceState === "idle";
+  const isActiveHighlight = isTraceActive || isSelectedIdle;
+  const isHighlightedHandle = isActiveHighlight || isPrerequisite;
+  const handleClassName = cn(
+    "!h-2 !w-2 !border !transition-colors !duration-150 motion-reduce:!transition-none",
+    isHighlightedHandle
+      ? "!border-ink-primary !bg-ink-primary"
+      : isDimmed
+        ? "!border-neutral-800 !bg-neutral-950"
+        : "!border-neutral-600 !bg-neutral-900",
+  );
 
   return (
     <div className="relative">
@@ -32,35 +42,21 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
         type="target"
         position={Position.Left}
         isConnectable={false}
-        className={cn(
-          "!h-2 !w-2 !border !transition-colors !duration-150 motion-reduce:!transition-none",
-          isHighlightedHandle
-            ? "!border-ink-primary !bg-ink-primary"
-            : isDimmed
-              ? "!border-neutral-800 !bg-neutral-950"
-              : "!border-neutral-600 !bg-neutral-900",
-        )}
+        className={handleClassName}
       />
       <Handle
         type="source"
         position={Position.Right}
         isConnectable={false}
-        className={cn(
-          "!h-2 !w-2 !border !transition-colors !duration-150 motion-reduce:!transition-none",
-          isHighlightedHandle
-            ? "!border-ink-primary !bg-ink-primary"
-            : isDimmed
-              ? "!border-neutral-800 !bg-neutral-950"
-              : "!border-neutral-600 !bg-neutral-900",
-        )}
+        className={handleClassName}
       />
 
-      {(isActive || (isRecommended && !isDimmed)) && (
+      {(isActiveHighlight || (isRecommended && !isDimmed)) && (
         <div
           aria-hidden="true"
           className={cn(
             "pointer-events-none absolute -inset-6 rounded-3xl transition-opacity duration-200 motion-reduce:transition-none",
-            isActive
+            isActiveHighlight
               ? "bg-[radial-gradient(circle_at_center,rgba(250,250,250,0.16),rgba(250,250,250,0.04)_48%,transparent_72%)] opacity-100"
               : "bg-[radial-gradient(circle_at_center,rgba(250,250,250,0.09),transparent_68%)] opacity-90",
           )}
@@ -76,14 +72,16 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
         style={{ width: TOPIC_NODE_WIDTH, minHeight: TOPIC_NODE_HEIGHT }}
         className={cn(
           "relative flex cursor-pointer flex-col justify-between rounded-xl border bg-surface p-4 text-left transition-[border-color,opacity,box-shadow] duration-150 motion-reduce:transition-none",
-          isActive
+          isActiveHighlight
             ? "border-ink-primary/85 shadow-[0_0_0_1px_rgba(250,250,250,0.45),0_12px_32px_rgba(0,0,0,0.65)]"
             : isPrerequisite
               ? prerequisiteDepth === "direct"
                 ? "border-ink-primary/75 shadow-[0_0_0_1px_rgba(250,250,250,0.28),0_10px_28px_rgba(0,0,0,0.6)]"
                 : "border-neutral-400/80 shadow-[0_0_0_1px_rgba(212,212,212,0.18),0_8px_24px_rgba(0,0,0,0.55)]"
               : isDimmed
-                ? "border-neutral-800/70 opacity-35"
+                ? selected
+                  ? "border-dashed border-neutral-600 opacity-45"
+                  : "border-neutral-800/70 opacity-35"
                 : isRecommended
                   ? "border-neutral-600 shadow-[0_0_0_1px_rgba(250,250,250,0.16),0_10px_28px_rgba(0,0,0,0.55)] hover:border-neutral-400"
                   : "border-neutral-800 hover:border-neutral-600",

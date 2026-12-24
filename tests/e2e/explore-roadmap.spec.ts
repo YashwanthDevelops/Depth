@@ -177,7 +177,10 @@ test.describe("Dependency roadmap exploration", () => {
     expect(clearedHoverTrace.prerequisiteTopics).toEqual([]);
     expect(clearedHoverTrace.tracedEdges).toEqual([]);
 
-    // Keyboard focus on the same topic traces the exact same prerequisite nodes and edges
+    // Keyboard focus on a topic takes over even when the pointer is resting on another topic
+    await canvas.getByTestId("topic-node-topic-2").hover();
+    await expect(canvas).toHaveAttribute("data-traced-topic", "topic-2");
+
     const bstFlowNode = page.locator('.react-flow__node[data-id="topic-21"]');
     await bstFlowNode.focus();
     await expect(canvas).toHaveAttribute("data-traced-topic", "topic-21");
@@ -202,6 +205,17 @@ test.describe("Dependency roadmap exploration", () => {
     await expect(detailPanel).toContainText("0 / 42");
     await expect(detailPanel.locator('[data-testid^="subtopic-group-"]')).toHaveCount(7);
     await expect(detailPanel.locator('[data-testid^="question-row-"]')).toHaveCount(42);
+
+    // Moving the pointer off after a mouse click clears tracing rather than leaving the canvas dimmed
+    await page.locator("header").hover();
+    await expect(canvas).toHaveAttribute("data-traced-topic", "");
+    await expect(dpNode).toHaveAttribute("data-trace-state", "idle");
+
+    // Hovering an unrelated topic while Topic 25 is selected dims Topic 25 cleanly
+    await canvas.getByTestId("topic-node-topic-11").hover();
+    await expect(canvas).toHaveAttribute("data-traced-topic", "topic-11");
+    await expect(dpNode).toHaveAttribute("data-trace-state", "dimmed");
+    await page.locator("header").hover();
 
     // Switch directly to another advanced topic with unmet prerequisites (Disjoint sets)
     const dsuNode = canvas.getByTestId("topic-node-topic-24");

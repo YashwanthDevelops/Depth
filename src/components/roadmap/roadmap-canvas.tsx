@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, type FocusEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type FocusEvent } from "react";
 import {
   Background,
   BackgroundVariant,
@@ -43,11 +43,50 @@ const edgeTypes: EdgeTypes = {
   smoothstep: DependencyEdge,
 };
 
-function getTopicIdFromElement(element: EventTarget | null): string | null {
+const EDGE_TRACE_STYLES: Readonly<
+  Record<
+    EdgeTraceState,
+    {
+      zIndex: number;
+      stroke: string;
+      strokeWidth: number;
+      opacity: number;
+      markerColor: string;
+      markerSize: number;
+    }
+  >
+> = {
+  idle: {
+    zIndex: 0,
+    stroke: "#404040",
+    strokeWidth: 1.5,
+    opacity: 1,
+    markerColor: "#525252",
+    markerSize: 14,
+  },
+  traced: {
+    zIndex: 2,
+    stroke: "#FAFAFA",
+    strokeWidth: 2.25,
+    opacity: 1,
+    markerColor: "#FAFAFA",
+    markerSize: 16,
+  },
+  dimmed: {
+    zIndex: 0,
+    stroke: "#1F1F1F",
+    strokeWidth: 1.25,
+    opacity: 0.45,
+    markerColor: "#262626",
+    markerSize: 14,
+  },
+};
+
+function getTopicNodeIdFromElement(element: EventTarget | null): string | null {
   if (!(element instanceof HTMLElement)) {
     return null;
   }
-  const nodeElement = element.closest<HTMLElement>(".react-flow__node[data-id]");
+  const nodeElement = element.closest<HTMLElement>(".react-flow__node-topic[data-id]");
   return nodeElement?.dataset.id ?? null;
 }
 
@@ -63,6 +102,7 @@ export function RoadmapCanvas({
   const [measuredById, setMeasuredById] = useState<
     ReadonlyMap<string, { width?: number; height?: number }>
   >(() => new Map());
+  const pointerFocusingRef = useRef(false);
 
   const topicIds = useMemo(
     () => new Set(initialNodes.filter(isTopicFlowNode).map((node) => node.id)),
@@ -117,36 +157,30 @@ export function RoadmapCanvas({
   const edges = useMemo<DependencyFlowEdge[]>(
     () =>
       initialEdges.map((edge) => {
-        let traceState: EdgeTraceState = "idle";
-        if (trace.activeTopicId) {
-          traceState = trace.tracedEdgeIds.has(edge.id) ? "traced" : "dimmed";
-        }
-
-        const isTraced = traceState === "traced";
-        const isDimmed = traceState === "dimmed";
-        const strokeColor = isTraced ? "#FAFAFA" : isDimmed ? "#1F1F1F" : "#404040";
-        const markerColor = isTraced ? "#FAFAFA" : isDimmed ? "#262626" : "#525252";
+        const traceState: EdgeTraceState = trace.activeTopicId
+          ? trace.tracedEdgeIds.has(edge.id)
+            ? "traced"
+            : "dimmed"
+          : "idle";
+        const edgeStyle = EDGE_TRACE_STYLES[traceState];
 
         return {
           ...edge,
-          zIndex: isTraced ? 2 : 0,
+          zIndex: edgeStyle.zIndex,
           style: {
-            stroke: strokeColor,
-            strokeWidth: isTraced ? 2.25 : isDimmed ? 1.25 : 1.5,
-            opacity: isDimmed ? 0.45 : 1,
+            stroke: edgeStyle.stroke,
+            strokeWidth: edgeStyle.strokeWidth,
+            opacity: edgeStyle.opacity,
           },
           markerEnd: {
             type: MarkerType.ArrowClosed,
-            color: markerColor,
-            width: isTraced ? 16 : 14,
-            height: isTraced ? 16 : 14,
+            color: edgeStyle.markerColor,
+            width: edgeStyle.markerSize,
+            height: edgeStyle.markerSize,
           },
-          data: edge.data
-            ? {
-                ...edge.data,
-                traceState,
-              }
-            : undefined,
+          data: {
+            traceState,
+          },
         };
       }),
     [initialEdges, trace],
@@ -224,11 +258,26 @@ export function RoadmapCanvas({
     [],
   );
 
+  const handlePointerDownCapture = useCallback(() => {
+    pointerFocusingRef.current = true;
+    requestAnimationFrame(() => {
+      pointerFocusingRef.current = false;
+    });
+  }, []);
+
+  const handleKeyDownCapture = useCallback(() => {
+    pointerFocusingRef.current = false;
+  }, []);
+
   const handleCanvasFocus = useCallback(
     (event: FocusEvent<HTMLDivElement>) => {
-      const nodeId = getTopicIdFromElement(event.target);
-      if (nodeId && topicIds.has(nodeId)) {
-        setFocusedTopicId(nodeId);
+      if (pointerFocusingRef.current) {
+        return;
+      }
+      const topicId = getTopicNodeIdFromElement(event.target);
+      if (topicId && topicIds.has(topicId)) {
+        setHoveredTopicId(null);
+        setFocusedTopicId(topicId);
       }
     },
     [topicIds],
@@ -236,8 +285,8 @@ export function RoadmapCanvas({
 
   const handleCanvasBlur = useCallback(
     (event: FocusEvent<HTMLDivElement>) => {
-      const nextNodeId = getTopicIdFromElement(event.relatedTarget);
-      if (!nextNodeId || !topicIds.has(nextNodeId)) {
+      const nextTopicId = getTopicNodeIdFromElement(event.relatedTarget);
+      if (!nextTopicId || !topicIds.has(nextTopicId)) {
         setFocusedTopicId(null);
       }
     },
@@ -250,6 +299,8 @@ export function RoadmapCanvas({
       data-traced-topic={trace.activeTopicId ?? ""}
       className="relative h-full w-full bg-canvas"
       aria-label="Curriculum roadmap canvas"
+      onPointerDownCapture={handlePointerDownCapture}
+      onKeyDownCapture={handleKeyDownCapture}
       onFocus={handleCanvasFocus}
       onBlur={handleCanvasBlur}
     >

@@ -40,8 +40,6 @@ export interface TopicNodeData extends Record<string, unknown> {
 }
 
 export interface DependencyEdgeData extends Record<string, unknown> {
-  prerequisiteTopicId: string;
-  topicId: string;
   traceState: EdgeTraceState;
 }
 
@@ -205,8 +203,6 @@ export async function layoutDependencyRoadmap(
       offset: CONNECTOR_OFFSET,
     },
     data: {
-      prerequisiteTopicId: edge.prerequisiteTopicId,
-      topicId: edge.topicId,
       traceState: "idle",
     },
   }));
