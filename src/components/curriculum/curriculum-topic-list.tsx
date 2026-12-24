@@ -1,0 +1,144 @@
+"use client";
+
+import { ArrowUpRight, ExternalLink, Layers, RotateCcw } from "lucide-react";
+import type { TopicDetail } from "@/lib/curriculum/types";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+import {
+  DifficultyBadge,
+  formatCount,
+  formatTopicNumber,
+  PriorReviewBadge,
+  QuestionDependencyCue,
+} from "./curriculum-badges";
+
+interface CurriculumTopicListProps {
+  topics: TopicDetail[];
+  topicById: ReadonlyMap<string, TopicDetail>;
+  selectedTopicId: string | null;
+  onSelectTopic: (topicId: string) => void;
+}
+
+export function CurriculumTopicList({
+  topics,
+  topicById,
+  selectedTopicId,
+  onSelectTopic,
+}: CurriculumTopicListProps) {
+  return (
+    <div data-testid="curriculum-topics-view" className="space-y-4">
+      {topics.map((topic) => {
+        const isSelected = selectedTopicId === topic.id;
+        return (
+          <article
+            key={topic.id}
+            data-testid={`curriculum-topic-${topic.id}`}
+            className={cn(
+              "overflow-hidden rounded-xl border bg-surface",
+              isSelected ? "border-neutral-500" : "border-neutral-800/80",
+            )}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800/80 bg-[#0D0D0D] px-4 py-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-ink-secondary">
+                  <span className="font-mono text-ink-primary/80">
+                    Topic {formatTopicNumber(topic.number)}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>{topic.region}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSelectTopic(topic.id)}
+                  className="mt-0.5 inline-flex items-center gap-1.5 text-left text-sm font-semibold tracking-tight text-ink-primary hover:underline"
+                >
+                  <span>{topic.title}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-ink-secondary" />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-ink-secondary">
+                <span>0/{topic.questionCount} this pass</span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {formatCount(topic.questionCount, "problem")} ·{" "}
+                  {formatCount(topic.subtopics.length, "subtopic")}
+                </span>
+                {topic.priorReviewCount > 0 && (
+                  <Badge
+                    variant="dashed"
+                    title="Prior solves awaiting assessment (not credited to this pass)"
+                    className="font-mono"
+                  >
+                    <RotateCcw className="h-2.5 w-2.5" />
+                    {topic.priorReviewCount} prior
+                  </Badge>
+                )}
+              </div>
+            </div>
+
+            <div className="divide-y divide-neutral-800/60">
+              {topic.subtopics.map((subtopic) => (
+                <div
+                  key={subtopic.id}
+                  data-testid={`curriculum-subtopic-${subtopic.id}`}
+                  className="px-4 py-3"
+                >
+                  <div className="mb-2 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Layers className="h-3.5 w-3.5 text-ink-secondary" />
+                      <h2 className="text-xs font-medium uppercase tracking-wider text-ink-primary">
+                        {subtopic.title}
+                      </h2>
+                    </div>
+                    <span className="font-mono text-xs text-ink-secondary">
+                      {subtopic.questions.length}
+                    </span>
+                  </div>
+
+                  <ul className="space-y-1">
+                    {subtopic.questions.map((question) => (
+                      <li
+                        key={question.id}
+                        data-testid={`topic-question-row-${question.id}`}
+                        data-practice-number={question.practiceNumber}
+                        className="group flex items-center justify-between gap-3 rounded-lg border border-neutral-800/60 bg-[#0B0B0B] px-3 py-1.5 text-xs transition-colors motion-reduce:transition-none hover:border-neutral-700"
+                      >
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <span className="w-10 shrink-0 font-mono text-ink-secondary">
+                            #{question.practiceNumber}
+                          </span>
+                          <span className="w-16 shrink-0 font-mono text-[11px] text-ink-secondary">
+                            LC {question.leetcodeId}
+                          </span>
+                          <a
+                            href={question.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-sm text-ink-primary hover:underline"
+                          >
+                            <span>{question.title}</span>
+                            <ExternalLink className="h-3 w-3 shrink-0 text-ink-secondary opacity-65 group-hover:opacity-100" />
+                          </a>
+                          <QuestionDependencyCue
+                            leetcodeId={question.leetcodeId}
+                            topicById={topicById}
+                          />
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {question.priorReview && <PriorReviewBadge />}
+                          <DifficultyBadge difficulty={question.difficulty} />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}

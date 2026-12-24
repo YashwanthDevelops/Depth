@@ -4,7 +4,12 @@ import { describe, expect, it } from "vitest";
 import { isAllowedPracticeLeetcodeId, PRACTICE_LEETCODE_ID_ALLOWLIST } from "@/lib/curriculum/allowlist";
 import { loadArraysTopic, loadPracticeCurriculum } from "@/lib/curriculum/loader";
 import { parsePracticeCurriculum, parsePracticeTopic } from "@/lib/curriculum/parser";
-import { getPrerequisiteTopicIds, PREREQUISITE_EDGES } from "@/lib/curriculum/roadmap-graph";
+import {
+  getPrerequisiteTopicIds,
+  getQuestionRecommendation,
+  PREREQUISITE_EDGES,
+  QUESTION_RECOMMENDATIONS,
+} from "@/lib/curriculum/roadmap-graph";
 
 describe("curriculum parser", () => {
   it("parses topic subtopics, question metadata, and prior review flags in first-appearance order", () => {
@@ -62,10 +67,6 @@ describe("curriculum parser", () => {
               url: "https://leetcode.com/problems/max-consecutive-ones/",
               difficulty: "Easy",
               priorReview: true,
-              premium: false,
-              prerequisiteTopicIds: [],
-              recommendedAfterPracticeNumber: null,
-              studyNote: null,
             },
             {
               id: "lc-53",
@@ -80,10 +81,6 @@ describe("curriculum parser", () => {
               url: "https://leetcode.com/problems/maximum-subarray/",
               difficulty: "Medium",
               priorReview: false,
-              premium: false,
-              prerequisiteTopicIds: [],
-              recommendedAfterPracticeNumber: null,
-              studyNote: null,
             },
           ],
         },
@@ -106,10 +103,6 @@ describe("curriculum parser", () => {
               url: "https://leetcode.com/problems/first-missing-positive/",
               difficulty: "Hard",
               priorReview: false,
-              premium: false,
-              prerequisiteTopicIds: [],
-              recommendedAfterPracticeNumber: null,
-              studyNote: null,
             },
           ],
         },
@@ -182,7 +175,7 @@ describe("curriculum parser", () => {
     ]);
   });
 
-  it("enforces a practice-only allowlist even for non-allowlisted entries above the blind boundary", () => {
+  it("enforces a practice-only allowlist and prunes empty non-allowlisted headings", () => {
     const markdownWithNonAllowlistedItem = [
       "<a id=\"topic-1\"></a>",
       "",
@@ -192,6 +185,18 @@ describe("curriculum parser", () => {
       "",
       "- [ ] 1. [485 · Max Consecutive Ones](https://leetcode.com/problems/max-consecutive-ones/) · Easy · **Review**",
       "- [ ] 998. [9998 · Synthetic Non-Allowlisted Entry](https://example.com/non-allowlisted) · Hard",
+      "",
+      "### Filtered subtopic",
+      "",
+      "- [ ] 997. [9997 · Synthetic Non-Allowlisted Subtopic Entry](https://example.com/non-allowlisted-2) · Hard",
+      "",
+      "<a id=\"topic-2\"></a>",
+      "",
+      "## 2. Strings",
+      "",
+      "### Filtered topic subtopic",
+      "",
+      "- [ ] 996. [9996 · Synthetic Non-Allowlisted Topic Entry](https://example.com/non-allowlisted-3) · Hard",
       "",
       "<a id=\"mocks\"></a>",
       "",
@@ -213,11 +218,10 @@ describe("curriculum parser", () => {
     expect(curriculum.subtopicCount).toBe(1);
     expect(curriculum.questionCount).toBe(1);
     expect(curriculum.priorReviewCount).toBe(1);
-    expect(curriculum.completedThisPassCount).toBe(0);
     expect(curriculum.orderedQuestions.map((q) => q.leetcodeId)).toEqual([485]);
   });
 
-  it("keeps practice item 101 in Strings, tracks its Binary search dependency, recommends it after 100, and counts it once", () => {
+  it("keeps practice item 101 in Strings, stores its Binary search dependency separately, recommends it after 100, and counts it once", () => {
     const sampleMarkdown = [
       "<a id=\"topic-2\"></a>",
       "",
@@ -266,6 +270,10 @@ describe("curriculum parser", () => {
       topicTitle: "Strings",
       subtopicId: "topic-2-exact-matching",
       subtopicTitle: "Exact matching",
+    });
+
+    expect(getQuestionRecommendation(1044, QUESTION_RECOMMENDATIONS)).toEqual({
+      leetcodeId: 1044,
       prerequisiteTopicIds: ["topic-8"],
       recommendedAfterPracticeNumber: 100,
       studyNote: "Return after binary search",
@@ -281,7 +289,6 @@ describe("curriculum parser", () => {
     expect(curriculum.questionCount).toBe(288);
     expect(curriculum.orderedQuestions).toHaveLength(288);
     expect(curriculum.priorReviewCount).toBe(30);
-    expect(curriculum.completedThisPassCount).toBe(0);
 
     // Every topic and subtopic count adds up to exactly 288 unique items
     const sumByTopics = curriculum.topics.reduce((sum, topic) => sum + topic.questionCount, 0);
@@ -354,6 +361,8 @@ describe("curriculum parser", () => {
       topicNumber: 2,
       topicTitle: "Strings",
       subtopicTitle: "Exact matching",
+    });
+    expect(getQuestionRecommendation(1044)).toMatchObject({
       prerequisiteTopicIds: ["topic-8"],
       recommendedAfterPracticeNumber: 100,
     });

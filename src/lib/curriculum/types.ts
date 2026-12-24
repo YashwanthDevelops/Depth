@@ -21,10 +21,6 @@ export interface PracticeQuestion {
   url: string;
   difficulty: Difficulty;
   priorReview: boolean;
-  premium: boolean;
-  prerequisiteTopicIds: string[];
-  recommendedAfterPracticeNumber: number | null;
-  studyNote: string | null;
 }
 
 export interface SubtopicDetail {
@@ -50,6 +46,13 @@ export interface PrerequisiteEdge {
   prerequisiteTopicId: string;
 }
 
+export interface QuestionRecommendation {
+  leetcodeId: number;
+  prerequisiteTopicIds: readonly string[];
+  recommendedAfterPracticeNumber: number;
+  studyNote: string;
+}
+
 export interface PracticeCurriculum {
   topics: TopicDetail[];
   orderedQuestions: PracticeQuestion[];
@@ -57,5 +60,4 @@ export interface PracticeCurriculum {
   subtopicCount: number;
   questionCount: number;
   priorReviewCount: number;
-  completedThisPassCount: number;
 }

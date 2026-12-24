@@ -61,11 +61,6 @@ export function DepthShell({
     [curriculum.topics],
   );
 
-  const topicTitleById = useMemo(
-    () => new Map(curriculum.topics.map((topic) => [topic.id, topic.title])),
-    [curriculum.topics],
-  );
-
   const selectedTopic = selectedTopicId ? (topicById.get(selectedTopicId) ?? null) : null;
   const recommendedTopic =
     initialNodes.find((node) => node.data.isRecommended)?.data.topic ??
@@ -77,8 +72,7 @@ export function DepthShell({
     }
     return getPrerequisiteTopicIds(selectedTopic.id, prerequisiteEdges)
       .map((prereqId) => topicById.get(prereqId))
-      .filter((topic): topic is NonNullable<typeof topic> => Boolean(topic))
-      .map((topic) => ({ id: topic.id, number: topic.number, title: topic.title }));
+      .filter((topic): topic is NonNullable<typeof topic> => Boolean(topic));
   }, [prerequisiteEdges, selectedTopic, topicById]);
 
   const panelTransition = prefersReducedMotion
@@ -210,6 +204,7 @@ export function DepthShell({
           ) : (
             <PracticeCurriculumView
               curriculum={curriculum}
+              topicById={topicById}
               selectedTopicId={selectedTopicId}
               onSelectTopic={setSelectedTopicId}
             />
@@ -233,7 +228,7 @@ export function DepthShell({
                 <TopicDetailPanel
                   topic={selectedTopic}
                   prerequisiteTopics={selectedPrerequisiteTopics}
-                  topicTitleById={topicTitleById}
+                  topicById={topicById}
                   onClose={() => setSelectedTopicId(null)}
                 />
               </motion.div>

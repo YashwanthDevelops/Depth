@@ -32,6 +32,66 @@ function stripBlindAssessments(markdown: string): string {
   return markdown.slice(0, boundaryMatch.index);
 }
 
+function parseQuestionLine(
+  line: string,
+  topic: TopicDetail,
+  subtopic: SubtopicDetail,
+): PracticeQuestion | null {
+  const questionMatch = QUESTION_LINE_PATTERN.exec(line);
+  if (!questionMatch) {
+    return null;
+  }
+
+  const practiceNumber = Number(questionMatch[1]);
+  const leetcodeId = Number(questionMatch[2]);
+  const title = questionMatch[3].trim();
+  const url = questionMatch[4].trim();
+  const difficulty = questionMatch[5] as Difficulty;
+  const metadataTail = questionMatch[6] ?? "";
+
+  return {
+    id: `lc-${leetcodeId}`,
+    leetcodeId,
+    practiceNumber,
+    topicId: topic.id,
+    topicNumber: topic.number,
+    topicTitle: topic.title,
+    subtopicId: subtopic.id,
+    subtopicTitle: subtopic.title,
+    title,
+    url,
+    difficulty,
+    priorReview: /\*\*Review\*\*/i.test(metadataTail),
+  };
+}
+
+function pruneEmptyTopics(rawTopics: TopicDetail[]): TopicDetail[] {
+  const prunedTopics: TopicDetail[] = [];
+
+  for (const topic of rawTopics) {
+    const nonEmptySubtopics = topic.subtopics
+      .filter((subtopic) => subtopic.questions.length > 0)
+      .map((subtopic, index) => ({
+        ...subtopic,
+        order: index + 1,
+      }));
+
+    if (nonEmptySubtopics.length === 0) {
+      continue;
+    }
+
+    const topicQuestions = nonEmptySubtopics.flatMap((subtopic) => subtopic.questions);
+    prunedTopics.push({
+      ...topic,
+      questionCount: topicQuestions.length,
+      priorReviewCount: topicQuestions.filter((question) => question.priorReview).length,
+      subtopics: nonEmptySubtopics,
+    });
+  }
+
+  return prunedTopics;
+}
+
 export function parsePracticeCurriculum(
   markdown: string,
   allowedLeetcodeIds: ReadonlySet<number> = PRACTICE_LEETCODE_ID_ALLOWLIST,
@@ -39,7 +99,7 @@ export function parsePracticeCurriculum(
   const safePracticeMarkdown = stripBlindAssessments(markdown);
   const lines = safePracticeMarkdown.split(/\r?\n/);
 
-  const topics: TopicDetail[] = [];
+  const rawTopics: TopicDetail[] = [];
   const seenLeetcodeIds = new Set<number>();
 
   let currentTopic: TopicDetail | null = null;
@@ -51,17 +111,16 @@ export function parsePracticeCurriculum(
     const topicMatch = TOPIC_HEADING_PATTERN.exec(line);
     if (topicMatch) {
       const topicNumber = Number(topicMatch[1]);
-      const topicTitle = topicMatch[2];
       currentTopic = {
         id: `topic-${topicNumber}`,
         number: topicNumber,
-        title: topicTitle,
+        title: topicMatch[2],
         region: getTopicRegion(topicNumber),
         questionCount: 0,
         priorReviewCount: 0,
         subtopics: [],
       };
-      topics.push(currentTopic);
+      rawTopics.push(currentTopic);
       currentSubtopic = null;
       continue;
     }
@@ -90,55 +149,27 @@ export function parsePracticeCurriculum(
       continue;
     }
 
-    const questionMatch = QUESTION_LINE_PATTERN.exec(line);
-    if (questionMatch && currentSubtopic) {
-      const practiceNumber = Number(questionMatch[1]);
-      const leetcodeId = Number(questionMatch[2]);
-
-      if (!isAllowedPracticeLeetcodeId(leetcodeId, allowedLeetcodeIds)) {
-        continue;
-      }
-
-      if (seenLeetcodeIds.has(leetcodeId)) {
-        continue;
-      }
-      seenLeetcodeIds.add(leetcodeId);
-
-      const title = questionMatch[3].trim();
-      const url = questionMatch[4].trim();
-      const difficulty = questionMatch[5] as Difficulty;
-      const metadataTail = questionMatch[6] ?? "";
-      const isDelayedBinarySearchItem =
-        /Return after binary search/i.test(metadataTail) ||
-        (leetcodeId === 1044 && practiceNumber === 101);
-
-      const question: PracticeQuestion = {
-        id: `lc-${leetcodeId}`,
-        leetcodeId,
-        practiceNumber,
-        topicId: currentTopic.id,
-        topicNumber: currentTopic.number,
-        topicTitle: currentTopic.title,
-        subtopicId: currentSubtopic.id,
-        subtopicTitle: currentSubtopic.title,
-        title,
-        url,
-        difficulty,
-        priorReview: /\*\*Review\*\*/i.test(metadataTail),
-        premium: /\bPremium\b/i.test(metadataTail),
-        prerequisiteTopicIds: isDelayedBinarySearchItem ? ["topic-8"] : [],
-        recommendedAfterPracticeNumber: isDelayedBinarySearchItem ? 100 : null,
-        studyNote: isDelayedBinarySearchItem ? "Return after binary search" : null,
-      };
-
-      currentSubtopic.questions.push(question);
-      currentTopic.questionCount += 1;
-      if (question.priorReview) {
-        currentTopic.priorReviewCount += 1;
-      }
+    if (!currentSubtopic) {
+      continue;
     }
+
+    const question = parseQuestionLine(line, currentTopic, currentSubtopic);
+    if (!question) {
+      continue;
+    }
+
+    if (!isAllowedPracticeLeetcodeId(question.leetcodeId, allowedLeetcodeIds)) {
+      continue;
+    }
+
+    if (seenLeetcodeIds.has(question.leetcodeId)) {
+      continue;
+    }
+    seenLeetcodeIds.add(question.leetcodeId);
+    currentSubtopic.questions.push(question);
   }
 
+  const topics = pruneEmptyTopics(rawTopics);
   const orderedQuestions = topics
     .flatMap((topic) => topic.subtopics.flatMap((subtopic) => subtopic.questions))
     .sort((a, b) => a.practiceNumber - b.practiceNumber);
@@ -153,7 +184,6 @@ export function parsePracticeCurriculum(
     subtopicCount,
     questionCount: orderedQuestions.length,
     priorReviewCount,
-    completedThisPassCount: 0,
   };
 }
 

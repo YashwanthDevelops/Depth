@@ -1,41 +1,29 @@
 "use client";
 
-import { ExternalLink, GitBranch, Layers, RotateCcw, X } from "lucide-react";
-import type { Difficulty, TopicDetail } from "@/lib/curriculum/types";
-import { Badge } from "@/components/ui/badge";
+import { ExternalLink, Layers, X } from "lucide-react";
+import type { TopicDetail } from "@/lib/curriculum/types";
+import {
+  DifficultyBadge,
+  formatTopicNumber,
+  PriorReviewBadge,
+  QuestionDependencyCue,
+} from "@/components/curriculum/curriculum-badges";
 import { Button } from "@/components/ui/button";
-
-interface PrerequisiteTopicSummary {
-  id: string;
-  number: number;
-  title: string;
-}
 
 interface TopicDetailPanelProps {
   topic: TopicDetail;
-  prerequisiteTopics: PrerequisiteTopicSummary[];
-  topicTitleById: ReadonlyMap<string, string>;
+  prerequisiteTopics: TopicDetail[];
+  topicById: ReadonlyMap<string, TopicDetail>;
   onClose: () => void;
-}
-
-function difficultyBadgeVariant(difficulty: Difficulty): "muted" | "default" | "dashed" {
-  switch (difficulty) {
-    case "Easy":
-      return "muted";
-    case "Medium":
-      return "default";
-    case "Hard":
-      return "dashed";
-  }
 }
 
 export function TopicDetailPanel({
   topic,
   prerequisiteTopics,
-  topicTitleById,
+  topicById,
   onClose,
 }: TopicDetailPanelProps) {
-  const formattedNumber = String(topic.number).padStart(2, "0");
+  const formattedNumber = formatTopicNumber(topic.number);
 
   return (
     <section
@@ -100,7 +88,7 @@ export function TopicDetailPanel({
             {prerequisiteTopics.length === 0
               ? "None"
               : prerequisiteTopics
-                  .map((prereq) => `${String(prereq.number).padStart(2, "0")} ${prereq.title}`)
+                  .map((prereq) => `${formatTopicNumber(prereq.number)} ${prereq.title}`)
                   .join(", ")}
           </span>
         </div>
@@ -127,69 +115,43 @@ export function TopicDetailPanel({
               </div>
 
               <ul className="space-y-1.5">
-                {subtopic.questions.map((question) => {
-                  const depLabels = question.prerequisiteTopicIds
-                    .map((id) => topicTitleById.get(id))
-                    .filter((label): label is string => Boolean(label));
-
-                  return (
-                    <li
-                      key={question.id}
-                      data-testid={`question-row-${question.id}`}
-                      className="group flex items-start justify-between gap-2 rounded-lg border border-neutral-800/70 bg-[#0D0D0D] px-3 py-2 transition-colors motion-reduce:transition-none hover:border-neutral-700"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 text-[11px] text-ink-secondary">
-                          <span className="font-mono text-ink-primary/75">
-                            #{question.practiceNumber}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono">LC {question.leetcodeId}</span>
-                        </div>
-                        <a
-                          href={question.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mt-0.5 inline-flex items-center gap-1.5 text-sm text-ink-primary hover:underline"
-                        >
-                          <span className="truncate">{question.title}</span>
-                          <ExternalLink className="h-3 w-3 shrink-0 text-ink-secondary opacity-70 group-hover:opacity-100" />
-                        </a>
-                        {question.recommendedAfterPracticeNumber !== null && (
-                          <div className="mt-1">
-                            <Badge
-                              variant="dashed"
-                              title={
-                                question.studyNote ??
-                                `Recommended after #${question.recommendedAfterPracticeNumber}`
-                              }
-                              className="font-mono text-[10px]"
-                            >
-                              <GitBranch className="h-2.5 w-2.5 text-ink-secondary" />
-                              After #{question.recommendedAfterPracticeNumber}
-                              {depLabels.length > 0 ? ` · ${depLabels.join(", ")}` : ""}
-                            </Badge>
-                          </div>
-                        )}
+                {subtopic.questions.map((question) => (
+                  <li
+                    key={question.id}
+                    data-testid={`question-row-${question.id}`}
+                    className="group flex items-start justify-between gap-2 rounded-lg border border-neutral-800/70 bg-[#0D0D0D] px-3 py-2 transition-colors motion-reduce:transition-none hover:border-neutral-700"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 text-[11px] text-ink-secondary">
+                        <span className="font-mono text-ink-primary/75">
+                          #{question.practiceNumber}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono">LC {question.leetcodeId}</span>
                       </div>
-
-                      <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
-                        {question.priorReview && (
-                          <Badge
-                            variant="dashed"
-                            title="Previously solved — awaiting assessment (not credited to this pass)"
-                          >
-                            <RotateCcw className="h-2.5 w-2.5" />
-                            Review
-                          </Badge>
-                        )}
-                        <Badge variant={difficultyBadgeVariant(question.difficulty)}>
-                          {question.difficulty}
-                        </Badge>
+                      <a
+                        href={question.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-0.5 inline-flex items-center gap-1.5 text-sm text-ink-primary hover:underline"
+                      >
+                        <span className="truncate">{question.title}</span>
+                        <ExternalLink className="h-3 w-3 shrink-0 text-ink-secondary opacity-70 group-hover:opacity-100" />
+                      </a>
+                      <div className="mt-1 empty:hidden">
+                        <QuestionDependencyCue
+                          leetcodeId={question.leetcodeId}
+                          topicById={topicById}
+                        />
                       </div>
-                    </li>
-                  );
-                })}
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
+                      {question.priorReview && <PriorReviewBadge />}
+                      <DifficultyBadge difficulty={question.difficulty} />
+                    </div>
+                  </li>
+                ))}
               </ul>
             </div>
           ))}

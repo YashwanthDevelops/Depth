@@ -77,18 +77,17 @@ test.describe("Complete practice curriculum browsing", () => {
     await expect(row101).toContainText("Exact matching");
     await expect(row101).toContainText("After #100 · Binary search");
 
-    // Verify 30 prior solves are identified without crediting this pass
-    const priorToggle = page.getByRole("button", { name: /Prior solves only/i });
-    await priorToggle.click();
-    await expect(priorToggle).toHaveAttribute("aria-pressed", "true");
-    await expect(sequenceRows).toHaveCount(30);
+    // Verify 30 prior solves are identified with Review badges without crediting this pass
+    const priorRows = sequenceView.locator('tbody tr[data-prior-review="true"]');
+    await expect(priorRows).toHaveCount(30);
     await expect(page.getByTestId("summary-this-pass")).toContainText("0 / 288");
-    await expect(sequenceRows.first()).toContainText("Review");
-    await expect(sequenceRows.first()).toContainText("Not started");
-
-    await priorToggle.click();
-    await expect(priorToggle).toHaveAttribute("aria-pressed", "false");
-    await expect(sequenceRows).toHaveCount(288);
+    const allPriorRowsMarkedUncredited = await priorRows.evaluateAll((rows) =>
+      rows.every((row) => {
+        const text = row.textContent ?? "";
+        return text.includes("Review") && text.includes("Not started");
+      }),
+    );
+    expect(allPriorRowsMarkedUncredited).toBe(true);
 
     // Switch to By topic view and verify 25 topics, 46 subtopics, and 288 unique questions counted once
     await page.getByRole("tab", { name: "By topic" }).click();
@@ -98,6 +97,11 @@ test.describe("Complete practice curriculum browsing", () => {
     await expect(topicsView.locator('[data-testid^="curriculum-topic-"]')).toHaveCount(25);
     await expect(topicsView.locator('[data-testid^="curriculum-subtopic-"]')).toHaveCount(46);
     await expect(topicsView.locator('[data-testid^="topic-question-row-"]')).toHaveCount(288);
+
+    // Verify singular/plural grammar on a single-subtopic topic (Sorting)
+    const sortingCard = topicsView.getByTestId("curriculum-topic-topic-4");
+    await expect(sortingCard).toContainText("6 problems · 1 subtopic");
+    await expect(sortingCard).not.toContainText("1 subtopics");
 
     // #101 lives in Strings -> Exact matching and is not duplicated in Binary search
     const stringsCard = topicsView.getByTestId("curriculum-topic-topic-2");

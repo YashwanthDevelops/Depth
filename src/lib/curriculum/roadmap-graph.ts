@@ -1,4 +1,4 @@
-import type { PrerequisiteEdge, RegionName } from "./types";
+import type { PrerequisiteEdge, QuestionRecommendation, RegionName } from "./types";
 
 const TOPIC_REGIONS: Record<number, RegionName> = {
   1: "Foundations",
@@ -59,6 +59,15 @@ export const PREREQUISITE_EDGES: readonly PrerequisiteEdge[] = [
   { topicId: "topic-25", prerequisiteTopicId: "topic-13" },
 ];
 
+export const QUESTION_RECOMMENDATIONS: Readonly<Record<number, QuestionRecommendation>> = {
+  1044: {
+    leetcodeId: 1044,
+    prerequisiteTopicIds: ["topic-8"],
+    recommendedAfterPracticeNumber: 100,
+    studyNote: "Return after binary search",
+  },
+};
+
 export function getTopicRegion(topicNumber: number): RegionName {
   const region = TOPIC_REGIONS[topicNumber];
   if (!region) {
@@ -74,4 +83,11 @@ export function getPrerequisiteTopicIds(
   return edges
     .filter((edge) => edge.topicId === topicId)
     .map((edge) => edge.prerequisiteTopicId);
+}
+
+export function getQuestionRecommendation(
+  leetcodeId: number,
+  recommendations: Readonly<Record<number, QuestionRecommendation>> = QUESTION_RECOMMENDATIONS,
+): QuestionRecommendation | null {
+  return recommendations[leetcodeId] ?? null;
 }
