@@ -7,10 +7,9 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: "border border-neutral-800 bg-neutral-900/90 text-[#FAFAFA]",
-        muted: "border border-neutral-800/80 bg-transparent text-[#A3A3A3]",
-        dashed: "border border-dashed border-neutral-700 bg-neutral-950/60 text-[#FAFAFA]",
-        success: "border border-[#4ADE80]/40 bg-[#4ADE80]/10 text-[#4ADE80]",
+        default: "border border-neutral-800 bg-neutral-900/90 text-ink-primary",
+        muted: "border border-neutral-800/80 bg-transparent text-ink-secondary",
+        dashed: "border border-dashed border-neutral-700 bg-neutral-950/60 text-ink-primary",
       },
     },
     defaultVariants: {

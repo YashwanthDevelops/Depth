@@ -2,7 +2,8 @@
 
 import type { NodeProps } from "@xyflow/react";
 import { RotateCcw } from "lucide-react";
-import type { TopicFlowNode } from "@/lib/roadmap/layout";
+import { Badge } from "@/components/ui/badge";
+import { TOPIC_NODE_WIDTH, type TopicFlowNode } from "@/lib/roadmap/layout";
 import { cn } from "@/lib/utils";
 
 const RING_RADIUS = 18;
@@ -21,7 +22,7 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
         <div
           aria-hidden="true"
           className={cn(
-            "pointer-events-none absolute -inset-6 rounded-3xl transition-opacity duration-200",
+            "pointer-events-none absolute -inset-6 rounded-3xl transition-opacity duration-200 motion-reduce:transition-none",
             selected
               ? "bg-[radial-gradient(circle_at_center,rgba(250,250,250,0.14),rgba(250,250,250,0.03)_48%,transparent_72%)] opacity-100"
               : "bg-[radial-gradient(circle_at_center,rgba(250,250,250,0.09),transparent_68%)] opacity-90",
@@ -29,37 +30,35 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
         />
       )}
 
-      <button
-        type="button"
+      <div
         data-testid={`topic-node-${topic.id}`}
         data-selected={selected ? "true" : "false"}
-        aria-pressed={selected}
-        aria-label={`${topic.title} topic, ${topic.questionCount} problems`}
+        style={{ width: TOPIC_NODE_WIDTH }}
         className={cn(
-          "relative block w-[280px] cursor-pointer rounded-xl border bg-[#121212] p-4 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAFAFA]/70",
+          "relative cursor-pointer rounded-xl border bg-surface p-4 text-left transition-colors duration-150 motion-reduce:transition-none",
           selected
-            ? "border-[#FAFAFA]/80 shadow-[0_0_0_1px_rgba(250,250,250,0.45),0_12px_32px_rgba(0,0,0,0.65)]"
+            ? "border-ink-primary/80 shadow-[0_0_0_1px_rgba(250,250,250,0.45),0_12px_32px_rgba(0,0,0,0.65)]"
             : isRecommended
               ? "border-neutral-600 shadow-[0_0_0_1px_rgba(250,250,250,0.16),0_10px_28px_rgba(0,0,0,0.55)] hover:border-neutral-400"
               : "border-neutral-800 hover:border-neutral-600",
         )}
       >
-        <span className="flex items-start justify-between gap-3">
-          <span className="min-w-0">
-            <span className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-[#A3A3A3]">
-              <span className="font-mono text-[#FAFAFA]/80">{formattedNumber}</span>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-ink-secondary">
+              <span className="font-mono text-ink-primary/80">{formattedNumber}</span>
               <span aria-hidden="true">·</span>
               <span className="truncate">{topic.region}</span>
-            </span>
-            <span className="mt-1.5 block text-base font-semibold tracking-tight text-[#FAFAFA]">
+            </div>
+            <h2 className="mt-1.5 text-base font-semibold tracking-tight text-ink-primary">
               {topic.title}
-            </span>
+            </h2>
             {isRecommended && (
-              <span className="mt-1 block text-xs text-[#A3A3A3]">Recommended next</span>
+              <p className="mt-1 text-xs text-ink-secondary">Recommended next</p>
             )}
-          </span>
+          </div>
 
-          <span
+          <div
             className="relative flex h-11 w-11 shrink-0 items-center justify-center"
             aria-label={`${completedCount} of ${topic.questionCount} solved`}
           >
@@ -72,36 +71,43 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
                 stroke="#262626"
                 strokeWidth="2.5"
               />
-              <circle
-                cx="22"
-                cy="22"
-                r={RING_RADIUS}
-                fill="none"
-                stroke="#4ADE80"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeDasharray={RING_CIRCUMFERENCE}
-                strokeDashoffset={strokeDashoffset}
-              />
+              {completedCount > 0 && (
+                <circle
+                  cx="22"
+                  cy="22"
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="#4ADE80"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeDasharray={RING_CIRCUMFERENCE}
+                  strokeDashoffset={strokeDashoffset}
+                />
+              )}
             </svg>
-            <span className="absolute font-mono text-[11px] text-[#FAFAFA]">
+            <span className="absolute font-mono text-[11px] text-ink-primary">
               {completedCount}/{topic.questionCount}
             </span>
-          </span>
-        </span>
+          </div>
+        </div>
 
-        <span className="mt-3.5 flex items-center justify-between border-t border-neutral-800/80 pt-2.5 text-xs text-[#A3A3A3]">
+        <div className="mt-3.5 flex items-center justify-between border-t border-neutral-800/80 pt-2.5 text-xs text-ink-secondary">
           <span className="font-mono">
             {topic.questionCount} problems · {topic.subtopics.length} subtopics
           </span>
           {topic.priorReviewCount > 0 && (
-            <span className="inline-flex items-center gap-1 rounded border border-dashed border-neutral-700 px-1.5 py-0.5 font-mono text-[11px] text-[#FAFAFA]">
-              <RotateCcw className="h-3 w-3 text-[#A3A3A3]" />
-              {topic.priorReviewCount}
-            </span>
+            <Badge
+              variant="dashed"
+              title="Prior solves awaiting assessment"
+              aria-label={`${topic.priorReviewCount} prior solves awaiting assessment`}
+              className="font-mono"
+            >
+              <RotateCcw className="h-3 w-3 text-ink-secondary" />
+              {topic.priorReviewCount} prior
+            </Badge>
           )}
-        </span>
-      </button>
+        </div>
+      </div>
     </div>
   );
 }

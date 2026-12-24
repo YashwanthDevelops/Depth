@@ -1,22 +1,10 @@
+import { getTopicRegion } from "./roadmap-graph";
 import type {
   Difficulty,
   PracticeQuestion,
-  RegionName,
   SubtopicDetail,
   TopicDetail,
 } from "./types";
-
-interface TopicRoadmapMeta {
-  region: RegionName;
-  prerequisiteTopicIds: string[];
-}
-
-const TOPIC_ROADMAP_META: Record<number, TopicRoadmapMeta> = {
-  1: {
-    region: "Foundations",
-    prerequisiteTopicIds: [],
-  },
-};
 
 const BLIND_SECTION_BOUNDARY = /(?:<a\s+id=["']mocks["'][^>]*>|^\s*##\s+Blind assessments\b)/im;
 const TOPIC_HEADING_PATTERN = /^##\s+(\d+)\.\s+(.+?)\s*$/;
@@ -105,7 +93,6 @@ export function parsePracticeTopic(markdown: string, topicNumber: number): Topic
         url,
         difficulty,
         priorReview: /\*\*Review\*\*/i.test(metadataTail),
-        isPremium: /\bPremium\b/i.test(metadataTail),
       };
 
       currentSubtopic.questions.push(question);
@@ -116,19 +103,14 @@ export function parsePracticeTopic(markdown: string, topicNumber: number): Topic
     throw new Error(`Topic #${topicNumber} was not found in practice curriculum.`);
   }
 
-  const meta = TOPIC_ROADMAP_META[topicNumber];
-  if (!meta) {
-    throw new Error(`Missing roadmap metadata for topic #${topicNumber}.`);
-  }
-
+  const region = getTopicRegion(topicNumber);
   const allQuestions = subtopics.flatMap((subtopic) => subtopic.questions);
 
   return {
     id: `topic-${topicNumber}`,
     number: topicNumber,
     title: topicTitle,
-    region: meta.region,
-    prerequisiteTopicIds: meta.prerequisiteTopicIds,
+    region,
     questionCount: allQuestions.length,
     priorReviewCount: allQuestions.filter((question) => question.priorReview).length,
     subtopics,

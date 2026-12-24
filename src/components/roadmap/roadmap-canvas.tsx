@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import {
   Background,
   BackgroundVariant,
@@ -8,6 +8,7 @@ import {
   ReactFlow,
   type NodeMouseHandler,
   type NodeTypes,
+  type OnNodesChange,
 } from "@xyflow/react";
 import type { TopicFlowNode } from "@/lib/roadmap/layout";
 import { TopicNode } from "./topic-node";
@@ -36,20 +37,35 @@ export function RoadmapCanvas({
     [initialNodes, selectedTopicId],
   );
 
-  const handleNodeClick: NodeMouseHandler<TopicFlowNode> = (_event, node) => {
-    onSelectTopic(node.id);
-  };
+  const handleNodesChange: OnNodesChange<TopicFlowNode> = useCallback(
+    (changes) => {
+      for (const change of changes) {
+        if (change.type === "select") {
+          onSelectTopic(change.selected ? change.id : null);
+        }
+      }
+    },
+    [onSelectTopic],
+  );
+
+  const handleNodeClick: NodeMouseHandler<TopicFlowNode> = useCallback(
+    (_event, node) => {
+      onSelectTopic(node.id);
+    },
+    [onSelectTopic],
+  );
 
   return (
     <div
       data-testid="roadmap-canvas"
-      className="relative h-full w-full bg-[#080808]"
+      className="relative h-full w-full bg-canvas"
       aria-label="Curriculum roadmap canvas"
     >
       <ReactFlow
         nodes={nodes}
         edges={[]}
         nodeTypes={nodeTypes}
+        onNodesChange={handleNodesChange}
         onNodeClick={handleNodeClick}
         onPaneClick={() => onSelectTopic(null)}
         nodesDraggable={false}

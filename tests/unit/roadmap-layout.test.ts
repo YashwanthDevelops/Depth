@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { loadArraysTopic } from "@/lib/curriculum/loader";
 import { layoutTopicNodes } from "@/lib/roadmap/layout";
 
-describe("roadmap ELK layout (Seam 2)", () => {
-  it("computes deterministic ELK node positions and marks Arrays as the recommended starting node", async () => {
+describe("roadmap ELK layout", () => {
+  it("computes deterministic ELK node positions and marks the recommended topic", async () => {
     const arrays = loadArraysTopic();
-    const nodes = await layoutTopicNodes([arrays]);
+    const nodes = await layoutTopicNodes([arrays], arrays.id);
 
     expect(nodes).toHaveLength(1);
     const [arraysNode] = nodes;

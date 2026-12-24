@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { parsePracticeTopic } from "@/lib/curriculum/parser";
 import { loadArraysTopic } from "@/lib/curriculum/loader";
+import { parsePracticeTopic } from "@/lib/curriculum/parser";
+import { getPrerequisiteTopicIds, PREREQUISITE_EDGES } from "@/lib/curriculum/roadmap-graph";
 
-describe("curriculum parser (Seam 1)", () => {
+describe("curriculum parser", () => {
   it("parses topic subtopics, question metadata, and prior review flags in first-appearance order", () => {
     const sampleMarkdown = [
       "# Sample Library",
@@ -36,7 +37,6 @@ describe("curriculum parser (Seam 1)", () => {
       number: 1,
       title: "Arrays",
       region: "Foundations",
-      prerequisiteTopicIds: [],
       questionCount: 3,
       priorReviewCount: 1,
       subtopics: [
@@ -54,7 +54,6 @@ describe("curriculum parser (Seam 1)", () => {
               url: "https://leetcode.com/problems/max-consecutive-ones/",
               difficulty: "Easy",
               priorReview: true,
-              isPremium: false,
             },
             {
               id: "lc-53",
@@ -64,7 +63,6 @@ describe("curriculum parser (Seam 1)", () => {
               url: "https://leetcode.com/problems/maximum-subarray/",
               difficulty: "Medium",
               priorReview: false,
-              isPremium: false,
             },
           ],
         },
@@ -82,7 +80,6 @@ describe("curriculum parser (Seam 1)", () => {
               url: "https://leetcode.com/problems/first-missing-positive/",
               difficulty: "Hard",
               priorReview: false,
-              isPremium: false,
             },
           ],
         },
@@ -116,14 +113,14 @@ describe("curriculum parser (Seam 1)", () => {
     expect(topic.subtopics[0].questions.map((q) => q.leetcodeId)).toEqual([485]);
   });
 
-  it("loads the real Arrays topic from DSA-Library-V2.md with exact curriculum counts and order", () => {
+  it("loads the real Arrays topic from DSA-Library-V2.md with exact curriculum counts and separate prerequisite edges", () => {
     const arrays = loadArraysTopic();
 
     expect(arrays.id).toBe("topic-1");
     expect(arrays.number).toBe(1);
     expect(arrays.title).toBe("Arrays");
     expect(arrays.region).toBe("Foundations");
-    expect(arrays.prerequisiteTopicIds).toEqual([]);
+    expect(getPrerequisiteTopicIds(arrays.id, PREREQUISITE_EDGES)).toEqual([]);
     expect(arrays.questionCount).toBe(12);
     expect(arrays.priorReviewCount).toBe(5);
 

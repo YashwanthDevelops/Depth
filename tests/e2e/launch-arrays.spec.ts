@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Depth launch and Arrays topic interaction", () => {
-  test("launches in a dark desktop shell with Geist typography and displays real Arrays details on selection", async ({
+  test("launches in a dark desktop shell with Geist typography and displays real Arrays details on click and keyboard selection", async ({
     page,
   }) => {
     const runtimeErrors: string[] = [];
@@ -17,7 +17,7 @@ test.describe("Depth launch and Arrays topic interaction", () => {
     const shell = page.getByTestId("depth-shell");
     await expect(shell).toBeVisible();
 
-    // Verify dark desktop palette (#080808 canvas / body, #121212 header & panel surfaces)
+    // Verify dark desktop palette (#080808 canvas / body, #121212 surface) and distinct Geist Sans / Geist Mono fonts
     const paletteAndFonts = await page.evaluate(async () => {
       await document.fonts.ready;
       const bodyStyle = getComputedStyle(document.body);
@@ -39,25 +39,34 @@ test.describe("Depth launch and Arrays topic interaction", () => {
     expect(paletteAndFonts.bodyColor).toBe("rgb(250, 250, 250)");
     expect(paletteAndFonts.headerBg).toBe("rgb(18, 18, 18)");
     expect(paletteAndFonts.bodyFont.toLowerCase()).toContain("geist");
+    expect(paletteAndFonts.bodyFont.toLowerCase()).not.toContain("mono");
     expect(paletteAndFonts.monoFont.toLowerCase()).toContain("geist");
+    expect(paletteAndFonts.monoFont.toLowerCase()).toContain("mono");
+    expect(paletteAndFonts.monoFont).not.toBe(paletteAndFonts.bodyFont);
 
-    // Verify shell chrome opens on Today panel and left rail can collapse
-    await expect(page.getByTestId("today-panel")).toBeVisible();
+    // Verify shell chrome opens on Today panel (budget, tasks, Start Session) and left rail can collapse
+    const todayPanel = page.getByTestId("today-panel");
+    await expect(todayPanel).toBeVisible();
+    await expect(todayPanel).toContainText("0m budget");
+    await expect(todayPanel).toContainText("Tasks");
+    await expect(todayPanel.getByRole("button", { name: "Start Session" })).toBeVisible();
     await expect(page.getByRole("navigation")).toContainText("Roadmap");
 
     await page.getByRole("button", { name: "Collapse navigation rail" }).click();
     await expect(page.getByRole("button", { name: "Expand navigation rail" })).toBeVisible();
     await page.getByRole("button", { name: "Expand navigation rail" }).click();
 
-    // Verify real Arrays node is rendered on the React Flow canvas
+    // Verify real Arrays node is rendered on the React Flow canvas with monochrome unvisited ring
     const arraysNode = page.getByTestId("topic-node-topic-1");
     await expect(arraysNode).toBeVisible();
     await expect(arraysNode).toContainText("01");
     await expect(arraysNode).toContainText("Foundations");
     await expect(arraysNode).toContainText("Arrays");
     await expect(arraysNode).toContainText("12 problems · 3 subtopics");
+    await expect(arraysNode).toContainText("5 prior");
+    await expect(arraysNode.locator("svg circle")).toHaveCount(1);
 
-    // Select Arrays on the canvas and inspect its actual curriculum details
+    // Select Arrays on the canvas by click and inspect its actual curriculum details
     await arraysNode.click();
 
     const detailPanel = page.getByTestId("topic-detail-panel");
@@ -105,8 +114,14 @@ test.describe("Depth launch and Arrays topic interaction", () => {
 
     // Closing the detail panel restores the Today panel
     await page.getByRole("button", { name: "Close topic details" }).click();
-    await expect(page.getByTestId("today-panel")).toBeVisible();
+    await expect(todayPanel).toBeVisible();
     await expect(detailPanel).toHaveCount(0);
+
+    // Keyboard activation on the focused React Flow node also selects Arrays
+    const reactFlowNode = page.locator('.react-flow__node[data-id="topic-1"]');
+    await reactFlowNode.focus();
+    await page.keyboard.press("Enter");
+    await expect(detailPanel).toBeVisible();
 
     expect(runtimeErrors).toEqual([]);
   });

@@ -14,7 +14,10 @@ export type TopicFlowNode = Node<TopicNodeData, "topic">;
 
 const elk = new ELK();
 
-export async function layoutTopicNodes(topics: TopicDetail[]): Promise<TopicFlowNode[]> {
+export async function layoutTopicNodes(
+  topics: TopicDetail[],
+  recommendedTopicId?: string,
+): Promise<TopicFlowNode[]> {
   const layoutGraph = await elk.layout({
     id: "depth-roadmap",
     layoutOptions: {
@@ -44,9 +47,10 @@ export async function layoutTopicNodes(topics: TopicDetail[]): Promise<TopicFlow
     id: topic.id,
     type: "topic",
     position: positionsById.get(topic.id) ?? { x: 0, y: 0 },
+    ariaLabel: `${topic.title} topic, ${topic.questionCount} problems`,
     data: {
       topic,
-      isRecommended: topic.number === 1,
+      isRecommended: topic.id === recommendedTopicId,
     },
   }));
 }

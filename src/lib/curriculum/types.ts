@@ -1,12 +1,6 @@
 export type Difficulty = "Easy" | "Medium" | "Hard";
 
-export type RegionName =
-  | "Foundations"
-  | "Array techniques"
-  | "Mathematical foundations"
-  | "Linear structures"
-  | "Recursive and hierarchical structures"
-  | "Advanced algorithms";
+export type RegionName = "Foundations";
 
 export interface PracticeQuestion {
   id: string;
@@ -16,7 +10,6 @@ export interface PracticeQuestion {
   url: string;
   difficulty: Difficulty;
   priorReview: boolean;
-  isPremium: boolean;
 }
 
 export interface SubtopicDetail {
@@ -32,8 +25,12 @@ export interface TopicDetail {
   number: number;
   title: string;
   region: RegionName;
-  prerequisiteTopicIds: string[];
   questionCount: number;
   priorReviewCount: number;
   subtopics: SubtopicDetail[];
+}
+
+export interface PrerequisiteEdge {
+  topicId: string;
+  prerequisiteTopicId: string;
 }

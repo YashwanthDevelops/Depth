@@ -15,7 +15,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable} dark`}>
-      <body className="bg-[#080808] font-sans text-[#FAFAFA] antialiased">
+      <body className="bg-canvas font-sans text-ink-primary antialiased">
         {children}
       </body>
     </html>

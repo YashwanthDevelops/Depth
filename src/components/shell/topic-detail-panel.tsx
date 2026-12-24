@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 
 interface TopicDetailPanelProps {
   topic: TopicDetail;
+  prerequisiteTopicIds: string[];
   onClose: () => void;
 }
 
@@ -21,24 +22,28 @@ function difficultyBadgeVariant(difficulty: Difficulty): "muted" | "default" | "
   }
 }
 
-export function TopicDetailPanel({ topic, onClose }: TopicDetailPanelProps) {
+export function TopicDetailPanel({
+  topic,
+  prerequisiteTopicIds,
+  onClose,
+}: TopicDetailPanelProps) {
   const formattedNumber = String(topic.number).padStart(2, "0");
 
   return (
     <section
       data-testid="topic-detail-panel"
       aria-label={`${topic.title} curriculum details`}
-      className="flex h-full flex-col bg-[#121212]"
+      className="flex h-full flex-col bg-surface"
     >
       <div className="border-b border-neutral-800/80 px-5 py-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 text-xs text-[#A3A3A3]">
-              <span className="font-mono text-[#FAFAFA]/80">Topic {formattedNumber}</span>
+            <div className="flex items-center gap-2 text-xs text-ink-secondary">
+              <span className="font-mono text-ink-primary/80">Topic {formattedNumber}</span>
               <span aria-hidden="true">·</span>
               <span>{topic.region}</span>
             </div>
-            <h2 className="mt-1 text-lg font-semibold tracking-tight text-[#FAFAFA]">
+            <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink-primary">
               {topic.title}
             </h2>
           </div>
@@ -56,31 +61,29 @@ export function TopicDetailPanel({ topic, onClose }: TopicDetailPanelProps) {
 
         <div className="mt-4 grid grid-cols-3 gap-2">
           <div className="rounded-lg border border-neutral-800/80 bg-[#0D0D0D] px-3 py-2">
-            <div className="text-[11px] text-[#A3A3A3]">Questions</div>
-            <div className="mt-0.5 font-mono text-sm font-medium text-[#FAFAFA]">
+            <div className="text-[11px] text-ink-secondary">Questions</div>
+            <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
               {topic.questionCount}
             </div>
           </div>
           <div className="rounded-lg border border-neutral-800/80 bg-[#0D0D0D] px-3 py-2">
-            <div className="text-[11px] text-[#A3A3A3]">Subtopics</div>
-            <div className="mt-0.5 font-mono text-sm font-medium text-[#FAFAFA]">
+            <div className="text-[11px] text-ink-secondary">Subtopics</div>
+            <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
               {topic.subtopics.length}
             </div>
           </div>
           <div className="rounded-lg border border-neutral-800/80 bg-[#0D0D0D] px-3 py-2">
-            <div className="text-[11px] text-[#A3A3A3]">Prior solves</div>
-            <div className="mt-0.5 font-mono text-sm font-medium text-[#FAFAFA]">
+            <div className="text-[11px] text-ink-secondary">Prior solves</div>
+            <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
               {topic.priorReviewCount}
             </div>
           </div>
         </div>
 
-        <div className="mt-3 flex items-center justify-between text-xs text-[#A3A3A3]">
+        <div className="mt-3 flex items-center justify-between text-xs text-ink-secondary">
           <span>Prerequisites</span>
-          <span className="font-mono text-[#FAFAFA]">
-            {topic.prerequisiteTopicIds.length === 0
-              ? "None"
-              : topic.prerequisiteTopicIds.join(", ")}
+          <span className="font-mono text-ink-primary">
+            {prerequisiteTopicIds.length === 0 ? "None" : prerequisiteTopicIds.join(", ")}
           </span>
         </div>
       </div>
@@ -95,12 +98,12 @@ export function TopicDetailPanel({ topic, onClose }: TopicDetailPanelProps) {
             >
               <div className="flex items-center justify-between border-b border-neutral-800/70 pb-1.5">
                 <div className="flex items-center gap-2">
-                  <Layers className="h-3.5 w-3.5 text-[#A3A3A3]" />
-                  <h3 className="text-xs font-medium uppercase tracking-wider text-[#FAFAFA]">
+                  <Layers className="h-3.5 w-3.5 text-ink-secondary" />
+                  <h3 className="text-xs font-medium uppercase tracking-wider text-ink-primary">
                     {subtopic.title}
                   </h3>
                 </div>
-                <span className="font-mono text-xs text-[#A3A3A3]">
+                <span className="font-mono text-xs text-ink-secondary">
                   {subtopic.questions.length}
                 </span>
               </div>
@@ -110,11 +113,11 @@ export function TopicDetailPanel({ topic, onClose }: TopicDetailPanelProps) {
                   <li
                     key={question.id}
                     data-testid={`question-row-${question.id}`}
-                    className="group flex items-start justify-between gap-2 rounded-lg border border-neutral-800/70 bg-[#0D0D0D] px-3 py-2 transition-colors hover:border-neutral-700"
+                    className="group flex items-start justify-between gap-2 rounded-lg border border-neutral-800/70 bg-[#0D0D0D] px-3 py-2 transition-colors motion-reduce:transition-none hover:border-neutral-700"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 text-[11px] text-[#A3A3A3]">
-                        <span className="font-mono text-[#FAFAFA]/75">
+                      <div className="flex items-center gap-2 text-[11px] text-ink-secondary">
+                        <span className="font-mono text-ink-primary/75">
                           #{question.practiceNumber}
                         </span>
                         <span aria-hidden="true">·</span>
@@ -124,10 +127,10 @@ export function TopicDetailPanel({ topic, onClose }: TopicDetailPanelProps) {
                         href={question.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="mt-0.5 inline-flex items-center gap-1.5 text-sm text-[#FAFAFA] hover:underline"
+                        className="mt-0.5 inline-flex items-center gap-1.5 text-sm text-ink-primary hover:underline"
                       >
                         <span className="truncate">{question.title}</span>
-                        <ExternalLink className="h-3 w-3 shrink-0 text-[#A3A3A3] opacity-70 group-hover:opacity-100" />
+                        <ExternalLink className="h-3 w-3 shrink-0 text-ink-secondary opacity-70 group-hover:opacity-100" />
                       </a>
                     </div>
 
