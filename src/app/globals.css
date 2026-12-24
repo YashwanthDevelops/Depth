@@ -44,7 +44,8 @@ body {
   font-size: 10px;
 }
 
-.react-flow__node-topic:focus-visible {
+.react-flow__node-topic:focus-visible,
+.react-flow__node-studyStep:focus-visible {
   outline: 2px solid #fafafa;
   outline-offset: 4px;
   border-radius: 0.75rem;

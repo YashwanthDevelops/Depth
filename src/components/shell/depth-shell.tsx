@@ -21,8 +21,7 @@ import { getPrerequisiteTopicIds } from "@/lib/curriculum/roadmap-graph";
 import type { StudyPathEdge } from "@/lib/curriculum/study-path";
 import type { PracticeCurriculum, PrerequisiteEdge } from "@/lib/curriculum/types";
 import type {
-  DependencyFlowEdge,
-  RoadmapFlowNode,
+  RoadmapLayoutResult,
   RoadmapViewMode,
 } from "@/lib/roadmap/layout";
 import { PracticeCurriculumView } from "@/components/curriculum/practice-curriculum-view";
@@ -36,12 +35,10 @@ type ShellViewId = "roadmap" | "problems";
 
 interface DepthShellProps {
   curriculum: PracticeCurriculum;
-  dependencyNodes: RoadmapFlowNode[];
-  dependencyEdges: DependencyFlowEdge[];
-  studyPathNodes: RoadmapFlowNode[];
-  studyPathEdges: DependencyFlowEdge[];
+  dependencyLayout: RoadmapLayoutResult;
+  studyPathLayout: RoadmapLayoutResult;
   prerequisiteEdges: readonly PrerequisiteEdge[];
-  studyPathEdgesModel: readonly StudyPathEdge[];
+  studyPathEdges: readonly StudyPathEdge[];
   recommendedTopicId: string | null;
 }
 
@@ -58,12 +55,10 @@ const RAIL_ITEMS = [
 
 export function DepthShell({
   curriculum,
-  dependencyNodes,
-  dependencyEdges,
-  studyPathNodes,
-  studyPathEdges,
+  dependencyLayout,
+  studyPathLayout,
   prerequisiteEdges,
-  studyPathEdgesModel,
+  studyPathEdges,
   recommendedTopicId,
 }: DepthShellProps) {
   const [activeView, setActiveView] = useState<ShellViewId>("roadmap");
@@ -215,12 +210,10 @@ export function DepthShell({
             <RoadmapCanvas
               viewMode={roadmapViewMode}
               onViewModeChange={setRoadmapViewMode}
-              dependencyNodes={dependencyNodes}
-              dependencyEdges={dependencyEdges}
-              studyPathNodes={studyPathNodes}
-              studyPathEdges={studyPathEdges}
+              dependencyLayout={dependencyLayout}
+              studyPathLayout={studyPathLayout}
               prerequisiteEdges={prerequisiteEdges}
-              studyPathEdgesModel={studyPathEdgesModel}
+              studyPathEdges={studyPathEdges}
               selectedTopicId={selectedTopicId}
               onSelectTopic={setSelectedTopicId}
             />

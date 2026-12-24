@@ -17,25 +17,32 @@ test.describe("Roadmap dependency and study path view switching", () => {
     const canvas = page.getByTestId("roadmap-canvas");
     await expect(canvas).toBeVisible();
 
-    // 1. Starts in dependency view by default
+    // 1. Starts in dependency view by default with WAI-ARIA tablist/tabpanel semantics
     const viewSwitcher = canvas.getByTestId("roadmap-view-switcher");
     const dependencyTab = viewSwitcher.getByRole("tab", { name: "Dependency" });
     const studyPathTab = viewSwitcher.getByRole("tab", { name: "Study path" });
 
+    await expect(canvas).toHaveAttribute("role", "tabpanel");
     await expect(canvas).toHaveAttribute("data-view-mode", "dependency");
     await expect(dependencyTab).toHaveAttribute("aria-selected", "true");
+    await expect(dependencyTab).toHaveAttribute("tabindex", "0");
     await expect(studyPathTab).toHaveAttribute("aria-selected", "false");
+    await expect(studyPathTab).toHaveAttribute("tabindex", "-1");
 
-    // Highlights only Arrays (topic-1) as the next recommended topic for the initial practice state
-    await expect(canvas.locator('[data-testid^="topic-node-"][data-recommended="true"]')).toHaveCount(
-      1,
-    );
+    // Highlights only Arrays (topic-1) as the next recommended topic (visually and via aria-label)
+    await expect(
+      canvas.locator('[data-testid^="topic-node-"][data-recommended="true"]'),
+    ).toHaveCount(1);
     const arraysDepNode = canvas.getByTestId("topic-node-topic-1");
     await expect(arraysDepNode).toHaveAttribute("data-recommended", "true");
     await expect(arraysDepNode).toContainText("Recommended next");
+    await expect(page.locator('.react-flow__node[data-id="topic-1"]')).toHaveAttribute(
+      "aria-label",
+      /recommended next/i,
+    );
     await expect(page.getByTestId("today-panel")).toContainText("Arrays");
 
-    // 2. Select Binary search (topic-8) in dependency view and switch to study path view
+    // 2. Select Binary search (topic-8) in dependency view and switch to study path via keyboard ArrowRight
     await canvas.getByTestId("topic-node-topic-8").click();
     const detailPanel = page.getByTestId("topic-detail-panel");
     await expect(detailPanel).toBeVisible();
@@ -43,11 +50,15 @@ test.describe("Roadmap dependency and study path view switching", () => {
     await expect(detailPanel).toContainText("Binary search");
     await expect(canvas.getByTestId("topic-node-topic-8")).toHaveAttribute("data-selected", "true");
 
-    await studyPathTab.click();
+    await dependencyTab.focus();
+    await page.keyboard.press("ArrowRight");
 
-    await expect(canvas).toHaveAttribute("data-view-mode", "study-path");
+    await expect(studyPathTab).toBeFocused();
     await expect(studyPathTab).toHaveAttribute("aria-selected", "true");
+    await expect(studyPathTab).toHaveAttribute("tabindex", "0");
     await expect(dependencyTab).toHaveAttribute("aria-selected", "false");
+    await expect(dependencyTab).toHaveAttribute("tabindex", "-1");
+    await expect(canvas).toHaveAttribute("data-view-mode", "study-path");
 
     // Selection is retained across the switch both in the drawer and on the study path canvas
     await expect(detailPanel).toBeVisible();
@@ -59,12 +70,29 @@ test.describe("Roadmap dependency and study path view switching", () => {
       "topic-8",
     );
 
-    // 3. Study path renders 26 sequential steps and 25 monochrome rounded connectors in numeric order 1..288
+    // 3. Study path renders 26 sequential steps and 25 monochrome orthogonal connectors in numeric order 1..288
     const stepNodes = canvas.locator('[data-testid^="study-step-node-"]');
     await expect(stepNodes).toHaveCount(26);
 
     const stepEdges = canvas.locator('[data-testid^="roadmap-edge-"]');
     await expect(stepEdges).toHaveCount(25);
+
+    const connectorAudit = await stepEdges.evaluateAll((groups) =>
+      groups.map((group) => {
+        const path = group.querySelector<SVGPathElement>("path.react-flow__edge-path");
+        const d = path?.getAttribute("d") ?? "";
+        const stroke = path ? getComputedStyle(path).stroke : "";
+        return { d, stroke };
+      }),
+    );
+    for (const connector of connectorAudit) {
+      expect(connector.d.length).toBeGreaterThan(0);
+      expect(connector.d).toContain("L");
+      const match = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(connector.stroke);
+      expect(match).not.toBeNull();
+      expect(match![1]).toBe(match![2]);
+      expect(match![2]).toBe(match![3]);
+    }
 
     const stepAudit = await stepNodes.evaluateAll((nodes) =>
       nodes
@@ -100,7 +128,7 @@ test.describe("Roadmap dependency and study path view switching", () => {
     }
     expect(totalCounted).toBe(288);
 
-    // Verify only Step 1 (Arrays, #1-#12) is recommended next in study path view
+    // Verify only Step 1 (Arrays, #1-#12) is recommended next (visually and via aria-label)
     expect(stepAudit.filter((step) => step.isRecommended).map((step) => step.stepNumber)).toEqual([
       1,
     ]);
@@ -109,6 +137,15 @@ test.describe("Roadmap dependency and study path view switching", () => {
     await expect(arraysStudyStep).toContainText("#1–#12");
     await expect(arraysStudyStep).toContainText("Arrays");
     await expect(arraysStudyStep).toContainText("Recommended next");
+    await expect(page.locator('.react-flow__node[data-id="study-step-1"]')).toHaveAttribute(
+      "aria-label",
+      /recommended next/i,
+    );
+
+    // Multi-word topic titles wrap cleanly without ellipsis truncation
+    const prefixSumsTitle = canvas.getByTestId("study-step-node-7").locator("h2");
+    await expect(prefixSumsTitle).toHaveText("Prefix sums and range updates");
+    await expect(prefixSumsTitle).not.toHaveCSS("text-overflow", "ellipsis");
 
     // Verify Strings initial visit (#13-#26, 14 problems) and delayed return at position #101 (1 problem)
     const stringsInitialStep = canvas.getByTestId("study-step-node-2");
@@ -143,14 +180,12 @@ test.describe("Roadmap dependency and study path view switching", () => {
     await expect(matricesStep).toContainText("Matrices");
 
     // Verify sequential connectors wire Binary search -> Return to Strings (#101) -> Matrices
-    await expect(canvas.getByTestId("roadmap-edge-edge-study-step-8-to-study-step-9")).toHaveAttribute(
-      "data-source",
-      "study-step-8",
-    );
-    await expect(canvas.getByTestId("roadmap-edge-edge-study-step-8-to-study-step-9")).toHaveAttribute(
-      "data-target",
-      "study-step-9",
-    );
+    await expect(
+      canvas.getByTestId("roadmap-edge-edge-study-step-8-to-study-step-9"),
+    ).toHaveAttribute("data-source", "study-step-8");
+    await expect(
+      canvas.getByTestId("roadmap-edge-edge-study-step-8-to-study-step-9"),
+    ).toHaveAttribute("data-target", "study-step-9");
     await expect(
       canvas.getByTestId("roadmap-edge-edge-study-step-9-to-study-step-10"),
     ).toHaveAttribute("data-source", "study-step-9");
@@ -158,9 +193,9 @@ test.describe("Roadmap dependency and study path view switching", () => {
       canvas.getByTestId("roadmap-edge-edge-study-step-9-to-study-step-10"),
     ).toHaveAttribute("data-target", "study-step-10");
 
-    // Hovering the return step highlights its immediate sequence neighbors cleanly
+    // Hovering and keyboard-focusing the return step both trace its immediate sequence neighbors
     await stringsReturnStep.hover();
-    await expect(canvas).toHaveAttribute("data-traced-topic", "study-step-9");
+    await expect(canvas).toHaveAttribute("data-traced-node", "study-step-9");
     await expect(stringsReturnStep).toHaveAttribute("data-trace-state", "active");
     await expect(binarySearchStep).toHaveAttribute("data-trace-state", "neighbor");
     await expect(matricesStep).toHaveAttribute("data-trace-state", "neighbor");
@@ -171,10 +206,17 @@ test.describe("Roadmap dependency and study path view switching", () => {
       canvas.getByTestId("roadmap-edge-edge-study-step-9-to-study-step-10"),
     ).toHaveAttribute("data-trace-state", "traced");
     await page.locator("header").hover();
-    await expect(canvas).toHaveAttribute("data-traced-topic", "");
+    await expect(canvas).toHaveAttribute("data-traced-node", "");
 
-    // 4. Select the return-to-Strings (#101) step and switch back to dependency view via keyboard
-    await stringsReturnStep.click();
+    // Keyboard focus traces the study step and Enter opens the return-to-Strings (#101) topic
+    const stringsReturnFlowNode = page.locator('.react-flow__node[data-id="study-step-9"]');
+    await stringsReturnFlowNode.focus();
+    await expect(canvas).toHaveAttribute("data-traced-node", "study-step-9");
+    await expect(stringsReturnStep).toHaveAttribute("data-trace-state", "active");
+    await expect(binarySearchStep).toHaveAttribute("data-trace-state", "neighbor");
+    await expect(matricesStep).toHaveAttribute("data-trace-state", "neighbor");
+
+    await page.keyboard.press("Enter");
     await expect(detailPanel).toBeVisible();
     await expect(detailPanel).toContainText("Topic 02");
     await expect(detailPanel).toContainText("Strings");

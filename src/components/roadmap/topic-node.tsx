@@ -1,67 +1,40 @@
 "use client";
 
-import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { ArrowRight, RotateCcw } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import type { NodeProps } from "@xyflow/react";
+import { formatCount, formatTopicNumber } from "@/components/curriculum/curriculum-badges";
 import {
   TOPIC_NODE_HEIGHT,
   TOPIC_NODE_WIDTH,
   type TopicFlowNode,
 } from "@/lib/roadmap/layout";
 import { cn } from "@/lib/utils";
-
-const RING_RADIUS = 18;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+import {
+  PriorSolvesBadge,
+  RecommendedNextCue,
+  RoadmapNodeHalo,
+  RoadmapNodeHandles,
+  RoadmapProgressRing,
+} from "./roadmap-node-primitives";
 
 export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
   const { topic, isRecommended, traceState, prerequisiteDepth } = data;
   const completedCount = 0;
-  const progressRatio = topic.questionCount > 0 ? completedCount / topic.questionCount : 0;
-  const strokeDashoffset = RING_CIRCUMFERENCE * (1 - progressRatio);
-  const formattedNumber = String(topic.number).padStart(2, "0");
-  const problemLabel = topic.questionCount === 1 ? "problem" : "problems";
-  const subtopicLabel = topic.subtopics.length === 1 ? "subtopic" : "subtopics";
+  const formattedNumber = formatTopicNumber(topic.number);
   const isTraceActive = traceState === "active";
   const isPrerequisite = traceState === "prerequisite";
   const isDimmed = traceState === "dimmed";
   const isSelectedIdle = selected && traceState === "idle";
   const isActiveHighlight = isTraceActive || isSelectedIdle;
   const isHighlightedHandle = isActiveHighlight || isPrerequisite;
-  const handleClassName = cn(
-    "!h-2 !w-2 !border !transition-colors !duration-150 motion-reduce:!transition-none",
-    isHighlightedHandle
-      ? "!border-ink-primary !bg-ink-primary"
-      : isDimmed
-        ? "!border-neutral-800 !bg-neutral-950"
-        : "!border-neutral-600 !bg-neutral-900",
-  );
 
   return (
     <div className="relative">
-      <Handle
-        type="target"
-        position={Position.Left}
-        isConnectable={false}
-        className={handleClassName}
+      <RoadmapNodeHandles isHighlighted={isHighlightedHandle} isDimmed={isDimmed} />
+      <RoadmapNodeHalo
+        isActive={isActiveHighlight}
+        isRecommended={isRecommended}
+        isDimmed={isDimmed}
       />
-      <Handle
-        type="source"
-        position={Position.Right}
-        isConnectable={false}
-        className={handleClassName}
-      />
-
-      {(isActiveHighlight || (isRecommended && !isDimmed)) && (
-        <div
-          aria-hidden="true"
-          className={cn(
-            "pointer-events-none absolute -inset-6 rounded-3xl transition-opacity duration-200 motion-reduce:transition-none",
-            isActiveHighlight
-              ? "bg-[radial-gradient(circle_at_center,rgba(250,250,250,0.16),rgba(250,250,250,0.04)_48%,transparent_72%)] opacity-100"
-              : "bg-[radial-gradient(circle_at_center,rgba(250,250,250,0.14),rgba(250,250,250,0.04)_48%,transparent_72%)] opacity-95",
-          )}
-        />
-      )}
 
       <div
         data-testid={`topic-node-${topic.id}`}
@@ -98,62 +71,22 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
             <h2 className="mt-1.5 text-base leading-snug font-semibold tracking-tight text-ink-primary">
               {topic.title}
             </h2>
-            {isRecommended && (
-              <p className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-ink-primary">
-                <ArrowRight className="h-3 w-3 text-ink-primary" aria-hidden="true" />
-                <span>Recommended next</span>
-              </p>
-            )}
+            {isRecommended && <RecommendedNextCue />}
           </div>
 
-          <div
-            className="relative flex h-11 w-11 shrink-0 items-center justify-center"
-            aria-label={`${completedCount} of ${topic.questionCount} solved`}
-          >
-            <svg className="h-11 w-11 -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
-              <circle
-                cx="22"
-                cy="22"
-                r={RING_RADIUS}
-                fill="none"
-                stroke="#262626"
-                strokeWidth="2.5"
-              />
-              {completedCount > 0 && (
-                <circle
-                  cx="22"
-                  cy="22"
-                  r={RING_RADIUS}
-                  fill="none"
-                  stroke="#4ADE80"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeDasharray={RING_CIRCUMFERENCE}
-                  strokeDashoffset={strokeDashoffset}
-                />
-              )}
-            </svg>
-            <span className="absolute font-mono text-[11px] text-ink-primary">
-              {completedCount}/{topic.questionCount}
-            </span>
-          </div>
+          <RoadmapProgressRing
+            completedCount={completedCount}
+            totalCount={topic.questionCount}
+            ariaLabel={`${completedCount} of ${topic.questionCount} solved`}
+          />
         </div>
 
         <div className="mt-3 flex items-center justify-between border-t border-neutral-800/80 pt-2.5 text-xs text-ink-secondary">
           <span className="font-mono">
-            {topic.questionCount} {problemLabel} · {topic.subtopics.length} {subtopicLabel}
+            {formatCount(topic.questionCount, "problem")} ·{" "}
+            {formatCount(topic.subtopics.length, "subtopic")}
           </span>
-          {topic.priorReviewCount > 0 && (
-            <Badge
-              variant="dashed"
-              title="Prior solves awaiting assessment"
-              aria-label={`${topic.priorReviewCount} prior solves awaiting assessment`}
-              className="font-mono"
-            >
-              <RotateCcw className="h-3 w-3 text-ink-secondary" />
-              {topic.priorReviewCount} prior
-            </Badge>
-          )}
+          <PriorSolvesBadge count={topic.priorReviewCount} />
         </div>
       </div>
     </div>

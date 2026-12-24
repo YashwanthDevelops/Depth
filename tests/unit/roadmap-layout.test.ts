@@ -71,6 +71,12 @@ describe("roadmap ELK dependency layout", () => {
     expect(topicNodes.filter((node) => node.data.isRecommended).map((node) => node.id)).toEqual([
       "topic-1",
     ]);
+    expect(topicNodes.find((node) => node.id === "topic-1")?.ariaLabel).toContain(
+      "recommended next",
+    );
+    expect(topicNodes.find((node) => node.id === "topic-2")?.ariaLabel).not.toContain(
+      "recommended next",
+    );
 
     const topicById = new Map<string, TopicFlowNode>();
     for (const topicNode of topicNodes) {
@@ -178,6 +184,12 @@ describe("roadmap study path layout", () => {
     expect(stepNodes.filter((node) => node.data.isRecommended).map((node) => node.id)).toEqual([
       "study-step-1",
     ]);
+    expect(stepNodes.find((node) => node.id === "study-step-1")?.ariaLabel).toContain(
+      "recommended next",
+    );
+    expect(stepNodes.find((node) => node.id === "study-step-2")?.ariaLabel).not.toContain(
+      "recommended next",
+    );
 
     // Step 9 (return to Strings #101) carries its Binary search dependency label
     const returnStepNode = stepNodes.find((node) => node.id === "study-step-9");

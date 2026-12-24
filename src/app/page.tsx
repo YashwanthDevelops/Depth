@@ -15,25 +15,24 @@ export default async function HomePage() {
   const studyPath = buildStudyPath(curriculum);
   const recommendedTarget = getNextRecommendedStudyTarget(studyPath);
 
-  const dependencyRoadmap = await layoutDependencyRoadmap(
+  const dependencyLayout = await layoutDependencyRoadmap(
     curriculum.topics,
     PREREQUISITE_EDGES,
     recommendedTarget?.topicId,
   );
-  const studyPathRoadmap = layoutStudyPathRoadmap(
+  const studyPathLayout = layoutStudyPathRoadmap(
     studyPath,
     recommendedTarget?.stepId,
+    curriculum.topics,
   );
 
   return (
     <DepthShell
       curriculum={curriculum}
-      dependencyNodes={dependencyRoadmap.nodes}
-      dependencyEdges={dependencyRoadmap.edges}
-      studyPathNodes={studyPathRoadmap.nodes}
-      studyPathEdges={studyPathRoadmap.edges}
+      dependencyLayout={dependencyLayout}
+      studyPathLayout={studyPathLayout}
       prerequisiteEdges={PREREQUISITE_EDGES}
-      studyPathEdgesModel={studyPath.edges}
+      studyPathEdges={studyPath.edges}
       recommendedTopicId={recommendedTarget?.topicId ?? null}
     />
   );

@@ -19,7 +19,7 @@ import type {
 export const TOPIC_NODE_WIDTH = 280;
 export const TOPIC_NODE_HEIGHT = 156;
 export const STUDY_STEP_NODE_WIDTH = TOPIC_NODE_WIDTH;
-export const STUDY_STEP_NODE_HEIGHT = 172;
+export const STUDY_STEP_NODE_HEIGHT = 188;
 export const STUDY_PATH_COLUMNS = 6;
 export const STUDY_PATH_COL_GAP = 68;
 export const STUDY_PATH_ROW_GAP = 68;
@@ -55,7 +55,7 @@ export interface StudyStepNodeData extends Record<string, unknown> {
   dependencyLabels: string[];
 }
 
-export interface DependencyEdgeData extends Record<string, unknown> {
+export interface RoadmapEdgeData extends Record<string, unknown> {
   traceState: EdgeTraceState;
 }
 
@@ -63,7 +63,7 @@ export type RegionFlowNode = Node<RegionNodeData, "region">;
 export type TopicFlowNode = Node<TopicNodeData, "topic">;
 export type StudyStepFlowNode = Node<StudyStepNodeData, "studyStep">;
 export type RoadmapFlowNode = RegionFlowNode | TopicFlowNode | StudyStepFlowNode;
-export type DependencyFlowEdge = Edge<DependencyEdgeData, "smoothstep"> & {
+export type RoadmapFlowEdge = Edge<RoadmapEdgeData, "smoothstep"> & {
   pathOptions?: {
     borderRadius?: number;
     offset?: number;
@@ -72,7 +72,7 @@ export type DependencyFlowEdge = Edge<DependencyEdgeData, "smoothstep"> & {
 
 export interface RoadmapLayoutResult {
   nodes: RoadmapFlowNode[];
-  edges: DependencyFlowEdge[];
+  edges: RoadmapFlowEdge[];
 }
 
 export function isTopicFlowNode(node: RoadmapFlowNode): node is TopicFlowNode {
@@ -81,6 +81,28 @@ export function isTopicFlowNode(node: RoadmapFlowNode): node is TopicFlowNode {
 
 export function isStudyStepFlowNode(node: RoadmapFlowNode): node is StudyStepFlowNode {
   return node.type === "studyStep";
+}
+
+function createRoadmapEdge(
+  id: string,
+  source: string,
+  target: string,
+): RoadmapFlowEdge {
+  return {
+    id,
+    type: "smoothstep",
+    source,
+    target,
+    selectable: false,
+    focusable: false,
+    pathOptions: {
+      borderRadius: CONNECTOR_BORDER_RADIUS,
+      offset: CONNECTOR_OFFSET,
+    },
+    data: {
+      traceState: "idle",
+    },
+  };
 }
 
 const elk = new ELK();
@@ -194,39 +216,32 @@ export async function layoutDependencyRoadmap(
     }
   }
 
-  const topicNodes: TopicFlowNode[] = topics.map((topic) => ({
-    id: topic.id,
-    type: "topic",
-    position: topicPositions.get(topic.id) ?? { x: 0, y: 0 },
-    initialWidth: TOPIC_NODE_WIDTH,
-    initialHeight: TOPIC_NODE_HEIGHT,
-    sourcePosition: Position.Right,
-    targetPosition: Position.Left,
-    zIndex: 1,
-    ariaLabel: `${topic.title} topic in ${topic.region}, ${topic.questionCount} problems`,
-    data: {
-      topic,
-      isRecommended: topic.id === recommendedTopicId,
-      traceState: "idle",
-      prerequisiteDepth: null,
-    },
-  }));
+  const topicNodes: TopicFlowNode[] = topics.map((topic) => {
+    const isRecommended = topic.id === recommendedTopicId;
+    const recommendedSuffix = isRecommended ? ", recommended next" : "";
 
-  const edges: DependencyFlowEdge[] = validEdges.map((edge) => ({
-    id: getPrerequisiteEdgeId(edge),
-    type: "smoothstep",
-    source: edge.prerequisiteTopicId,
-    target: edge.topicId,
-    selectable: false,
-    focusable: false,
-    pathOptions: {
-      borderRadius: CONNECTOR_BORDER_RADIUS,
-      offset: CONNECTOR_OFFSET,
-    },
-    data: {
-      traceState: "idle",
-    },
-  }));
+    return {
+      id: topic.id,
+      type: "topic",
+      position: topicPositions.get(topic.id) ?? { x: 0, y: 0 },
+      initialWidth: TOPIC_NODE_WIDTH,
+      initialHeight: TOPIC_NODE_HEIGHT,
+      sourcePosition: Position.Right,
+      targetPosition: Position.Left,
+      zIndex: 1,
+      ariaLabel: `${topic.title} topic in ${topic.region}, ${topic.questionCount} problems${recommendedSuffix}`,
+      data: {
+        topic,
+        isRecommended,
+        traceState: "idle",
+        prerequisiteDepth: null,
+      },
+    };
+  });
+
+  const edges: RoadmapFlowEdge[] = validEdges.map((edge) =>
+    createRoadmapEdge(getPrerequisiteEdgeId(edge), edge.prerequisiteTopicId, edge.topicId),
+  );
 
   return {
     nodes: [...regionNodes, ...topicNodes],
@@ -234,13 +249,26 @@ export async function layoutDependencyRoadmap(
   };
 }
 
+/**
+ * Deterministic 6-column serpentine layout for the 26-step linear study sequence.
+ * ELK's layered algorithm stretches a 26-node linear chain into 26 columns; wrapping
+ * into alternating rows preserves reading legibility, zero crossings, and ~16:9 framing.
+ */
 export function layoutStudyPathRoadmap(
   studyPath: StudyPath,
   recommendedStepId?: string,
+  allTopics?: readonly TopicDetail[],
 ): RoadmapLayoutResult {
-  const topicTitleById = new Map(
-    studyPath.steps.map((step) => [step.topicId, step.topic.title]),
-  );
+  const topicTitleById = new Map<string, string>();
+  for (const step of studyPath.steps) {
+    topicTitleById.set(step.topicId, step.topic.title);
+  }
+  if (allTopics) {
+    for (const topic of allTopics) {
+      topicTitleById.set(topic.id, topic.title);
+    }
+  }
+
   const totalSteps = studyPath.steps.length;
 
   const nodes: StudyStepFlowNode[] = studyPath.steps.map((step, index) => {
@@ -272,6 +300,7 @@ export function layoutStudyPathRoadmap(
             ? Position.Right
             : Position.Left;
 
+    const isRecommended = step.id === recommendedStepId;
     const dependencyLabels = (step.returnRecommendation?.prerequisiteTopicIds ?? [])
       .map((topicId) => topicTitleById.get(topicId))
       .filter((title): title is string => Boolean(title));
@@ -285,6 +314,7 @@ export function layoutStudyPathRoadmap(
       step.returnRecommendation && dependencyLabels.length > 0
         ? `, after problem ${step.returnRecommendation.recommendedAfterPracticeNumber} ${dependencyLabels.join(", ")}`
         : "";
+    const recommendedSuffix = isRecommended ? ", recommended next" : "";
 
     return {
       id: step.id,
@@ -295,31 +325,19 @@ export function layoutStudyPathRoadmap(
       sourcePosition,
       targetPosition,
       zIndex: 1,
-      ariaLabel: `Step ${step.stepNumber}, ${titlePrefix}, ${rangeLabel}, ${step.topic.region}${dependencySuffix}`,
+      ariaLabel: `Step ${step.stepNumber}, ${titlePrefix}, ${rangeLabel}, ${step.topic.region}${dependencySuffix}${recommendedSuffix}`,
       data: {
         step,
-        isRecommended: step.id === recommendedStepId,
+        isRecommended,
         traceState: "idle",
         dependencyLabels,
       },
     };
   });
 
-  const edges: DependencyFlowEdge[] = studyPath.edges.map((edge) => ({
-    id: edge.id,
-    type: "smoothstep",
-    source: edge.fromStepId,
-    target: edge.toStepId,
-    selectable: false,
-    focusable: false,
-    pathOptions: {
-      borderRadius: CONNECTOR_BORDER_RADIUS,
-      offset: CONNECTOR_OFFSET,
-    },
-    data: {
-      traceState: "idle",
-    },
-  }));
+  const edges: RoadmapFlowEdge[] = studyPath.edges.map((edge) =>
+    createRoadmapEdge(edge.id, edge.fromStepId, edge.toStepId),
+  );
 
   return {
     nodes,

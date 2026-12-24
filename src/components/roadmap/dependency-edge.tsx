@@ -8,7 +8,7 @@ import {
 import {
   CONNECTOR_BORDER_RADIUS,
   CONNECTOR_OFFSET,
-  type DependencyFlowEdge,
+  type RoadmapFlowEdge,
 } from "@/lib/roadmap/layout";
 
 export function DependencyEdge({
@@ -25,7 +25,7 @@ export function DependencyEdge({
   style,
   pathOptions,
   data,
-}: EdgeProps<DependencyFlowEdge>) {
+}: EdgeProps<RoadmapFlowEdge>) {
   const [path] = getSmoothStepPath({
     sourceX,
     sourceY,

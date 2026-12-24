@@ -1,7 +1,8 @@
 "use client";
 
-import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { ArrowRight, CornerUpLeft, GitBranch, RotateCcw } from "lucide-react";
+import { Position, type NodeProps } from "@xyflow/react";
+import { CornerUpLeft, GitBranch } from "lucide-react";
+import { formatCount, formatTopicNumber } from "@/components/curriculum/curriculum-badges";
 import { Badge } from "@/components/ui/badge";
 import {
   STUDY_STEP_NODE_HEIGHT,
@@ -9,9 +10,13 @@ import {
   type StudyStepFlowNode,
 } from "@/lib/roadmap/layout";
 import { cn } from "@/lib/utils";
-
-const RING_RADIUS = 18;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+import {
+  PriorSolvesBadge,
+  RecommendedNextCue,
+  RoadmapNodeHalo,
+  RoadmapNodeHandles,
+  RoadmapProgressRing,
+} from "./roadmap-node-primitives";
 
 export function StudyStepNode({
   data,
@@ -21,16 +26,13 @@ export function StudyStepNode({
 }: NodeProps<StudyStepFlowNode>) {
   const { step, isRecommended, traceState, dependencyLabels } = data;
   const completedCount = 0;
-  const progressRatio = step.questionCount > 0 ? completedCount / step.questionCount : 0;
-  const strokeDashoffset = RING_CIRCUMFERENCE * (1 - progressRatio);
 
-  const formattedStep = String(step.stepNumber).padStart(2, "0");
-  const formattedTopic = String(step.topic.number).padStart(2, "0");
+  const formattedStep = formatTopicNumber(step.stepNumber);
+  const formattedTopic = formatTopicNumber(step.topic.number);
   const rangeLabel =
     step.startPracticeNumber === step.endPracticeNumber
       ? `#${step.startPracticeNumber}`
       : `#${step.startPracticeNumber}–#${step.endPracticeNumber}`;
-  const problemLabel = step.questionCount === 1 ? "problem" : "problems";
 
   const isTraceActive = traceState === "active";
   const isNeighbor = traceState === "neighbor";
@@ -39,44 +41,22 @@ export function StudyStepNode({
   const isActiveHighlight = isTraceActive || isSelectedIdle;
   const isHighlightedHandle = isActiveHighlight || isNeighbor;
 
-  const handleClassName = cn(
-    "!h-2 !w-2 !border !transition-colors !duration-150 motion-reduce:!transition-none",
-    isHighlightedHandle
-      ? "!border-ink-primary !bg-ink-primary"
-      : isDimmed
-        ? "!border-neutral-800 !bg-neutral-950"
-        : "!border-neutral-600 !bg-neutral-900",
-  );
-
   const dependencySuffix =
     dependencyLabels.length > 0 ? ` · ${dependencyLabels.join(", ")}` : "";
 
   return (
     <div className="relative">
-      <Handle
-        type="target"
-        position={targetPosition}
-        isConnectable={false}
-        className={handleClassName}
+      <RoadmapNodeHandles
+        targetPosition={targetPosition}
+        sourcePosition={sourcePosition}
+        isHighlighted={isHighlightedHandle}
+        isDimmed={isDimmed}
       />
-      <Handle
-        type="source"
-        position={sourcePosition}
-        isConnectable={false}
-        className={handleClassName}
+      <RoadmapNodeHalo
+        isActive={isActiveHighlight}
+        isRecommended={isRecommended}
+        isDimmed={isDimmed}
       />
-
-      {(isActiveHighlight || (isRecommended && !isDimmed)) && (
-        <div
-          aria-hidden="true"
-          className={cn(
-            "pointer-events-none absolute -inset-6 rounded-3xl transition-opacity duration-200 motion-reduce:transition-none",
-            isActiveHighlight
-              ? "bg-[radial-gradient(circle_at_center,rgba(250,250,250,0.16),rgba(250,250,250,0.04)_48%,transparent_72%)] opacity-100"
-              : "bg-[radial-gradient(circle_at_center,rgba(250,250,250,0.14),rgba(250,250,250,0.04)_48%,transparent_72%)] opacity-95",
-          )}
-        />
-      )}
 
       <div
         data-testid={`study-step-node-${step.stepNumber}`}
@@ -115,8 +95,8 @@ export function StudyStepNode({
               <span className="font-mono text-ink-primary/80">{rangeLabel}</span>
             </div>
 
-            <div className="mt-1.5 flex items-center gap-2">
-              <h2 className="truncate text-base leading-snug font-semibold tracking-tight text-ink-primary">
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <h2 className="text-base leading-snug font-semibold tracking-tight text-ink-primary">
                 {step.topic.title}
               </h2>
               {step.isReturnVisit && (
@@ -132,15 +112,10 @@ export function StudyStepNode({
             </div>
 
             <p className="mt-0.5 truncate text-[11px] text-ink-secondary">
-              Topic {formattedTopic} · {step.topic.region}
+              <span className="font-mono">Topic {formattedTopic}</span> · {step.topic.region}
             </p>
 
-            {isRecommended && (
-              <p className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-ink-primary">
-                <ArrowRight className="h-3 w-3 text-ink-primary" aria-hidden="true" />
-                <span>Recommended next</span>
-              </p>
-            )}
+            {isRecommended && <RecommendedNextCue />}
 
             {step.isReturnVisit && step.returnRecommendation && (
               <div className="mt-1.5">
@@ -157,54 +132,16 @@ export function StudyStepNode({
             )}
           </div>
 
-          <div
-            className="relative flex h-11 w-11 shrink-0 items-center justify-center"
-            aria-label={`${completedCount} of ${step.questionCount} solved in step ${step.stepNumber}`}
-          >
-            <svg className="h-11 w-11 -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
-              <circle
-                cx="22"
-                cy="22"
-                r={RING_RADIUS}
-                fill="none"
-                stroke="#262626"
-                strokeWidth="2.5"
-              />
-              {completedCount > 0 && (
-                <circle
-                  cx="22"
-                  cy="22"
-                  r={RING_RADIUS}
-                  fill="none"
-                  stroke="#4ADE80"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeDasharray={RING_CIRCUMFERENCE}
-                  strokeDashoffset={strokeDashoffset}
-                />
-              )}
-            </svg>
-            <span className="absolute font-mono text-[11px] text-ink-primary">
-              {completedCount}/{step.questionCount}
-            </span>
-          </div>
+          <RoadmapProgressRing
+            completedCount={completedCount}
+            totalCount={step.questionCount}
+            ariaLabel={`${completedCount} of ${step.questionCount} solved in step ${step.stepNumber}`}
+          />
         </div>
 
         <div className="mt-3 flex items-center justify-between border-t border-neutral-800/80 pt-2.5 text-xs text-ink-secondary">
-          <span className="font-mono">
-            {step.questionCount} {problemLabel}
-          </span>
-          {step.priorReviewCount > 0 && (
-            <Badge
-              variant="dashed"
-              title="Prior solves awaiting assessment"
-              aria-label={`${step.priorReviewCount} prior solves awaiting assessment`}
-              className="font-mono"
-            >
-              <RotateCcw className="h-3 w-3 text-ink-secondary" />
-              {step.priorReviewCount} prior
-            </Badge>
-          )}
+          <span className="font-mono">{formatCount(step.questionCount, "problem")}</span>
+          <PriorSolvesBadge count={step.priorReviewCount} />
         </div>
       </div>
     </div>
