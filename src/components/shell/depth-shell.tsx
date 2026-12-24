@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   BarChart3,
@@ -18,40 +18,68 @@ import {
   User,
 } from "lucide-react";
 import { getPrerequisiteTopicIds } from "@/lib/curriculum/roadmap-graph";
-import type { PrerequisiteEdge } from "@/lib/curriculum/types";
+import type { PracticeCurriculum, PrerequisiteEdge } from "@/lib/curriculum/types";
 import type { TopicFlowNode } from "@/lib/roadmap/layout";
+import { PracticeCurriculumView } from "@/components/curriculum/practice-curriculum-view";
 import { RoadmapCanvas } from "@/components/roadmap/roadmap-canvas";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { TodayPanel } from "./today-panel";
 import { TopicDetailPanel } from "./topic-detail-panel";
 
+type ShellViewId = "roadmap" | "problems";
+
 interface DepthShellProps {
+  curriculum: PracticeCurriculum;
   initialNodes: TopicFlowNode[];
   prerequisiteEdges: readonly PrerequisiteEdge[];
 }
 
 const RAIL_ITEMS = [
-  { id: "roadmap", label: "Roadmap", icon: GitBranch, active: true },
-  { id: "today", label: "Today", icon: CalendarCheck, active: false },
-  { id: "problems", label: "All Problems", icon: List, active: false },
-  { id: "revision", label: "Revision", icon: RotateCcw, active: false },
-  { id: "mocks", label: "Mocks", icon: Timer, active: false },
-  { id: "analytics", label: "Analytics", icon: BarChart3, active: false },
-  { id: "knowledge", label: "Knowledge Base", icon: BookOpen, active: false },
-  { id: "settings", label: "Settings", icon: Settings, active: false },
+  { id: "roadmap", label: "Roadmap", icon: GitBranch, enabled: true },
+  { id: "today", label: "Today", icon: CalendarCheck, enabled: false },
+  { id: "problems", label: "All Problems", icon: List, enabled: true },
+  { id: "revision", label: "Revision", icon: RotateCcw, enabled: false },
+  { id: "mocks", label: "Mocks", icon: Timer, enabled: false },
+  { id: "analytics", label: "Analytics", icon: BarChart3, enabled: false },
+  { id: "knowledge", label: "Knowledge Base", icon: BookOpen, enabled: false },
+  { id: "settings", label: "Settings", icon: Settings, enabled: false },
 ] as const;
 
-export function DepthShell({ initialNodes, prerequisiteEdges }: DepthShellProps) {
+export function DepthShell({
+  curriculum,
+  initialNodes,
+  prerequisiteEdges,
+}: DepthShellProps) {
+  const [activeView, setActiveView] = useState<ShellViewId>("roadmap");
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const prefersReducedMotion = useReducedMotion();
 
-  const selectedTopic =
-    initialNodes.find((node) => node.id === selectedTopicId)?.data.topic ?? null;
+  const topicById = useMemo(
+    () => new Map(curriculum.topics.map((topic) => [topic.id, topic])),
+    [curriculum.topics],
+  );
+
+  const topicTitleById = useMemo(
+    () => new Map(curriculum.topics.map((topic) => [topic.id, topic.title])),
+    [curriculum.topics],
+  );
+
+  const selectedTopic = selectedTopicId ? (topicById.get(selectedTopicId) ?? null) : null;
   const recommendedTopic =
     initialNodes.find((node) => node.data.isRecommended)?.data.topic ??
-    initialNodes[0]?.data.topic;
+    curriculum.topics[0];
+
+  const selectedPrerequisiteTopics = useMemo(() => {
+    if (!selectedTopic) {
+      return [];
+    }
+    return getPrerequisiteTopicIds(selectedTopic.id, prerequisiteEdges)
+      .map((prereqId) => topicById.get(prereqId))
+      .filter((topic): topic is NonNullable<typeof topic> => Boolean(topic))
+      .map((topic) => ({ id: topic.id, number: topic.number, title: topic.title }));
+  }, [prerequisiteEdges, selectedTopic, topicById]);
 
   const panelTransition = prefersReducedMotion
     ? { duration: 0 }
@@ -75,7 +103,9 @@ export function DepthShell({ initialNodes, prerequisiteEdges }: DepthShellProps)
               Depth
             </span>
           </div>
-          <span className="text-xs text-ink-secondary">Roadmap</span>
+          <span className="text-xs text-ink-secondary">
+            {activeView === "roadmap" ? "Roadmap" : "All Problems"}
+          </span>
         </div>
 
         <div className="flex items-center gap-3">
@@ -139,18 +169,26 @@ export function DepthShell({ initialNodes, prerequisiteEdges }: DepthShellProps)
           <nav className="space-y-1 px-2">
             {RAIL_ITEMS.map((item) => {
               const Icon = item.icon;
+              const isActive = item.enabled && activeView === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  disabled={!item.active}
-                  aria-current={item.active ? "page" : undefined}
+                  disabled={!item.enabled}
+                  aria-current={isActive ? "page" : undefined}
                   title={railCollapsed ? item.label : undefined}
+                  onClick={
+                    item.enabled
+                      ? () => setActiveView(item.id as ShellViewId)
+                      : undefined
+                  }
                   className={cn(
                     "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium transition-colors motion-reduce:transition-none",
-                    item.active
+                    isActive
                       ? "bg-neutral-800/90 text-ink-primary"
-                      : "cursor-default text-ink-secondary/55",
+                      : item.enabled
+                        ? "cursor-pointer text-ink-secondary hover:bg-neutral-900 hover:text-ink-primary"
+                        : "cursor-default text-ink-secondary/55",
                     railCollapsed && "justify-center px-0",
                   )}
                 >
@@ -163,11 +201,19 @@ export function DepthShell({ initialNodes, prerequisiteEdges }: DepthShellProps)
         </aside>
 
         <main className="relative min-w-0 flex-1">
-          <RoadmapCanvas
-            initialNodes={initialNodes}
-            selectedTopicId={selectedTopicId}
-            onSelectTopic={setSelectedTopicId}
-          />
+          {activeView === "roadmap" ? (
+            <RoadmapCanvas
+              initialNodes={initialNodes}
+              selectedTopicId={selectedTopicId}
+              onSelectTopic={setSelectedTopicId}
+            />
+          ) : (
+            <PracticeCurriculumView
+              curriculum={curriculum}
+              selectedTopicId={selectedTopicId}
+              onSelectTopic={setSelectedTopicId}
+            />
+          )}
         </main>
 
         <aside
@@ -186,10 +232,8 @@ export function DepthShell({ initialNodes, prerequisiteEdges }: DepthShellProps)
               >
                 <TopicDetailPanel
                   topic={selectedTopic}
-                  prerequisiteTopicIds={getPrerequisiteTopicIds(
-                    selectedTopic.id,
-                    prerequisiteEdges,
-                  )}
+                  prerequisiteTopics={selectedPrerequisiteTopics}
+                  topicTitleById={topicTitleById}
                   onClose={() => setSelectedTopicId(null)}
                 />
               </motion.div>
