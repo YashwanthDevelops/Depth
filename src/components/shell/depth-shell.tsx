@@ -52,6 +52,7 @@ import {
   type CommandPaletteActionId,
   type CommandPaletteMode,
 } from "@/lib/shell/command-palette";
+import { isEditableTargetElement } from "@/lib/shell/practice-shortcuts";
 import {
   clearContextPanel,
   closeTopContextPanel,
@@ -93,17 +94,6 @@ import { CommandPalette } from "./command-palette";
 import { SubtopicQuestionDrawer } from "./subtopic-question-drawer";
 import { TodayPanel } from "./today-panel";
 import { TopicDetailPanel } from "./topic-detail-panel";
-
-function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  const tagName = target.tagName;
-  if (tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT") {
-    return true;
-  }
-  return target.isContentEditable || Boolean(target.closest('[contenteditable="true"]'));
-}
 
 function focusElementBySelector(selector: string): boolean {
   const target = document.querySelector<HTMLElement>(selector);
@@ -479,12 +469,32 @@ export function DepthShell({
     commitPanelState(clearContextPanel());
   }, [commitPanelState]);
 
-  const handleOpenTodayPanel = useCallback(() => {
-    setPendingTopicPanelFocusSubtopicId(null);
-    setPendingTodayFocusTarget(null);
-    commitRightPanelCollapsed(false);
-    commitPanelState(clearContextPanel());
-  }, [commitPanelState, commitRightPanelCollapsed]);
+  const handleAdvanceToTodayItem = useCallback(
+    (item: TodayQueueItem) => {
+      const preservedReturnFocus =
+        panelStateRef.current.returnFocusTo ?? { kind: "today-open-question" };
+      handleSelectSubtopic(
+        item.topicId,
+        item.subtopicId,
+        preservedReturnFocus,
+        item.question.id,
+        "today",
+      );
+    },
+    [handleSelectSubtopic],
+  );
+
+  const handleOpenTodayPanel = useCallback(
+    (options?: { focusPrimaryAction?: boolean }) => {
+      setPendingTopicPanelFocusSubtopicId(null);
+      setPendingTodayFocusTarget(
+        options?.focusPrimaryAction ? { kind: "today-open-question" } : null,
+      );
+      commitRightPanelCollapsed(false);
+      commitPanelState(clearContextPanel());
+    },
+    [commitPanelState, commitRightPanelCollapsed],
+  );
 
   const handleBreadcrumbAction = useCallback(
     (action: ShellBreadcrumbAction) => {
@@ -526,7 +536,7 @@ export function DepthShell({
           setActiveView("roadmap");
           break;
         case "go-today":
-          handleOpenTodayPanel();
+          handleOpenTodayPanel({ focusPrimaryAction: true });
           break;
         case "go-problems":
           setFocusMode(INITIAL_FOCUS_MODE_STATE);
@@ -651,7 +661,7 @@ export function DepthShell({
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       const action = resolveGlobalShortcut(event, {
         isFocusModeActive: focusMode.active,
-        isEditableTarget: isEditableElement(event.target),
+        isEditableTarget: isEditableTargetElement(event.target),
         isCommandPaletteOpen: commandPaletteOpenRef.current,
         isRightPanelCollapsed: rightPanelCollapsedRef.current,
         hasClosableContextPanel: panelStateRef.current.current.kind !== "today",
@@ -672,14 +682,14 @@ export function DepthShell({
           closeCommandPalette(true);
           break;
         case "open-today":
-          handleOpenTodayPanel();
+          handleOpenTodayPanel({ focusPrimaryAction: true });
           break;
         case "open-roadmap":
           setActiveView("roadmap");
           break;
         case "toggle-focus-mode":
         case "exit-focus-mode":
-          if (!event.repeat) handleToggleFocus();
+          handleToggleFocus();
           break;
         case "close-context-panel":
           handleCloseContextPanel();
@@ -708,7 +718,7 @@ export function DepthShell({
       : attemptPersistence.storageStatus === "read-failed"
         ? "Saved progress unreadable: keep this tab open; reload when browser storage is available."
         : attemptPersistence.storageStatus === "write-failed"
-          ? "Progress save failed: keep this tab open and make another attempt to retry."
+          ? "Progress save failed: keep this tab open and click Retry to save."
           : viewportPersistence.storageStatus === "read-failed"
             ? "Roadmap preference unreadable: keep this tab open and move the map to retry."
             : viewportPersistence.storageStatus === "write-failed"
@@ -904,7 +914,7 @@ export function DepthShell({
                     }
                     onClick={
                       item.id === "today"
-                        ? handleOpenTodayPanel
+                        ? () => handleOpenTodayPanel()
                         : () => setActiveView(item.id)
                     }
                     className={cn(
@@ -1097,11 +1107,18 @@ export function DepthShell({
                       )
                     }
                     questionProgressById={curriculumProgress.byQuestion}
+                    feedbackByQuestion={attemptPersistence.feedbackByQuestion}
                     activeQuestionId={selectedQuestionId}
                     activeQuestionSource={selectedQuestionSource}
                     activeQuestionRequestId={questionFocusRequestId}
+                    nextTodayItem={todayQueue.next}
+                    isCommandPaletteOpen={commandPalette.open}
+                    isFocusModeActive={focusMode.active}
                     returnLabel={subtopicReturnLabel}
                     onRecordAttempt={attemptPersistence.recordAttempt}
+                    onRetryAttempt={attemptPersistence.retryAttempt}
+                    onUndoAttempt={attemptPersistence.undoAttempt}
+                    onAdvanceToTodayItem={handleAdvanceToTodayItem}
                     onCollapsePanel={() => commitRightPanelCollapsed(true)}
                     onClose={handleCloseContextPanel}
                   />
@@ -1140,6 +1157,8 @@ export function DepthShell({
                     queue={todayQueue}
                     topicById={topicById}
                     pendingFocusTarget={pendingTodayFocusTarget}
+                    isCommandPaletteOpen={commandPalette.open}
+                    isFocusModeActive={focusMode.active}
                     onFocusTargetRestored={handleTodayFocusTargetRestored}
                     onOpenQueueItem={handleOpenTodayQueueItem}
                     onOpenAllProblems={() => {

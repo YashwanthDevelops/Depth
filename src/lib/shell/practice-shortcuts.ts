@@ -1,0 +1,104 @@
+import type { AttemptOutcome } from "@/lib/learning/attempts";
+import type { ShortcutKeyEventLike } from "@/lib/shell/command-palette";
+
+export interface PracticeShortcutContext {
+  panelKind: "today" | "topic" | "subtopic";
+  isCommandPaletteOpen: boolean;
+  isRightPanelCollapsed: boolean;
+  isFocusModeActive: boolean;
+  isEditableTarget: boolean;
+  isNativeControlTarget: boolean;
+  hasExpandedQuestion: boolean;
+}
+
+export type PracticeShortcutAction =
+  | { kind: "open-leetcode" }
+  | { kind: "record-outcome"; outcome: AttemptOutcome }
+  | { kind: "navigate-next" }
+  | { kind: "navigate-previous" };
+
+const KEY_TO_OUTCOME: Readonly<Record<string, AttemptOutcome>> = {
+  "1": "could_not_solve",
+  "2": "solved_with_help",
+  "3": "independent_with_difficulty",
+  "4": "confident_and_optimal",
+};
+
+export function isEditableTargetElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  const tagName = target.tagName;
+  if (tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT") {
+    return true;
+  }
+  return (
+    target.isContentEditable ||
+    Boolean(target.closest('[contenteditable="true"]'))
+  );
+}
+
+export function isNativeInteractiveControl(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  if (isEditableTargetElement(target)) {
+    return true;
+  }
+  return Boolean(
+    target.closest(
+      'button, a[href], summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="separator"]',
+    ),
+  );
+}
+
+export function resolvePracticeShortcut(
+  event: ShortcutKeyEventLike,
+  context: PracticeShortcutContext,
+): PracticeShortcutAction | null {
+  if (
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.repeat ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey ||
+    context.isCommandPaletteOpen ||
+    context.isRightPanelCollapsed ||
+    context.isFocusModeActive ||
+    context.isEditableTarget
+  ) {
+    return null;
+  }
+
+  if (event.key === "Enter" && !event.shiftKey) {
+    if (
+      context.panelKind === "subtopic" &&
+      context.hasExpandedQuestion &&
+      !context.isNativeControlTarget
+    ) {
+      return { kind: "open-leetcode" };
+    }
+    return null;
+  }
+
+  if (!event.shiftKey) {
+    const outcome = KEY_TO_OUTCOME[event.key];
+    if (outcome) {
+      if (context.panelKind === "subtopic" && context.hasExpandedQuestion) {
+        return { kind: "record-outcome", outcome };
+      }
+      return null;
+    }
+
+    const lowerKey = event.key.toLowerCase();
+    if (lowerKey === "j") {
+      return { kind: "navigate-next" };
+    }
+    if (lowerKey === "k") {
+      return { kind: "navigate-previous" };
+    }
+  }
+
+  return null;
+}

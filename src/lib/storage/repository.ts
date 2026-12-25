@@ -21,6 +21,7 @@ export interface DepthRepository {
   saveShellPreferences(preferences: ShellPreferences): Promise<void>;
   getAttempts(): Promise<AttemptRecord[]>;
   saveAttempt(attempt: AttemptRecord): Promise<void>;
+  deleteAttempt(attemptId: string): Promise<void>;
 }
 
 export class MemoryDepthRepository implements DepthRepository {
@@ -57,6 +58,13 @@ export class MemoryDepthRepository implements DepthRepository {
       return;
     }
     this.attemptsById.set(sanitized.id, sanitized);
+  }
+
+  async deleteAttempt(attemptId: string): Promise<void> {
+    if (typeof attemptId !== "string" || attemptId.trim().length === 0) {
+      return;
+    }
+    this.attemptsById.delete(attemptId);
   }
 }
 

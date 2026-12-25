@@ -151,4 +151,14 @@ export class IndexedDbDepthRepository implements DepthRepository {
       store.put(sanitized);
     });
   }
+
+  async deleteAttempt(attemptId: string): Promise<void> {
+    if (typeof attemptId !== "string" || attemptId.trim().length === 0) {
+      return;
+    }
+
+    await this.writeToStore(ATTEMPTS_STORE, (store) => {
+      store.delete(attemptId);
+    });
+  }
 }

@@ -55,6 +55,7 @@ export interface ShortcutKeyEventLike {
   metaKey: boolean;
   altKey: boolean;
   shiftKey: boolean;
+  repeat?: boolean;
   defaultPrevented: boolean;
   isComposing?: boolean;
 }
@@ -425,7 +426,7 @@ export function resolveGlobalShortcut(
   event: ShortcutKeyEventLike,
   context: GlobalShortcutContext,
 ): GlobalShortcutAction | null {
-  if (event.defaultPrevented || event.isComposing) {
+  if (event.defaultPrevented || event.isComposing || event.repeat) {
     return null;
   }
 

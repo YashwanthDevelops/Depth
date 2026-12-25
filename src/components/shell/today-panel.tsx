@@ -19,6 +19,11 @@ import {
   type TodayQueueItem,
 } from "@/lib/shell/today-queue";
 import {
+  isEditableTargetElement,
+  isNativeInteractiveControl,
+  resolvePracticeShortcut,
+} from "@/lib/shell/practice-shortcuts";
+import {
   DifficultyBadge,
   PriorReviewBadge,
   QuestionDependencyCue,
@@ -29,6 +34,8 @@ interface TodayPanelProps {
   queue: TodayPracticeQueue;
   topicById: ReadonlyMap<string, TopicDetail>;
   pendingFocusTarget?: TodayFocusReturnTarget | null;
+  isCommandPaletteOpen?: boolean;
+  isFocusModeActive?: boolean;
   onFocusTargetRestored?: () => void;
   onOpenQueueItem: (
     item: TodayQueueItem,
@@ -54,6 +61,8 @@ export function TodayPanel({
   queue,
   topicById,
   pendingFocusTarget,
+  isCommandPaletteOpen = false,
+  isFocusModeActive = false,
   onFocusTargetRestored,
   onOpenQueueItem,
   onOpenAllProblems,
@@ -108,6 +117,67 @@ export function TodayPanel({
     (targetEl ?? panel).focus({ preventScroll: true });
     onFocusTargetRestored?.();
   }, [pendingFocusTarget, onFocusTargetRestored]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      const action = resolvePracticeShortcut(event, {
+        panelKind: "today",
+        isCommandPaletteOpen,
+        isRightPanelCollapsed: false,
+        isFocusModeActive,
+        isEditableTarget: isEditableTargetElement(event.target),
+        isNativeControlTarget: isNativeInteractiveControl(event.target),
+        hasExpandedQuestion: false,
+      });
+
+      if (
+        !action ||
+        (action.kind !== "navigate-next" && action.kind !== "navigate-previous")
+      ) {
+        return;
+      }
+
+      const panel = panelRef.current;
+      if (!panel) {
+        return;
+      }
+
+      const focusables = Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          '[data-testid="today-open-question"]:not(:disabled), [data-today-queue-item]',
+        ),
+      );
+      if (focusables.length === 0) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+
+      const activeEl =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      const currentIndex = activeEl ? focusables.indexOf(activeEl) : -1;
+      const nextIndex =
+        currentIndex === -1
+          ? action.kind === "navigate-next"
+            ? 0
+            : focusables.length - 1
+          : action.kind === "navigate-next"
+            ? Math.min(focusables.length - 1, currentIndex + 1)
+            : Math.max(0, currentIndex - 1);
+
+      const target = focusables[nextIndex];
+      if (target) {
+        target.scrollIntoView({ block: "nearest", behavior: "auto" });
+        target.focus({ preventScroll: true });
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isCommandPaletteOpen, isFocusModeActive]);
 
   return (
     <section

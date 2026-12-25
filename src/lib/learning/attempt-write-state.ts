@@ -1,0 +1,248 @@
+import {
+  sanitizeAttemptRecords,
+  type AttemptRecord,
+} from "@/lib/learning/attempts";
+
+export type QuestionAttemptFeedback =
+  | {
+      status: "saving";
+      operation: "save" | "undo";
+      attempt: AttemptRecord;
+    }
+  | {
+      status: "saved";
+      attempt: AttemptRecord;
+      durable: boolean;
+    }
+  | {
+      status: "undone";
+      attempt: AttemptRecord;
+      durable: boolean;
+    }
+  | {
+      status: "failed";
+      operation: "save" | "undo";
+      attempt: AttemptRecord;
+      message: string;
+    };
+
+export type RetryableAttemptMutation =
+  | { kind: "save"; attempt: AttemptRecord }
+  | { kind: "undo"; attempt: AttemptRecord };
+
+export interface AttemptWriteState {
+  attempts: AttemptRecord[];
+  feedbackByQuestion: ReadonlyMap<string, QuestionAttemptFeedback>;
+}
+
+export const DEFAULT_SAVE_FAILURE_MESSAGE =
+  "Could not save attempt. Retry to save without duplicating.";
+export const DEFAULT_UNDO_FAILURE_MESSAGE =
+  "Could not undo attempt. Retry to restore previous history.";
+
+export function createAttemptWriteState(
+  initialAttempts: readonly AttemptRecord[] = [],
+): AttemptWriteState {
+  return {
+    attempts: sanitizeAttemptRecords(initialAttempts),
+    feedbackByQuestion: new Map(),
+  };
+}
+
+export function hydrateAttemptWriteState(
+  state: AttemptWriteState,
+  restored: readonly AttemptRecord[],
+): AttemptWriteState {
+  if (restored.length === 0) {
+    return state;
+  }
+  return {
+    ...state,
+    attempts: sanitizeAttemptRecords([...restored, ...state.attempts]),
+  };
+}
+
+export function beginSaveAttempt(
+  state: AttemptWriteState,
+  attempt: AttemptRecord,
+): AttemptWriteState {
+  const feedbackByQuestion = new Map(state.feedbackByQuestion);
+  feedbackByQuestion.set(attempt.questionId, {
+    status: "saving",
+    operation: "save",
+    attempt,
+  });
+
+  return {
+    attempts: sanitizeAttemptRecords([...state.attempts, attempt]),
+    feedbackByQuestion,
+  };
+}
+
+export function completeSaveAttempt(
+  state: AttemptWriteState,
+  attemptId: string,
+  durable: boolean,
+): AttemptWriteState {
+  const feedbackByQuestion = new Map(state.feedbackByQuestion);
+  let changed = false;
+
+  for (const [questionId, feedback] of feedbackByQuestion) {
+    if (
+      feedback.attempt.id === attemptId &&
+      ((feedback.status === "saving" && feedback.operation === "save") ||
+        (feedback.status === "failed" && feedback.operation === "save"))
+    ) {
+      feedbackByQuestion.set(questionId, {
+        status: "saved",
+        attempt: feedback.attempt,
+        durable,
+      });
+      changed = true;
+    }
+  }
+
+  return changed ? { ...state, feedbackByQuestion } : state;
+}
+
+export function failSaveAttempt(
+  state: AttemptWriteState,
+  attempt: AttemptRecord,
+  message: string = DEFAULT_SAVE_FAILURE_MESSAGE,
+): AttemptWriteState {
+  const feedbackByQuestion = new Map(state.feedbackByQuestion);
+  const current = feedbackByQuestion.get(attempt.questionId);
+  if (current && current.attempt.id !== attempt.id && current.status !== "failed") {
+    return state;
+  }
+
+  feedbackByQuestion.set(attempt.questionId, {
+    status: "failed",
+    operation: "save",
+    attempt,
+    message,
+  });
+
+  return {
+    ...state,
+    feedbackByQuestion,
+  };
+}
+
+export function beginUndoAttempt(
+  state: AttemptWriteState,
+  questionId: string,
+): { nextState: AttemptWriteState; attemptToDelete: AttemptRecord | null } {
+  const current = state.feedbackByQuestion.get(questionId);
+  if (
+    !current ||
+    !(
+      current.status === "saved" ||
+      (current.status === "failed" && current.operation === "save")
+    )
+  ) {
+    return { nextState: state, attemptToDelete: null };
+  }
+
+  const targetAttempt = current.attempt;
+  const feedbackByQuestion = new Map(state.feedbackByQuestion);
+  feedbackByQuestion.set(questionId, {
+    status: "saving",
+    operation: "undo",
+    attempt: targetAttempt,
+  });
+
+  return {
+    nextState: {
+      attempts: state.attempts.filter((record) => record.id !== targetAttempt.id),
+      feedbackByQuestion,
+    },
+    attemptToDelete: targetAttempt,
+  };
+}
+
+export function completeUndoAttempt(
+  state: AttemptWriteState,
+  attemptId: string,
+  durable: boolean,
+): AttemptWriteState {
+  const feedbackByQuestion = new Map(state.feedbackByQuestion);
+  let changed = false;
+
+  for (const [questionId, feedback] of feedbackByQuestion) {
+    if (
+      feedback.attempt.id === attemptId &&
+      ((feedback.status === "saving" && feedback.operation === "undo") ||
+        (feedback.status === "failed" && feedback.operation === "undo"))
+    ) {
+      feedbackByQuestion.set(questionId, {
+        status: "undone",
+        attempt: feedback.attempt,
+        durable,
+      });
+      changed = true;
+    }
+  }
+
+  return changed ? { ...state, feedbackByQuestion } : state;
+}
+
+export function failUndoAttempt(
+  state: AttemptWriteState,
+  attempt: AttemptRecord,
+  message: string = DEFAULT_UNDO_FAILURE_MESSAGE,
+): AttemptWriteState {
+  const feedbackByQuestion = new Map(state.feedbackByQuestion);
+  feedbackByQuestion.set(attempt.questionId, {
+    status: "failed",
+    operation: "undo",
+    attempt,
+    message,
+  });
+
+  return {
+    attempts: sanitizeAttemptRecords([...state.attempts, attempt]),
+    feedbackByQuestion,
+  };
+}
+
+export function beginRetryQuestionMutation(
+  state: AttemptWriteState,
+  questionId: string,
+): { nextState: AttemptWriteState; mutation: RetryableAttemptMutation | null } {
+  const current = state.feedbackByQuestion.get(questionId);
+  if (!current || current.status !== "failed") {
+    return { nextState: state, mutation: null };
+  }
+
+  const feedbackByQuestion = new Map(state.feedbackByQuestion);
+  if (current.operation === "save") {
+    feedbackByQuestion.set(questionId, {
+      status: "saving",
+      operation: "save",
+      attempt: current.attempt,
+    });
+
+    return {
+      nextState: {
+        attempts: sanitizeAttemptRecords([...state.attempts, current.attempt]),
+        feedbackByQuestion,
+      },
+      mutation: { kind: "save", attempt: current.attempt },
+    };
+  }
+
+  feedbackByQuestion.set(questionId, {
+    status: "saving",
+    operation: "undo",
+    attempt: current.attempt,
+  });
+
+  return {
+    nextState: {
+      attempts: state.attempts.filter((record) => record.id !== current.attempt.id),
+      feedbackByQuestion,
+    },
+    mutation: { kind: "undo", attempt: current.attempt },
+  };
+}

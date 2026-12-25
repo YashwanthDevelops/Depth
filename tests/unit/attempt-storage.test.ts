@@ -74,4 +74,38 @@ describe("attempt progress repository storage", () => {
 
     expect(await repository.getAttempts()).toEqual([valid]);
   });
+
+  it("deletes a specific attempt by id without disturbing existing saved history", async () => {
+    const repository = new MemoryDepthRepository();
+    const existing = createAttemptRecord(
+      { id: "lc-485", leetcodeId: 485 },
+      "could_not_solve",
+      "2026-12-25T10:00:00.000Z",
+      "attempt-existing",
+    );
+    const added = createAttemptRecord(
+      { id: "lc-485", leetcodeId: 485 },
+      "confident_and_optimal",
+      "2026-12-25T10:05:00.000Z",
+      "attempt-added",
+    );
+    const otherQuestion = createAttemptRecord(
+      { id: "lc-53", leetcodeId: 53 },
+      "solved_with_help",
+      "2026-12-25T10:10:00.000Z",
+      "attempt-other",
+    );
+
+    await repository.saveAttempt(existing);
+    await repository.saveAttempt(added);
+    await repository.saveAttempt(otherQuestion);
+
+    await repository.deleteAttempt(added.id);
+
+    expect(await repository.getAttempts()).toEqual([existing, otherQuestion]);
+
+    // Deleting a non-existent id is a safe no-op
+    await repository.deleteAttempt("attempt-missing");
+    expect(await repository.getAttempts()).toEqual([existing, otherQuestion]);
+  });
 });
