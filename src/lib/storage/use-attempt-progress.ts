@@ -71,6 +71,8 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
   const saveQueueRef = useRef(Promise.resolve());
   const lastRecordedMsRef = useRef<number>(0);
   const sequenceRef = useRef<number>(0);
+  const mountedRef = useRef(false);
+  const loadGenerationRef = useRef(0);
 
   const commitWriteState = useCallback(
     (updater: (current: AttemptWriteState) => AttemptWriteState) => {
@@ -100,66 +102,69 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
     }
   }, []);
 
-  const loadAttempts = useCallback(
-    (isCancelled: () => boolean = () => false) => {
-      const repository = getDepthRepository();
+  const retryLoad = useCallback(() => {
+    const generation = ++loadGenerationRef.current;
+    const repository = getDepthRepository();
 
-      void repository
-        .getAttempts()
-        .then((restored) => {
-          if (isCancelled()) {
-            return;
-          }
-          if (restored.length > 0) {
-            const latestRestored = restored[restored.length - 1];
-            const parsedMs = latestRestored
-              ? Date.parse(latestRestored.recordedAt)
-              : 0;
-            if (Number.isFinite(parsedMs)) {
-              lastRecordedMsRef.current = Math.max(
-                lastRecordedMsRef.current,
-                parsedMs,
-              );
-            }
-            commitWriteState((current) =>
-              hydrateAttemptWriteState(current, restored),
+    void repository
+      .getAttempts()
+      .then((restored) => {
+        if (!mountedRef.current || generation !== loadGenerationRef.current) {
+          return;
+        }
+        if (restored.length > 0) {
+          const latestRestored = restored[restored.length - 1];
+          const parsedMs = latestRestored
+            ? Date.parse(latestRestored.recordedAt)
+            : 0;
+          if (Number.isFinite(parsedMs)) {
+            lastRecordedMsRef.current = Math.max(
+              lastRecordedMsRef.current,
+              parsedMs,
             );
           }
-          const totalAttempts = Math.max(
-            restored.length,
-            writeStateRef.current.attempts.length,
+          commitWriteState((current) =>
+            hydrateAttemptWriteState(current, restored),
           );
-          setStorageStatus(
-            repository.durable
-              ? totalAttempts > 0
+        }
+        const hasFailedWrites =
+          failedSavesRef.current.size + failedDeletesRef.current.size > 0;
+        const totalAttempts = Math.max(
+          restored.length,
+          writeStateRef.current.attempts.length,
+        );
+        setStorageStatus(
+          !repository.durable
+            ? "memory-only"
+            : hasFailedWrites
+              ? "write-failed"
+              : totalAttempts > 0
                 ? "ready"
-                : "empty"
-              : "memory-only",
-          );
-        })
-        .catch(() => {
-          if (!isCancelled()) {
-            setStorageStatus(repository.durable ? "read-failed" : "memory-only");
-          }
-        })
-        .finally(() => {
-          if (!isCancelled()) {
-            setDurable(repository.durable);
-            setAttemptsHydrated(true);
-          }
-        });
-    },
-    [commitWriteState],
-  );
+                : "empty",
+        );
+      })
+      .catch(() => {
+        if (mountedRef.current && generation === loadGenerationRef.current) {
+          setStorageStatus(repository.durable ? "read-failed" : "memory-only");
+        }
+      })
+      .finally(() => {
+        if (mountedRef.current && generation === loadGenerationRef.current) {
+          setDurable(repository.durable);
+          setAttemptsHydrated(true);
+        }
+      });
+  }, [commitWriteState]);
 
   useEffect(() => {
-    let cancelled = false;
-    loadAttempts(() => cancelled);
+    mountedRef.current = true;
+    retryLoad();
 
     return () => {
-      cancelled = true;
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
     };
-  }, [loadAttempts]);
+  }, [retryLoad]);
 
   const enqueueSave = useCallback(
     (recordsToFlush: AttemptRecord[]) => {
@@ -274,20 +279,36 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
   );
 
   const retryAllFailed = useCallback(() => {
+    const retriedAttemptIds = new Set<string>();
     const failedQuestionIds: string[] = [];
     for (const [questionId, feedback] of writeStateRef.current.feedbackByQuestion) {
       if (feedback.status === "failed") {
         failedQuestionIds.push(questionId);
+        retriedAttemptIds.add(feedback.attempt.id);
       }
     }
     for (const questionId of failedQuestionIds) {
       retryAttempt(questionId);
     }
-  }, [retryAttempt]);
 
-  const retryLoad = useCallback(() => {
-    loadAttempts();
-  }, [loadAttempts]);
+    // Also flush any orphaned failed saves/deletes superseded by a newer attempt on the same question.
+    const remainingSaves = Array.from(failedSavesRef.current.values()).filter(
+      (attempt) => !retriedAttemptIds.has(attempt.id),
+    );
+    if (remainingSaves.length > 0) {
+      for (const attempt of remainingSaves) {
+        failedSavesRef.current.delete(attempt.id);
+      }
+      enqueueSave(remainingSaves);
+    }
+
+    const remainingDeletes = Array.from(failedDeletesRef.current.values()).filter(
+      (attempt) => !retriedAttemptIds.has(attempt.id),
+    );
+    for (const attempt of remainingDeletes) {
+      enqueueDelete(attempt);
+    }
+  }, [enqueueDelete, enqueueSave, retryAttempt]);
 
   const undoAttempt = useCallback(
     (questionId: string) => {

@@ -1208,14 +1208,14 @@ export function RoadmapCanvas({
           : "false"
       }
       data-minimap-visible={minimapVisible ? "true" : "false"}
-      className="relative h-full w-full bg-canvas"
+      className="relative h-full w-full overflow-hidden bg-canvas"
       onPointerDownCapture={handlePointerDownCapture}
       onKeyDownCapture={handleKeyDownCapture}
       onFocus={handleCanvasFocus}
       onBlur={handleCanvasBlur}
     >
       <RoadmapInteractionProvider value={interactionContextValue}>
-        {!(viewportHydrated && initialViewportReady) && (
+        {!(viewportHydrated && initialViewportReady && attemptsHydrated) && (
           <RoadmapCanvasSkeleton />
         )}
         <div

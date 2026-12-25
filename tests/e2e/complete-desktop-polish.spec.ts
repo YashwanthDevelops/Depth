@@ -107,6 +107,22 @@ test.describe("Complete desktop polish and recovery (#33)", () => {
       .evaluate((el) => getComputedStyle(el).animationName);
     expect(pulseAnimation).toBe("none");
 
+    // Verify All Problems also displays a layout-matched table skeleton while hydrating
+    await page
+      .getByRole("navigation", { name: "Primary navigation" })
+      .getByRole("button", { name: "All Problems" })
+      .click();
+    const problemsSkeleton = page.getByTestId("problems-loading-skeleton");
+    await expect(problemsSkeleton).toBeVisible();
+    await expect(problemsSkeleton).toHaveAttribute("aria-busy", "true");
+
+    // Return to Roadmap so we also verify the canvas skeleton stays within <main> bounds
+    await page
+      .getByRole("navigation", { name: "Primary navigation" })
+      .getByRole("button", { name: "Roadmap" })
+      .click();
+    await expect(roadmapSkeleton).toBeVisible();
+
     // Release hydration and confirm skeletons clear cleanly
     await page.evaluate(() => {
       (window as unknown as { __releaseDbHydration?: () => void }).__releaseDbHydration?.();
@@ -207,7 +223,45 @@ test.describe("Complete desktop polish and recovery (#33)", () => {
     await expect(shell).toHaveAttribute("data-attempts-persisted", "true");
     await expect(notice).toHaveCount(0);
 
-    // 4. Command palette empty state provides an actionable "Clear search" recovery button
+    // 4. Switch to Study path, persist viewport, fail preference read on reload, then recover via header "Retry"
+    await page.getByRole("tab", { name: "Study path" }).click();
+    await expect(canvas).toHaveAttribute("data-view-mode", "study-path");
+    await expect(canvas).toHaveAttribute("data-viewport-persisted", "true");
+
+    await page.addInitScript(() => {
+      const win = window as unknown as {
+        __failAttemptReads?: boolean;
+        __failViewportReads?: boolean;
+      };
+      win.__failAttemptReads = false;
+      win.__failViewportReads = true;
+      const originalGet = IDBObjectStore.prototype.get;
+      IDBObjectStore.prototype.get = function (key) {
+        if (
+          win.__failViewportReads &&
+          this.name === "preferences" &&
+          key === "roadmap-viewport"
+        ) {
+          throw new DOMException("Transient viewport read error", "UnknownError");
+        }
+        return originalGet.call(this, key);
+      };
+    });
+
+    await page.reload();
+    await expect(notice).toHaveAttribute("data-notice-kind", "viewport-read-failed");
+    await expect(recoveryAction).toHaveText("Retry");
+    await expect(canvas).toHaveAttribute("data-view-mode", "dependency");
+
+    await page.evaluate(() => {
+      (window as unknown as { __failViewportReads?: boolean }).__failViewportReads = false;
+    });
+    await recoveryAction.click();
+    await expect(notice).toHaveCount(0);
+    await expect(canvas).toHaveAttribute("data-view-mode", "study-path");
+    await expect(canvas).toHaveAttribute("data-viewport-hydrated", "true");
+
+    // 5. Command palette empty state provides an actionable "Clear search" recovery button
     await page.keyboard.press("/");
     const input = page.getByTestId("command-palette-input");
     await input.fill("zzzz-no-matching-problem");
@@ -336,7 +390,41 @@ test.describe("Complete desktop polish and recovery (#33)", () => {
       });
     }
 
-    // 4. Verify 52px header stays single-line without vertical overflow
+    // 4. Verify expanded rail (208px) + 480px drawer keeps dense DP branch and Today/Topic panels unclipped
+    await page.getByTestId("toggle-left-rail").click();
+    await expect(page.getByTestId("primary-nav-rail")).toHaveAttribute(
+      "data-collapsed",
+      "false",
+    );
+    await expect(canvas.locator('[data-testid^="subtopic-node-topic-25-"]')).toHaveCount(7);
+    const toolbarBoxAtMaxWithExpandedRail = (await canvas
+      .getByTestId("roadmap-navigation-controls")
+      .boundingBox())!;
+    const canvasBoxAtMaxWithExpandedRail = (await canvas.boundingBox())!;
+    expect(
+      toolbarBoxAtMaxWithExpandedRail.x + toolbarBoxAtMaxWithExpandedRail.width,
+    ).toBeLessThanOrEqual(
+      canvasBoxAtMaxWithExpandedRail.x + canvasBoxAtMaxWithExpandedRail.width + 1,
+    );
+
+    // Close drawer to check TodayPanel at both 480px and 320px limits
+    await page.keyboard.press("Escape");
+    const todayPanel = page.getByTestId("today-panel");
+    await expect(todayPanel).toBeVisible();
+    for (const [key, expectedWidth] of [
+      ["End", "480"],
+      ["Home", "320"],
+    ] as const) {
+      await handle.focus();
+      await page.keyboard.press(key);
+      await expect(panel).toHaveAttribute("data-panel-width", expectedWidth);
+      const todayFits = await todayPanel.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth + 1,
+      );
+      expect(todayFits).toBe(true);
+    }
+
+    // 5. Verify 52px header stays single-line without vertical overflow
     const headerHeight = Math.round(
       (await page.locator("header").boundingBox())?.height ?? 0,
     );

@@ -30,7 +30,7 @@ import {
   QuestionDependencyCue,
 } from "@/components/curriculum/curriculum-badges";
 import { Button } from "@/components/ui/button";
-import { TodayPanelSkeleton } from "./skeletons";
+import { SkeletonBlock, TodayPanelSkeleton } from "./skeletons";
 
 interface TodayPanelProps {
   queue: TodayPracticeQueue;
@@ -199,10 +199,7 @@ export function TodayPanel({
 
           <div className="flex items-center gap-2">
             {isLoading ? (
-              <span
-                aria-hidden="true"
-                className="inline-block h-3.5 w-20 animate-pulse rounded-control bg-surface-elevated motion-reduce:animate-none"
-              />
+              <SkeletonBlock className="inline-block h-3.5 w-20" />
             ) : (
               <span
                 data-testid="today-covered-summary"

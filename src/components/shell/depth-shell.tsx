@@ -798,25 +798,25 @@ export function DepthShell({
     ],
   );
 
-  const handleStorageRecoveryAction = useCallback(
-    (actionKind: StorageRecoveryActionKind) => {
-      switch (actionKind) {
-        case "retry-attempts-read":
-          attemptPersistence.retryLoad();
-          break;
-        case "retry-attempts-write":
-          attemptPersistence.retryAllFailed();
-          break;
-        case "retry-viewport-read":
-          viewportPersistence.retryLoad();
-          break;
-        case "retry-viewport-write":
-          viewportPersistence.retrySave();
-          break;
-      }
-    },
-    [attemptPersistence, viewportPersistence],
-  );
+  const handleStorageRecoveryAction = (
+    actionKind: StorageRecoveryActionKind,
+  ) => {
+    switch (actionKind) {
+      case "retry-attempts-read":
+        attemptPersistence.retryLoad();
+        break;
+      case "retry-attempts-write":
+        attemptPersistence.retryAllFailed();
+        break;
+      case "retry-viewport-read":
+        viewportPersistence.retryLoad();
+        break;
+      case "retry-viewport-write":
+        viewportPersistence.retrySave();
+        break;
+    }
+  };
+  const recoveryAction = storageNotice?.action ?? null;
 
   return (
     <div
@@ -911,17 +911,17 @@ export function DepthShell({
               <span title={storageNotice.message} className="min-w-0 truncate">
                 {storageNotice.message}
               </span>
-              {storageNotice.action && (
+              {recoveryAction && (
                 <button
                   type="button"
                   data-testid="storage-recovery-action"
                   onClick={() =>
-                    handleStorageRecoveryAction(storageNotice.action!.kind)
+                    handleStorageRecoveryAction(recoveryAction.kind)
                   }
                   className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-control border border-ink-primary/55 bg-sidebar px-2 text-[11px] font-medium text-ink-primary transition-colors duration-[180ms] ease-out hover:border-ink-primary hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
                 >
                   <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span>{storageNotice.action.label}</span>
+                  <span>{recoveryAction.label}</span>
                 </button>
               )}
             </div>

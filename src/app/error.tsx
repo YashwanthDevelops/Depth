@@ -5,19 +5,10 @@ import { Button } from "@/components/ui/button";
 
 interface AppErrorProps {
   error: unknown;
-  reset: () => void;
-  retry?: () => void;
+  retry: () => void;
 }
 
-export default function AppError({ reset, retry }: AppErrorProps) {
-  const handleRecover = () => {
-    if (typeof retry === "function") {
-      retry();
-      return;
-    }
-    reset();
-  };
-
+export default function AppError({ retry }: AppErrorProps) {
   return (
     <div
       role="alert"
@@ -40,7 +31,7 @@ export default function AppError({ reset, retry }: AppErrorProps) {
         <div className="mt-5 flex items-center gap-2">
           <Button
             data-testid="app-error-retry"
-            onClick={handleRecover}
+            onClick={retry}
             className="flex-1"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />

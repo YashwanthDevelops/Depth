@@ -1,8 +1,6 @@
-"use client";
-
 import { cn } from "@/lib/utils";
 
-function SkeletonBlock({ className }: { className?: string }) {
+export function SkeletonBlock({ className }: { className?: string }) {
   return (
     <div
       aria-hidden="true"
@@ -14,13 +12,26 @@ function SkeletonBlock({ className }: { className?: string }) {
   );
 }
 
-export function HeaderProgressSkeleton() {
+function getLiveRegionProps(announce: boolean, label: string) {
+  if (!announce) {
+    return {};
+  }
+  return {
+    role: "status" as const,
+    "aria-live": "polite" as const,
+    "aria-busy": true,
+    "aria-label": label,
+  };
+}
+
+export function HeaderProgressSkeleton({
+  announce = true,
+}: {
+  announce?: boolean;
+}) {
   return (
     <div
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-      aria-label="Restoring practice progress"
+      {...getLiveRegionProps(announce, "Restoring practice progress")}
       data-testid="header-progress-skeleton"
       className="grid h-9 min-w-32 content-center gap-1.5 rounded-control px-2"
     >
@@ -30,13 +41,14 @@ export function HeaderProgressSkeleton() {
   );
 }
 
-export function TodayPanelSkeleton() {
+export function TodayPanelSkeleton({
+  announce = true,
+}: {
+  announce?: boolean;
+}) {
   return (
     <div
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-      aria-label="Restoring Today practice queue"
+      {...getLiveRegionProps(announce, "Restoring Today practice queue")}
       data-testid="today-loading-skeleton"
       className="flex min-h-0 flex-1 flex-col"
     >
@@ -79,26 +91,27 @@ export function TodayPanelSkeleton() {
   );
 }
 
-export function RoadmapCanvasSkeleton() {
+export function RoadmapCanvasSkeleton({
+  announce = true,
+}: {
+  announce?: boolean;
+}) {
   return (
     <div
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-      aria-label="Restoring roadmap view"
+      {...getLiveRegionProps(announce, "Restoring roadmap view")}
       data-testid="roadmap-loading-skeleton"
-      className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between bg-canvas p-4"
+      className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between overflow-hidden bg-canvas p-4"
     >
-      <div className="inline-flex w-fit items-center gap-1 rounded-card border border-border bg-sidebar p-1">
+      <div className="inline-flex w-fit max-w-full items-center gap-1 rounded-card border border-border bg-sidebar p-1">
         <SkeletonBlock className="h-8 w-28" />
         <SkeletonBlock className="h-8 w-24" />
       </div>
 
-      <div className="mx-auto grid max-w-3xl grid-cols-3 gap-6 px-6">
+      <div className="mx-auto grid w-full max-w-3xl grid-cols-2 gap-4 px-2 lg:grid-cols-3 lg:gap-6 lg:px-6">
         {[0, 1, 2, 3, 4, 5].map((index) => (
           <div
             key={index}
-            className="flex h-[100px] w-[200px] flex-col justify-between rounded-card border border-border bg-surface px-3 py-2.5"
+            className="flex h-[100px] min-w-0 w-full max-w-[200px] flex-col justify-between justify-self-center rounded-card border border-border bg-surface px-3 py-2.5"
           >
             <div className="space-y-2">
               <SkeletonBlock className="h-3.5 w-10 rounded-full" />
@@ -115,22 +128,23 @@ export function RoadmapCanvasSkeleton() {
         ))}
       </div>
 
-      <div className="inline-flex w-fit items-center gap-2 rounded-card border border-border bg-sidebar p-1.5">
-        <SkeletonBlock className="h-8 w-32" />
+      <div className="inline-flex w-fit max-w-full items-center gap-2 rounded-card border border-border bg-sidebar p-1.5">
         <SkeletonBlock className="h-8 w-28" />
-        <SkeletonBlock className="h-8 w-28" />
+        <SkeletonBlock className="h-8 w-24" />
+        <SkeletonBlock className="h-8 w-24" />
       </div>
     </div>
   );
 }
 
-export function ProblemsTableSkeleton() {
+export function ProblemsTableSkeleton({
+  announce = true,
+}: {
+  announce?: boolean;
+}) {
   return (
     <div
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-      aria-label="Restoring All Problems table"
+      {...getLiveRegionProps(announce, "Restoring All Problems table")}
       data-testid="problems-loading-skeleton"
       className="overflow-hidden rounded-card border border-border bg-surface"
     >
@@ -174,7 +188,7 @@ export function DesktopShellSkeleton() {
           <SkeletonBlock className="h-4 w-24" />
         </div>
         <div className="flex items-center gap-2">
-          <HeaderProgressSkeleton />
+          <HeaderProgressSkeleton announce={false} />
           <SkeletonBlock className="h-9 w-20" />
           <SkeletonBlock className="h-9 w-56" />
           <SkeletonBlock className="h-9 w-20" />
@@ -190,8 +204,8 @@ export function DesktopShellSkeleton() {
           <SkeletonBlock className="h-9 w-full" />
         </aside>
 
-        <main className="relative min-w-0 flex-1">
-          <RoadmapCanvasSkeleton />
+        <main className="relative min-w-0 flex-1 overflow-hidden">
+          <RoadmapCanvasSkeleton announce={false} />
         </main>
 
         <aside className="flex w-[360px] shrink-0 flex-col border-l border-border bg-sidebar">
@@ -199,7 +213,7 @@ export function DesktopShellSkeleton() {
             <SkeletonBlock className="h-4 w-16" />
             <SkeletonBlock className="h-4 w-24" />
           </div>
-          <TodayPanelSkeleton />
+          <TodayPanelSkeleton announce={false} />
         </aside>
       </div>
     </div>

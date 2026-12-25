@@ -34,56 +34,69 @@ export function useRoadmapViewportPersistence(
     useState<RoadmapViewportPersistence["storageStatus"]>("loading");
   const [durable, setDurable] = useState(false);
   const savedViewportStateRef = useRef<RoadmapViewportState | null>(null);
+  const readFailedRef = useRef(false);
   const saveFailedRef = useRef(false);
   const onRestoreRef = useRef(onRestore);
+  const mountedRef = useRef(false);
+  const loadGenerationRef = useRef(0);
+  const [revision, setRevision] = useState(0);
+  const revisionRef = useRef(0);
 
   useEffect(() => {
     onRestoreRef.current = onRestore;
   }, [onRestore]);
 
-  const loadViewport = useCallback(
-    (isCancelled: () => boolean = () => false) => {
-      const repository = getDepthRepository();
+  const loadViewport = useCallback((remountOnRestore: boolean) => {
+    const generation = ++loadGenerationRef.current;
+    const repository = getDepthRepository();
 
-      void repository
-        .getViewportState()
-        .then((restored) => {
-          if (isCancelled()) {
-            return;
+    void repository
+      .getViewportState()
+      .then((restored) => {
+        if (!mountedRef.current || generation !== loadGenerationRef.current) {
+          return;
+        }
+        readFailedRef.current = false;
+        if (restored) {
+          const normalized = onRestoreRef.current(restored);
+          savedViewportStateRef.current = normalized;
+          setSavedViewportState(normalized);
+          if (remountOnRestore) {
+            setRevision(++revisionRef.current);
           }
-          if (restored) {
-            const normalized = onRestoreRef.current(restored);
-            savedViewportStateRef.current = normalized;
-            setSavedViewportState(normalized);
-          }
-          setDurable(repository.durable);
-          setStorageStatus(repository.durable ? "ready" : "memory-only");
-        })
-        .catch(() => {
-          if (!isCancelled()) {
-            setStorageStatus(repository.durable ? "read-failed" : "memory-only");
-          }
-        })
-        .finally(() => {
-          if (!isCancelled()) {
-            setViewportHydrated(true);
-          }
-        });
-    },
-    [],
-  );
+        }
+        setDurable(repository.durable);
+        setStorageStatus(
+          !repository.durable
+            ? "memory-only"
+            : saveFailedRef.current
+              ? "write-failed"
+              : "ready",
+        );
+      })
+      .catch(() => {
+        if (mountedRef.current && generation === loadGenerationRef.current) {
+          readFailedRef.current = repository.durable;
+          setStorageStatus(repository.durable ? "read-failed" : "memory-only");
+        }
+      })
+      .finally(() => {
+        if (mountedRef.current && generation === loadGenerationRef.current) {
+          setViewportHydrated(true);
+        }
+      });
+  }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    loadViewport(() => cancelled);
+    mountedRef.current = true;
+    loadViewport(false);
 
     return () => {
-      cancelled = true;
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
     };
   }, [loadViewport]);
 
-  const [revision, setRevision] = useState(0);
-  const revisionRef = useRef(0);
   const save = useCallback((nextState: RoadmapViewportState) => {
     savedViewportStateRef.current = nextState;
     setSavedViewportState(nextState);
@@ -107,12 +120,13 @@ export function useRoadmapViewportPersistence(
 
   const resetViewport = useCallback(() => {
     // Ignore late camera animations from the canvas being replaced.
+    readFailedRef.current = false;
     setRevision(++revisionRef.current);
     save({ viewMode: DEFAULT_ROADMAP_VIEW, viewports: {}, updatedAt: new Date().toISOString() });
   }, [save]);
 
   const retryLoad = useCallback(() => {
-    loadViewport();
+    loadViewport(true);
   }, [loadViewport]);
 
   const retrySave = useCallback(() => {
@@ -124,7 +138,7 @@ export function useRoadmapViewportPersistence(
 
   const commitViewport = useCallback(
     (mode: RoadmapViewMode, viewport: CanvasViewport) => {
-      if (revision !== revisionRef.current) return;
+      if (revision !== revisionRef.current || readFailedRef.current) return;
       const current = savedViewportStateRef.current;
       const savedIds = current?.expandedTopicIds ?? [];
       const sameLayout = savedIds.length === expandedTopicIds.size &&
