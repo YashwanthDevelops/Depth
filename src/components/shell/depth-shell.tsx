@@ -29,6 +29,10 @@ import type {
   RoadmapLayoutResult,
   RoadmapViewMode,
 } from "@/lib/roadmap/layout";
+import {
+  normalizeExpandedTopicIds,
+  toggleExpandedTopic,
+} from "@/lib/roadmap/expansion";
 import { deriveRoadmapProgress } from "@/lib/roadmap/progress";
 import {
   deriveShellBreadcrumbs,
@@ -180,7 +184,10 @@ export function DepthShell({
 
   const viewportPersistence = useRoadmapViewportPersistence(expandedTopicIds, (saved) => {
     setRoadmapViewMode(saved.viewMode);
-    const restored = new Set(saved.expandedTopicIds?.filter((id) => topicById.has(id)));
+    const restored = normalizeExpandedTopicIds(
+      saved.expandedTopicIds,
+      new Set(topicById.keys()),
+    );
     expandedTopicIdsRef.current = restored;
     setExpandedTopicIds(restored);
   });
@@ -513,24 +520,12 @@ export function DepthShell({
   );
 
   const handleToggleExpandTopic = useCallback(
-    (topicId: string, anchorNodeId: string) => {
-      const willExpand = !expandedTopicIdsRef.current.has(topicId);
-      const next = new Set(expandedTopicIdsRef.current);
-      if (willExpand) {
-        next.add(topicId);
-      } else {
-        next.delete(topicId);
-      }
+    (topicId: string) => {
+      const next = toggleExpandedTopic(expandedTopicIdsRef.current, topicId);
       expandedTopicIdsRef.current = next;
       setExpandedTopicIds(next);
-      if (willExpand) {
-        handleSelectTopic(topicId, {
-          kind: "roadmap-node",
-          nodeId: anchorNodeId,
-        });
-      }
     },
-    [handleSelectTopic],
+    [],
   );
 
   const handleFocusSubtopicTriggerRestored = useCallback(() => {

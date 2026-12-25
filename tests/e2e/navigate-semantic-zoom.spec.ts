@@ -201,9 +201,10 @@ test.describe("Canvas navigation with semantic zoom", () => {
     // 4. Refresh restores the exact saved viewport and detail scale in Dependency view
     await expectRestoredViewport(page, "dependency", "detail", viewportAfterRapidPan);
 
-    // 5. Expand Arrays and verify subtopic semantic zoom (detail counts/bars/state vs overview compact ring)
+    // 5. Expand Arrays and verify compact subtopic card (name, fraction, progress bar, Next badge) without vertical overflow
     await canvas.getByTestId("topic-expand-toggle-topic-1").click();
     await expect(canvas.getByTestId("subtopic-node-topic-1-running-state")).toBeVisible();
+    await expect(page.getByTestId("today-panel")).toBeVisible();
     await centerCurrentBtn.click();
     await expect(canvas).toHaveAttribute("data-zoom-scale", "detail");
     await waitForViewportStable(page);
@@ -211,32 +212,22 @@ test.describe("Canvas navigation with semantic zoom", () => {
     const runningStateSubtopic = canvas.getByTestId("subtopic-node-topic-1-running-state");
     await expect(runningStateSubtopic).toHaveAttribute("data-zoom-scale", "detail");
     await expect(
-      runningStateSubtopic.getByTestId("subtopic-status-badge-topic-1-running-state"),
-    ).toContainText("Unvisited");
+      runningStateSubtopic.getByTestId("subtopic-next-badge-topic-1-running-state"),
+    ).toHaveText("Next");
     await expect(
       runningStateSubtopic.getByTestId("subtopic-progress-bars-topic-1-running-state"),
     ).toBeVisible();
-    await expect(runningStateSubtopic).toContainText("#1–#7");
+    await expect(runningStateSubtopic).toContainText("0/7");
     await expectNoVerticalOverflow(page, ["subtopic-node-topic-1-running-state"]);
 
-    // Escape dismisses the topic detail drawer back to Today while preserving camera position
-    const cameraBeforeEscape = await readViewport(page);
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("today-panel")).toBeVisible();
-    const cameraAfterEscape = await readViewport(page);
-    expect(Math.abs(cameraAfterEscape.x - cameraBeforeEscape.x)).toBeLessThan(1);
-    expect(Math.abs(cameraAfterEscape.y - cameraBeforeEscape.y)).toBeLessThan(1);
-
-    // Fit view returns both topics and subtopics to compact overview scale
+    // Fit view returns topics to compact overview scale while compact subtopic cards retain name and fraction
     await fitViewBtn.click();
     await expect(canvas).toHaveAttribute("data-zoom-scale", "overview");
     await waitForViewportStable(page);
     await expect(arraysNode.getByTestId("topic-progress-bars-topic-1")).toHaveCount(0);
     await expect(runningStateSubtopic).toHaveAttribute("data-zoom-scale", "overview");
-    await expect(runningStateSubtopic.getByTestId("progress-ring")).toBeVisible();
-    await expect(
-      runningStateSubtopic.getByTestId("subtopic-progress-bars-topic-1-running-state"),
-    ).toHaveCount(0);
+    await expect(runningStateSubtopic).toContainText("Running state");
+    await expect(runningStateSubtopic).toContainText("0/7");
 
     // 6. Switch to Study path view, select Return to Strings (Step 9), center on Step 9 (not Step 2), and verify reload restoration
     await canvas

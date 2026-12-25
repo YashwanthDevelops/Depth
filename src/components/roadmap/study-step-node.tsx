@@ -37,6 +37,7 @@ export function StudyStepNode({
     subtopicCount,
     traceState,
     dependencyLabels,
+    expansionRole = null,
   } = data;
   const { onToggleExpandTopic } = useRoadmapInteraction();
   const zoomScale = useSemanticZoomScale();
@@ -63,8 +64,11 @@ export function StudyStepNode({
   const isTraceActive = traceState === "active";
   const isNeighbor = traceState === "neighbor";
   const isDimmed = traceState === "dimmed";
+  const isExpansionMuted = traceState === "idle" && expansionRole === "unrelated";
+  const isExpansionPrerequisite =
+    traceState === "idle" && expansionRole === "direct-prerequisite";
   const isSelectedIdle = selected && traceState === "idle";
-  const isActiveHighlight = isTraceActive || isSelectedIdle;
+  const isActiveHighlight = isTraceActive || isSelectedIdle || (traceState === "idle" && isExpanded);
   const isHighlightedHandle = isActiveHighlight || isNeighbor;
 
   const dependencySuffix =
@@ -79,7 +83,7 @@ export function StudyStepNode({
         targetPosition={targetPosition}
         sourcePosition={sourcePosition}
         isHighlighted={isHighlightedHandle}
-        isDimmed={isDimmed}
+        isDimmed={isDimmed || isExpansionMuted}
       />
       <BranchOutHandle
         isExpanded={isExpanded}
@@ -103,6 +107,8 @@ export function StudyStepNode({
         data-expanded={isExpanded ? "true" : "false"}
         data-selected={selected ? "true" : "false"}
         data-trace-state={traceState}
+        data-expansion-role={expansionRole ?? undefined}
+        data-expansion-muted={isExpansionMuted ? "true" : "false"}
         data-region={step.topic.region}
         data-zoom-scale={zoomScale}
         data-visual-status={visualState.status}
@@ -116,6 +122,8 @@ export function StudyStepNode({
             isDirectRelated: isNeighbor,
             isIndirectRelated: false,
             isDimmed,
+            isExpansionMuted,
+            isExpansionPrerequisite,
             isDashedIdle: step.isReturnVisit,
           }),
         )}

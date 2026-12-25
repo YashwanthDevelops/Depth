@@ -27,6 +27,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await page.getByRole("tab", { name: "Study path" }).click();
     await canvas.getByTestId("study-step-expand-toggle-9").click();
     await canvas.getByTestId("subtopic-node-study-step-9--topic-2-exact-matching").click();
+    await canvas.getByTestId("roadmap-center-current").click();
+    await expect(canvas).toHaveAttribute("data-zoom-scale", "detail");
 
     const step = canvas.getByTestId("study-step-node-9");
     const drawer = page.getByTestId("subtopic-question-drawer");

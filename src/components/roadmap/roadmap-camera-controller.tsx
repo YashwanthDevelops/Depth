@@ -13,13 +13,20 @@ import {
   useStore,
 } from "@xyflow/react";
 import {
+  computeBranchRevealViewport,
+  type GraphRectBounds,
+} from "@/lib/roadmap/expansion";
+import {
   isSubtopicFlowNode,
+  SUBTOPIC_NODE_HEIGHT,
+  SUBTOPIC_NODE_WIDTH,
   TOPIC_NODE_HEIGHT,
   TOPIC_NODE_WIDTH,
   type RoadmapLayoutResult,
   type RoadmapViewMode,
 } from "@/lib/roadmap/layout";
 import {
+  areViewportsEqual,
   BUTTON_PAN_STEP_PX,
   computePannedViewport,
   computeSteppedZoom,
@@ -41,6 +48,8 @@ export interface BranchCameraRequest {
   anchorNodeId: string;
   action: "expand" | "collapse";
   restoreToggleFocus: boolean;
+  previousParentPosition: { x: number; y: number } | null;
+  previousViewport: CanvasViewport | null;
 }
 
 const DEFAULT_FIT_VIEW_OPTIONS = {
@@ -268,7 +277,14 @@ export function RoadmapCameraController({
       return;
     }
 
-    const { seq, anchorNodeId, action, restoreToggleFocus } = branchCameraRequest;
+    const {
+      seq,
+      anchorNodeId,
+      action,
+      restoreToggleFocus,
+      previousParentPosition,
+      previousViewport,
+    } = branchCameraRequest;
     const anchorNode = activeLayout.nodes.find((node) => node.id === anchorNodeId);
     if (!anchorNode) {
       return;
@@ -289,36 +305,61 @@ export function RoadmapCameraController({
     pendingPanTargetRef.current = null;
 
     const frameId = requestAnimationFrame(() => {
-      const duration = prefersReducedMotion ? 0 : 200;
+      const currentViewport = previousViewport ?? getViewport();
+      const prevParentPos = previousParentPosition ?? anchorNode.position;
+      const parentWidth = anchorNode.initialWidth ?? TOPIC_NODE_WIDTH;
+      const parentHeight = anchorNode.initialHeight ?? TOPIC_NODE_HEIGHT;
+
+      const branchBounds: GraphRectBounds = {
+        minX: anchorNode.position.x,
+        minY: anchorNode.position.y,
+        maxX: anchorNode.position.x + parentWidth,
+        maxY: anchorNode.position.y + parentHeight,
+      };
 
       if (action === "expand") {
-        commitAfterCameraMove(
-          viewMode,
-          fitView({
-            nodes: [
-              { id: anchorNodeId },
-              ...branchSubtopics.map((subtopic) => ({ id: subtopic.id })),
-            ],
-            padding: 0.22,
-            maxZoom: 0.92,
-            duration,
-          }),
-        );
-      } else {
-        const width = anchorNode.initialWidth ?? TOPIC_NODE_WIDTH;
-        const height = anchorNode.initialHeight ?? TOPIC_NODE_HEIGHT;
-        const targetZoom = Math.min(Math.max(getZoom(), 0.55), 0.92);
+        for (const subtopic of branchSubtopics) {
+          const width = subtopic.initialWidth ?? SUBTOPIC_NODE_WIDTH;
+          const height = subtopic.initialHeight ?? SUBTOPIC_NODE_HEIGHT;
+          branchBounds.minX = Math.min(branchBounds.minX, subtopic.position.x);
+          branchBounds.minY = Math.min(branchBounds.minY, subtopic.position.y);
+          branchBounds.maxX = Math.max(branchBounds.maxX, subtopic.position.x + width);
+          branchBounds.maxY = Math.max(branchBounds.maxY, subtopic.position.y + height);
+        }
+      }
 
+      const canvasRect = canvasRef.current?.getBoundingClientRect();
+      const targetViewport = computeBranchRevealViewport({
+        viewport: currentViewport,
+        previousParentPosition: prevParentPos,
+        nextParentPosition: anchorNode.position,
+        branchBounds,
+        canvasSize: {
+          width: canvasRect?.width ?? 0,
+          height: canvasRect?.height ?? 0,
+        },
+      });
+
+      const baseX =
+        currentViewport.x +
+        (prevParentPos.x - anchorNode.position.x) * currentViewport.zoom;
+      const baseY =
+        currentViewport.y +
+        (prevParentPos.y - anchorNode.position.y) * currentViewport.zoom;
+      const didPanToReveal =
+        Math.abs(targetViewport.x - baseX) > 0.5 ||
+        Math.abs(targetViewport.y - baseY) > 0.5;
+      const duration = didPanToReveal && !prefersReducedMotion ? 200 : 0;
+
+      if (areViewportsEqual(getViewport(), targetViewport)) {
+        if (canPersistViewportRef.current) {
+          commitViewport(viewMode, targetViewport);
+        }
+      } else {
         commitAfterCameraMove(
           viewMode,
-          setCenter(
-            anchorNode.position.x + width / 2,
-            anchorNode.position.y + height / 2,
-            {
-              zoom: targetZoom,
-              duration,
-            },
-          ),
+          setViewport(targetViewport, { duration }),
+          targetViewport,
         );
       }
 
@@ -337,11 +378,13 @@ export function RoadmapCameraController({
   }, [
     activeLayout.nodes,
     branchCameraRequest,
+    canPersistViewportRef,
+    canvasRef,
     commitAfterCameraMove,
-    fitView,
-    getZoom,
+    commitViewport,
+    getViewport,
     prefersReducedMotion,
-    setCenter,
+    setViewport,
     viewMode,
   ]);
 

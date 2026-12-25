@@ -19,6 +19,7 @@ import {
   type OnMoveEnd,
   type OnNodesChange,
 } from "@xyflow/react";
+import { getSubtopicNodeId } from "@/lib/curriculum/internal-paths";
 import {
   traceTopicPrerequisites,
   type PrerequisiteTrace,
@@ -37,12 +38,19 @@ import {
 } from "@/lib/roadmap/progress";
 import type { FocusReturnTarget } from "@/lib/shell/context-panel";
 import {
+  deriveDependencyExpansionContext,
+  deriveStudyPathExpansionContext,
+  type DependencyExpansionContext,
+  type StudyPathExpansionContext,
+} from "@/lib/roadmap/expansion";
+import {
   isStudyStepFlowNode,
   isSubtopicFlowNode,
   isTopicFlowNode,
   layoutDependencyRoadmap,
   layoutStudyPathRoadmap,
   type EdgeTraceState,
+  type ExpansionNodeRole,
   type PrerequisiteDepth,
   type RoadmapEdgeKind,
   type RoadmapFlowEdge,
@@ -169,11 +177,23 @@ function getFlowNodeStudyStepId(node: RoadmapFlowNode): string | null {
   return null;
 }
 
+type ActiveExpansionContext =
+  | {
+      mode: "dependency";
+      context: DependencyExpansionContext;
+      activeRegions: ReadonlySet<string>;
+    }
+  | {
+      mode: "study-path";
+      context: StudyPathExpansionContext;
+    };
+
 function projectFlowNode(
   node: RoadmapFlowNode,
   progress: RoadmapProgress,
   progressTransitions: RoadmapProgressTransitions,
   activeTrace: ActiveTrace,
+  expansionContext: ActiveExpansionContext,
   selectedTopicId: string | null,
   selectedSubtopicId: string | null,
   selectedSubtopicNodeId: string | null,
@@ -182,7 +202,13 @@ function projectFlowNode(
 ): RoadmapFlowNode {
   const counts = progress.byNode.get(node.id);
   const next = progress.next;
-  const isRecommended = node.id === next?.topicId || node.id === next?.stepId;
+  const isRecommended = isSubtopicFlowNode(node)
+    ? Boolean(
+        next &&
+          (node.id === next.question.subtopicId ||
+            node.id === getSubtopicNodeId(next.stepId, next.question.subtopicId)),
+      )
+    : node.id === next?.topicId || node.id === next?.stepId;
   const nextPracticeNumber = isRecommended ? next?.question.practiceNumber : undefined;
   const animateRingEntry = progressTransitions.enteredCoverageNodeIds.has(node.id);
   const pulseComplete = progressTransitions.completedNodeIds.has(node.id);
@@ -193,6 +219,21 @@ function projectFlowNode(
         ? `, recommended next #${nextPracticeNumber}`
         : "")
     : node.ariaLabel;
+
+  if (node.type === "region" && expansionContext.mode === "dependency") {
+    const isMuted = Boolean(
+      expansionContext.context.activeTopicId &&
+        !expansionContext.activeRegions.has(node.data.region),
+    );
+    return {
+      ...node,
+      ...(measured ? { measured } : {}),
+      data: {
+        ...node.data,
+        expansionMuted: isMuted,
+      },
+    };
+  }
 
   if (isTopicFlowNode(node) && activeTrace.mode === "dependency") {
     const { trace } = activeTrace;
@@ -212,6 +253,20 @@ function projectFlowNode(
       }
     }
 
+    let expansionRole: ExpansionNodeRole = null;
+    if (
+      expansionContext.mode === "dependency" &&
+      expansionContext.context.activeTopicId
+    ) {
+      if (node.id === expansionContext.context.activeTopicId) {
+        expansionRole = "active";
+      } else if (expansionContext.context.directPrerequisiteIds.has(node.id)) {
+        expansionRole = "direct-prerequisite";
+      } else {
+        expansionRole = "unrelated";
+      }
+    }
+
     return {
       ...node,
       ariaLabel,
@@ -226,6 +281,7 @@ function projectFlowNode(
         pulseComplete,
         traceState,
         prerequisiteDepth,
+        expansionRole,
       },
     };
   }
@@ -244,6 +300,20 @@ function projectFlowNode(
       }
     }
 
+    let expansionRole: ExpansionNodeRole = null;
+    if (
+      expansionContext.mode === "study-path" &&
+      expansionContext.context.activeStepIds.size > 0
+    ) {
+      if (expansionContext.context.activeStepIds.has(node.id)) {
+        expansionRole = "active";
+      } else if (expansionContext.context.directNeighborStepIds.has(node.id)) {
+        expansionRole = "direct-prerequisite";
+      } else {
+        expansionRole = "unrelated";
+      }
+    }
+
     return {
       ...node,
       ariaLabel,
@@ -257,6 +327,7 @@ function projectFlowNode(
         animateRingEntry,
         pulseComplete,
         traceState,
+        expansionRole,
       },
     };
   }
@@ -286,6 +357,8 @@ function projectFlowNode(
       selected: isSelected,
       data: {
         ...node.data,
+        isRecommended,
+        nextPracticeNumber,
         counts,
         animateRingEntry,
         pulseComplete,
@@ -549,6 +622,52 @@ export function RoadmapCanvas({
     };
   }, [prerequisiteEdges, studyPath.edges, subtopicParentById, tracedRawNodeId, viewMode]);
 
+  const expandedTopicId = useMemo(
+    () => [...expandedTopicIds][0] ?? null,
+    [expandedTopicIds],
+  );
+
+  const expansionContext = useMemo<ActiveExpansionContext>(() => {
+    if (viewMode === "dependency") {
+      const context = deriveDependencyExpansionContext(
+        expandedTopicId,
+        prerequisiteEdges,
+      );
+      const activeRegions = new Set<string>();
+      if (context.activeTopicId) {
+        for (const topic of topics) {
+          if (
+            topic.id === context.activeTopicId ||
+            context.directPrerequisiteIds.has(topic.id)
+          ) {
+            activeRegions.add(topic.region);
+          }
+        }
+      }
+      return {
+        mode: "dependency",
+        context,
+        activeRegions,
+      };
+    }
+
+    return {
+      mode: "study-path",
+      context: deriveStudyPathExpansionContext(
+        expandedTopicId,
+        activeLayout.nodes,
+        studyPath.edges,
+      ),
+    };
+  }, [
+    activeLayout.nodes,
+    expandedTopicId,
+    prerequisiteEdges,
+    studyPath.edges,
+    topics,
+    viewMode,
+  ]);
+
   const nodes = useMemo<RoadmapFlowNode[]>(
     () =>
       activeLayout.nodes.map((node) =>
@@ -557,6 +676,7 @@ export function RoadmapCanvas({
           progress,
           progressTransitions,
           activeTrace,
+          expansionContext,
           selectedTopicId,
           selectedSubtopicId,
           selectedSubtopicNodeId,
@@ -569,6 +689,7 @@ export function RoadmapCanvas({
       progress,
       progressTransitions,
       activeTrace,
+      expansionContext,
       hasExactSelectedSubtopicNode,
       measuredById,
       selectedSubtopicId,
@@ -665,6 +786,19 @@ export function RoadmapCanvas({
           progress.byNode.get(edge.target),
         );
         const isSelectedPath = selectedPathEdgeIds.has(edge.id);
+        let isExpansionMuted = false;
+        if (!activeTrace.activeBranchNodeId && expandedTopicId) {
+          if (edgeKind === "prerequisite" && expansionContext.mode === "dependency") {
+            isExpansionMuted = !expansionContext.context.directPrerequisiteEdgeIds.has(
+              edge.id,
+            );
+          } else if (
+            edgeKind === "study-path" &&
+            expansionContext.mode === "study-path"
+          ) {
+            isExpansionMuted = !expansionContext.context.directEdgeIds.has(edge.id);
+          }
+        }
 
         return styleRoadmapEdge(
           edge,
@@ -672,11 +806,14 @@ export function RoadmapCanvas({
           traceState,
           progressState,
           isSelectedPath,
+          isExpansionMuted,
         );
       }),
     [
       activeLayout.edges,
       activeTrace,
+      expandedTopicId,
+      expansionContext,
       progress.byNode,
       selectedPathEdgeIds,
       subtopicParentById,
@@ -686,11 +823,17 @@ export function RoadmapCanvas({
   const handleToggleExpandBranch = useCallback(
     (topicId: string, anchorNodeId: string) => {
       const willExpand = !expandedTopicIds.has(topicId);
-      const willCollapseAll = !willExpand && expandedTopicIds.size === 1;
+      const willCollapseAll = !willExpand;
       const activeEl = document.activeElement;
       const restoreToggleFocus =
         activeEl instanceof HTMLElement &&
         activeEl.dataset.expandToggleFor === anchorNodeId;
+
+      const anchorNode = activeLayout.nodes.find((node) => node.id === anchorNodeId);
+      const previousParentPosition = anchorNode
+        ? { x: anchorNode.position.x, y: anchorNode.position.y }
+        : null;
+      const previousViewport = getViewportRef.current?.() ?? null;
 
       if (willCollapseAll) {
         setExpandedDependencyLayout(null);
@@ -707,9 +850,11 @@ export function RoadmapCanvas({
         anchorNodeId,
         action: willExpand ? "expand" : "collapse",
         restoreToggleFocus,
+        previousParentPosition,
+        previousViewport,
       });
     },
-    [expandedTopicIds, onToggleExpandTopic, viewMode],
+    [activeLayout.nodes, expandedTopicIds, onToggleExpandTopic, viewMode],
   );
 
   const interactionContextValue = useMemo(
@@ -830,6 +975,15 @@ export function RoadmapCanvas({
       }
 
       if (nextSelectedTopic) {
+        if (expandedTopicIds.has(nextSelectedTopic.topicId)) {
+          if (!pointerFocusingRef.current) {
+            handleToggleExpandBranch(
+              nextSelectedTopic.topicId,
+              nextSelectedTopic.nodeId,
+            );
+          }
+          return;
+        }
         setSelectedSubtopicNodeId(null);
         setSelectedStepId(nextSelectedStepId ?? null);
         onSelectTopic(nextSelectedTopic.topicId, {
@@ -880,6 +1034,8 @@ export function RoadmapCanvas({
     },
     [
       activeLayout.nodes,
+      expandedTopicIds,
+      handleToggleExpandBranch,
       hasExactSelectedSubtopicNode,
       nodeStepIdById,
       nodeTopicIdById,
@@ -908,6 +1064,10 @@ export function RoadmapCanvas({
 
       const topicId = getFlowNodeTopicId(node);
       if (topicId) {
+        if (expandedTopicIds.has(topicId)) {
+          handleToggleExpandBranch(topicId, node.id);
+          return;
+        }
         setSelectedSubtopicNodeId(null);
         setSelectedStepId(getFlowNodeStudyStepId(node));
         onSelectTopic(topicId, {
@@ -916,7 +1076,7 @@ export function RoadmapCanvas({
         });
       }
     },
-    [onSelectSubtopic, onSelectTopic],
+    [expandedTopicIds, handleToggleExpandBranch, onSelectSubtopic, onSelectTopic],
   );
 
   const handleNodeMouseEnter: NodeMouseHandler<RoadmapFlowNode> = useCallback(

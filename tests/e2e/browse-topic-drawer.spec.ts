@@ -50,12 +50,9 @@ test.describe("Browse questions through the topic drawer", () => {
     await expect(canvas).toBeVisible();
     await expect(canvas).toHaveAttribute("data-viewport-hydrated", "true");
 
-    // 1. Expand Arrays and close TopicDetailPanel so Today is the previous panel before selecting a subtopic
+    // 1. Expand Arrays: Today remains visible before selecting a subtopic
     await canvas.getByTestId("topic-expand-toggle-topic-1").click();
     await expect(canvas.getByTestId("subtopic-node-topic-1-running-state")).toBeVisible();
-    await expect(page.getByTestId("topic-detail-panel")).toBeVisible();
-
-    await page.getByRole("button", { name: "Close topic details" }).click();
     await expect(page.getByTestId("today-panel")).toBeVisible();
 
     // Select Running state subtopic on the canvas
@@ -241,6 +238,8 @@ test.describe("Browse questions through the topic drawer", () => {
       .click();
     await expect(canvas).toHaveAttribute("data-view-mode", "study-path");
 
+    await canvas.getByTestId("study-step-node-9").click();
+    await expect(topicPanel).toBeVisible();
     await canvas.getByTestId("study-step-expand-toggle-9").click();
     const stringsReturnSubtopic = canvas.getByTestId(
       "subtopic-node-study-step-9--topic-2-exact-matching",

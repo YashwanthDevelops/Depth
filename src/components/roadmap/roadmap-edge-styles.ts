@@ -209,6 +209,7 @@ export function styleRoadmapEdge(
   traceState: EdgeTraceState,
   progressState: EdgeProgressState = "unvisited",
   isSelectedPath: boolean = false,
+  isExpansionMuted: boolean = false,
 ): RoadmapFlowEdge {
   const palette = EDGE_KIND_STYLES[edgeKind];
   const edgeStyle =
@@ -218,7 +219,9 @@ export function styleRoadmapEdge(
         ? palette.dimmed
         : isSelectedPath
           ? palette.highlighted
-          : palette.progress[progressState];
+          : isExpansionMuted
+            ? palette.dimmed
+            : palette.progress[progressState];
 
   return {
     ...edge,
@@ -245,6 +248,7 @@ export function styleRoadmapEdge(
       traceState,
       progressState,
       isSelectedPath,
+      expansionMuted: isExpansionMuted,
       edgeKind,
     },
   };

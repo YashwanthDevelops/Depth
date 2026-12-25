@@ -27,11 +27,11 @@ export const TOPIC_NODE_WIDTH = 200;
 export const TOPIC_NODE_HEIGHT = 100;
 export const STUDY_STEP_NODE_WIDTH = TOPIC_NODE_WIDTH;
 export const STUDY_STEP_NODE_HEIGHT = 120;
-export const SUBTOPIC_INDENT = 32;
-export const SUBTOPIC_NODE_WIDTH = 264;
-export const SUBTOPIC_NODE_HEIGHT = 124;
-export const SUBTOPIC_BRANCH_TOP_GAP = 32;
-export const SUBTOPIC_VERTICAL_GAP = 18;
+export const SUBTOPIC_INDENT = 20;
+export const SUBTOPIC_NODE_WIDTH = 200;
+export const SUBTOPIC_NODE_HEIGHT = 68;
+export const SUBTOPIC_BRANCH_TOP_GAP = 24;
+export const SUBTOPIC_VERTICAL_GAP = 10;
 export const EXPANDED_BRANCH_WIDTH = Math.max(
   TOPIC_NODE_WIDTH,
   SUBTOPIC_INDENT + SUBTOPIC_NODE_WIDTH,
@@ -57,6 +57,7 @@ export type SubtopicTraceState = "idle" | "active" | "sibling" | "dimmed";
 export type PrerequisiteDepth = "direct" | "transitive" | null;
 export type EdgeTraceState = "idle" | "traced" | "dimmed";
 export type EdgeProgressState = "unvisited" | "in-progress" | "completed";
+export type ExpansionNodeRole = "active" | "direct-prerequisite" | "unrelated" | null;
 export type RoadmapEdgeKind =
   | "prerequisite"
   | "study-path"
@@ -69,6 +70,7 @@ export interface RegionNodeData extends Record<string, unknown> {
   topicCount: number;
   width: number;
   height: number;
+  expansionMuted?: boolean;
 }
 
 interface NodeProgressOverlayData extends Record<string, unknown> {
@@ -89,6 +91,7 @@ export interface TopicNodeData extends RecommendedNodeData {
   hasInternalStudyPath: boolean;
   traceState: TopicTraceState;
   prerequisiteDepth: PrerequisiteDepth;
+  expansionRole?: ExpansionNodeRole;
 }
 
 export interface StudyStepNodeData extends RecommendedNodeData {
@@ -99,12 +102,14 @@ export interface StudyStepNodeData extends RecommendedNodeData {
   hasInternalStudyPath: boolean;
   traceState: StudyStepTraceState;
   dependencyLabels: string[];
+  expansionRole?: ExpansionNodeRole;
 }
 
-export interface SubtopicNodeData extends NodeProgressOverlayData {
+export interface SubtopicNodeData extends RecommendedNodeData {
   step: InternalPathStep;
   parentNodeId: string;
   isMultiStep: boolean;
+  isRecommended?: boolean;
   traceState: SubtopicTraceState;
 }
 
@@ -112,6 +117,7 @@ export interface RoadmapEdgeData extends Record<string, unknown> {
   traceState: EdgeTraceState;
   progressState?: EdgeProgressState;
   isSelectedPath?: boolean;
+  expansionMuted?: boolean;
   edgeKind: RoadmapEdgeKind;
   route?: XYPosition[];
 }

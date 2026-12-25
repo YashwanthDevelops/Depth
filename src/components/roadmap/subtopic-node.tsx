@@ -1,7 +1,7 @@
 "use client";
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { formatCount, formatTopicNumber } from "@/components/curriculum/curriculum-badges";
+import { Check } from "lucide-react";
 import {
   ROADMAP_HANDLE_IDS,
   SUBTOPIC_NODE_HEIGHT,
@@ -11,34 +11,25 @@ import {
 import { cn } from "@/lib/utils";
 import {
   buildRoadmapNodeProgress,
-  DueReviewsIndicator,
-  formatProgressRingAriaLabel,
   getRoadmapHandleClassName,
-  NodeStatusBadge,
-  PriorSolvesBadge,
   RoadmapNodeHalo,
-  RoadmapProgressBars,
-  RoadmapProgressRing,
+  TopicNextBadge,
   useSemanticZoomScale,
 } from "./roadmap-node-primitives";
 
 export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
-  const { step, parentNodeId, isMultiStep, traceState } = data;
+  const { step, parentNodeId, isMultiStep, isRecommended = false, traceState } = data;
   const zoomScale = useSemanticZoomScale();
-  const isDetailScale = zoomScale === "detail";
 
   const { attemptedCount, independentCount, visualState } = buildRoadmapNodeProgress(
     step.questionCount,
-    false,
+    isRecommended,
     data.counts,
   );
-  const ringAriaLabel = formatProgressRingAriaLabel(
-    attemptedCount,
-    step.questionCount,
-    independentCount,
-  );
-
-  const formattedOrder = formatTopicNumber(step.order);
+  const isCompleted =
+    visualState.status === "covered" || visualState.status === "mastered";
+  const coveragePct = visualState.coverageRatio * 100;
+  const independentPct = visualState.independentRatio * 100;
 
   const isActive = traceState === "active";
   const isSibling = traceState === "sibling";
@@ -68,7 +59,7 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
           aria-hidden="true"
           style={{ maxWidth: SUBTOPIC_NODE_WIDTH }}
           className={cn(
-            "pointer-events-none absolute -top-6 left-0 flex items-center gap-1.5 truncate text-[10px] font-medium uppercase tracking-[0.11em] transition-opacity duration-200 motion-reduce:transition-none",
+            "pointer-events-none absolute -top-5 left-0 flex items-center gap-1 truncate text-[10px] font-medium uppercase tracking-[0.1em] transition-opacity duration-200 motion-reduce:transition-none",
             isDimmed ? "text-ink-secondary/45 opacity-50" : "text-ink-secondary",
           )}
         >
@@ -121,6 +112,7 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
         data-subtopic-order={step.order}
         data-subtopic-total={step.totalSteps}
         data-multi-step={isMultiStep ? "true" : "false"}
+        data-recommended={isRecommended ? "true" : "false"}
         data-selected={selected ? "true" : "false"}
         data-trace-state={traceState}
         data-zoom-scale={zoomScale}
@@ -138,80 +130,58 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
                 : "border-border hover:border-[#3A4556] hover:bg-surface-elevated",
         )}
       >
-        {isDetailScale ? (
-          <>
-            <div className="flex items-center justify-between gap-2 text-[11px] text-ink-secondary">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <span className="inline-flex h-4 min-w-5 shrink-0 items-center justify-center rounded-[4px] border border-border bg-sidebar px-1 font-mono text-[10px] text-ink-primary">
-                  {formattedOrder}
-                </span>
-                <span className="truncate font-mono text-ink-secondary">
-                  {step.practiceRangeLabel}
-                </span>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <NodeStatusBadge
-                  testId={`subtopic-status-badge-${step.id}`}
-                  visualState={visualState}
-                  compact
-                />
-                <DueReviewsIndicator visualState={visualState} compact />
-              </div>
-            </div>
-
-            <h3 className="mt-0.5 line-clamp-2 text-[13px] leading-snug font-medium text-ink-primary">
-              {step.title}
-            </h3>
-
-            <div className="space-y-1.5">
-              <RoadmapProgressBars
-                testId={`subtopic-progress-bars-${step.id}`}
-                attemptedCount={attemptedCount}
-                independentCount={independentCount}
-                totalCount={step.questionCount}
-                visualState={visualState}
-                compact
-              />
-
-              <div className="flex items-center justify-between gap-1.5 text-[11px] text-ink-secondary">
-                <span className="min-w-0 truncate whitespace-nowrap font-mono text-[10px]">
-                  {formatCount(step.questionCount, "problem")} · Cov {attemptedCount} · Ind {independentCount}
-                </span>
-                {step.priorReviewCount > 0 ? (
-                  <PriorSolvesBadge count={step.priorReviewCount} />
-                ) : isMultiStep ? (
-                  <span className="shrink-0 font-mono text-[10px] text-ink-secondary/80">
-                    {step.order}/{step.totalSteps}
-                  </span>
-                ) : null}
-              </div>
-            </div>
-          </>
-        ) : (
-          <div className="flex flex-1 items-center justify-between gap-2.5">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[4px] border border-border bg-sidebar px-1 font-mono text-[10px] text-ink-primary">
-                  {formattedOrder}
-                </span>
-                <DueReviewsIndicator visualState={visualState} compact />
-              </div>
-              <h3 className="mt-1.5 line-clamp-2 text-sm leading-snug font-semibold text-ink-primary">
-                {step.title}
-              </h3>
-            </div>
-
-            <RoadmapProgressRing
-              completedCount={attemptedCount}
-              totalCount={step.questionCount}
-              visualState={visualState}
-              size="mini"
-              showCount={false}
-              animateEntry={data.animateRingEntry}
-              ariaLabel={ringAriaLabel}
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="min-w-0 flex-1 text-[12px] leading-[1.25] font-medium text-ink-primary">
+            {step.title}
+          </h3>
+          {isRecommended && (
+            <TopicNextBadge
+              testId={`subtopic-next-badge-${step.id}`}
+              className="mt-0.5"
             />
+          )}
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2 font-mono text-[10px] leading-none">
+            <span
+              data-testid={`subtopic-fraction-${step.id}`}
+              className={cn(
+                "inline-flex items-center gap-1",
+                isCompleted ? "text-success" : "text-ink-secondary",
+              )}
+            >
+              {isCompleted && <Check className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />}
+              <span>
+                {attemptedCount}/{step.questionCount}
+              </span>
+            </span>
           </div>
-        )}
+
+          <div
+            data-testid={`subtopic-progress-bars-${step.id}`}
+            role="progressbar"
+            aria-label={`Progress: ${attemptedCount} of ${step.questionCount} covered, ${independentCount} of ${step.questionCount} independent`}
+            aria-valuemin={0}
+            aria-valuemax={step.questionCount}
+            aria-valuenow={attemptedCount}
+            className="relative h-1 w-full overflow-hidden rounded-full bg-border"
+          >
+            <div
+              className={cn(
+                "absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-200 ease-out motion-reduce:transition-none",
+                isCompleted ? "bg-success" : "bg-accent",
+              )}
+              style={{ width: `${coveragePct}%` }}
+            />
+            {!isCompleted && independentCount > 0 && (
+              <div
+                className="absolute inset-y-0 left-0 rounded-full bg-success transition-[width] duration-200 ease-out motion-reduce:transition-none"
+                style={{ width: `${independentPct}%` }}
+              />
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

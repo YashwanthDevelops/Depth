@@ -158,4 +158,17 @@ describe("styleRoadmapEdge", () => {
     expect(dimmed.style?.stroke).toBe("#1C222D");
     expect(dimmed.style?.opacity).toBe(0.45);
   });
+
+  it("fades unrelated idle edges when expansion-muted without overriding traced or selected paths", () => {
+    const edge = makeEdge("edge-topic-1-to-topic-2", "topic-1", "topic-2");
+
+    const muted = styleRoadmapEdge(edge, "prerequisite", "idle", "unvisited", false, true);
+    expect(muted.style?.stroke).toBe("#1C222D");
+    expect(muted.style?.opacity).toBe(0.45);
+    expect(muted.data?.expansionMuted).toBe(true);
+
+    const traced = styleRoadmapEdge(edge, "prerequisite", "traced", "unvisited", false, true);
+    expect(traced.style?.stroke).toBe("#7FA2D6");
+    expect(traced.style?.opacity).toBe(1);
+  });
 });

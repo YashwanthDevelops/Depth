@@ -20,7 +20,8 @@ test.describe("Record attempts and persist local progress", () => {
     await expect(shell).toHaveAttribute("data-attempts-hydrated", "true");
     await expect(canvas).toHaveAttribute("data-viewport-hydrated", "true");
 
-    // Expand Arrays and open the Running state subtopic drawer (7 questions, 3 prior solves)
+    // Select and expand Arrays, then open the Running state subtopic drawer (7 questions, 3 prior solves)
+    await canvas.getByTestId("topic-node-topic-1").click();
     await canvas.getByTestId("topic-expand-toggle-topic-1").click();
     await canvas.getByTestId("subtopic-node-topic-1-running-state").click();
 

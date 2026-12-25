@@ -63,11 +63,14 @@ test("keyboard journey restores the study camera and shared progress with reduce
   await expect(study).toHaveAttribute("aria-selected", "true");
   await expect.poll(camera).toBe(saved);
   const progress = /1 of 12 covered, 0 independent/;
-  await expect(canvas.getByTestId("study-step-node-1").getByTestId("progress-ring")).toHaveAttribute("aria-label", progress);
+  await expect(canvas.getByTestId("study-step-node-1").getByRole("progressbar")).toHaveAccessibleName(
+    "Progress: 1 of 12 covered, 0 of 12 independent",
+  );
   await study.press("ArrowLeft");
   await expect(dependency).toBeFocused();
-  await expect(canvas.getByTestId("topic-node-topic-1").getByRole("progressbar")).toHaveAccessibleName(
-    "Progress: 1 of 12 covered, 0 of 12 independent",
+  await expect(canvas.getByTestId("topic-node-topic-1").getByTestId("progress-ring")).toHaveAttribute(
+    "aria-label",
+    progress,
   );
 });
 

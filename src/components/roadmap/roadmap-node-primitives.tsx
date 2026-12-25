@@ -234,6 +234,8 @@ export function getRoadmapCardStateClassName({
   isDirectRelated,
   isIndirectRelated,
   isDimmed,
+  isExpansionMuted = false,
+  isExpansionPrerequisite = false,
   isDashedIdle = false,
 }: {
   selected: boolean;
@@ -241,6 +243,8 @@ export function getRoadmapCardStateClassName({
   isDirectRelated: boolean;
   isIndirectRelated: boolean;
   isDimmed: boolean;
+  isExpansionMuted?: boolean;
+  isExpansionPrerequisite?: boolean;
   isDashedIdle?: boolean;
 }): string {
   if (selected && !isDimmed) {
@@ -259,6 +263,16 @@ export function getRoadmapCardStateClassName({
     return selected
       ? "border-dashed border-accent/45 opacity-45"
       : "border-border/70 opacity-35";
+  }
+  if (isExpansionPrerequisite) {
+    return isDashedIdle
+      ? "border-dashed border-[#4B586E] hover:border-accent/60 hover:bg-surface-elevated"
+      : "border-[#4B586E] hover:border-accent/60 hover:bg-surface-elevated";
+  }
+  if (isExpansionMuted) {
+    return isDashedIdle
+      ? "border-dashed border-border/35 bg-surface/85 hover:border-[#3A4556] hover:bg-surface-elevated"
+      : "border-border/35 bg-surface/85 hover:border-[#3A4556] hover:bg-surface-elevated";
   }
   if (isDashedIdle) {
     return "border-dashed border-[#3A4556] hover:border-accent/60 hover:bg-surface-elevated";

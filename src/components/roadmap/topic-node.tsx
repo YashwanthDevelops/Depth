@@ -29,6 +29,7 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
     isExpanded,
     traceState,
     prerequisiteDepth,
+    expansionRole = null,
   } = data;
   const { onToggleExpandTopic } = useRoadmapInteraction();
   const zoomScale = useSemanticZoomScale();
@@ -48,8 +49,11 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
   const isTraceActive = traceState === "active";
   const isPrerequisite = traceState === "prerequisite";
   const isDimmed = traceState === "dimmed";
+  const isExpansionMuted = traceState === "idle" && expansionRole === "unrelated";
+  const isExpansionPrerequisite =
+    traceState === "idle" && expansionRole === "direct-prerequisite";
   const isSelectedIdle = selected && traceState === "idle";
-  const isActiveHighlight = isTraceActive || isSelectedIdle;
+  const isActiveHighlight = isTraceActive || isSelectedIdle || (traceState === "idle" && isExpanded);
   const isHighlightedHandle = isActiveHighlight || isPrerequisite;
 
   return (
@@ -62,7 +66,7 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
           position={port.outgoing ? Position.Right : Position.Left}
           style={{ top: port.top }}
           isConnectable={false}
-          className={getRoadmapHandleClassName(isHighlightedHandle, isDimmed)}
+          className={getRoadmapHandleClassName(isHighlightedHandle, isDimmed || isExpansionMuted)}
         />
       ))}
       <BranchOutHandle
@@ -82,6 +86,8 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
         data-expanded={isExpanded ? "true" : "false"}
         data-selected={selected ? "true" : "false"}
         data-trace-state={traceState}
+        data-expansion-role={expansionRole ?? undefined}
+        data-expansion-muted={isExpansionMuted ? "true" : "false"}
         data-prerequisite-depth={prerequisiteDepth ?? undefined}
         data-region={topic.region}
         data-zoom-scale={zoomScale}
@@ -96,6 +102,8 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
             isDirectRelated: isPrerequisite && prerequisiteDepth === "direct",
             isIndirectRelated: isPrerequisite && prerequisiteDepth !== "direct",
             isDimmed,
+            isExpansionMuted,
+            isExpansionPrerequisite,
           }),
         )}
       >

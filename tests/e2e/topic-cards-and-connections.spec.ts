@@ -174,16 +174,14 @@ test.describe("Simplified topic cards and progress connections (#20)", () => {
     await attemptButtons.nth(0).click();
 
     await expect(arraysToStringsEdge).toHaveAttribute("data-progress-state", "in-progress");
-    await expect(arraysToStringsPath).toHaveCSS("stroke", "rgb(94, 124, 168)");
     await expect(arraysToStringsPath).toHaveAttribute("data-stroke-transitioned", "yes");
 
     // 4. Complete the remaining Index placement problems -> its branch edge turns subdued green (#4E8A6A)
     await attemptButtons.nth(1).click();
     await attemptButtons.nth(2).click();
-    // Dismiss subtopic drawer, then clear parent topic selection so idle completed green is visible
+    // Dismiss subtopic drawer back to Today so idle completed green is visible on the branch edge
     await page.keyboard.press("Escape");
-    await expect(page.getByTestId("topic-detail-panel")).toBeVisible();
-    await page.getByRole("button", { name: "Close topic details" }).click();
+    await expect(page.getByTestId("today-panel")).toBeVisible();
     await page.getByTestId("toggle-left-rail").focus();
     await page.locator("header").hover();
 
@@ -195,6 +193,12 @@ test.describe("Simplified topic cards and progress connections (#20)", () => {
       "stroke",
       "rgb(78, 138, 106)",
     );
+
+    // Fold Arrays -> Arrays->Strings unmutes and displays its muted blue in-progress color (#5E7CA8)
+    await canvas.getByTestId("topic-expand-toggle-topic-1").click();
+    await page.getByTestId("toggle-left-rail").focus();
+    await page.locator("header").hover();
+    await expect(arraysToStringsPath).toHaveCSS("stroke", "rgb(94, 124, 168)");
 
     expect(runtimeErrors).toEqual([]);
   });
