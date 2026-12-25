@@ -20,6 +20,7 @@ import {
 import { getPrerequisiteTopicIds } from "@/lib/curriculum/roadmap-graph";
 import type { StudyPath } from "@/lib/curriculum/study-path";
 import type { PracticeCurriculum, PrerequisiteEdge } from "@/lib/curriculum/types";
+import { deriveCurriculumProgress } from "@/lib/learning/attempts";
 import type {
   RoadmapLayoutResult,
   RoadmapViewMode,
@@ -37,6 +38,7 @@ import {
   type ContextPanelState,
   type FocusReturnTarget,
 } from "@/lib/shell/context-panel";
+import { useAttemptProgressPersistence } from "@/lib/storage/use-attempt-progress";
 import { useRoadmapViewportPersistence } from "@/lib/storage/use-roadmap-viewport-persistence";
 import { PracticeCurriculumView } from "@/components/curriculum/practice-curriculum-view";
 import { RoadmapCanvas } from "@/components/roadmap/roadmap-canvas";
@@ -115,6 +117,12 @@ export function DepthShell({
   const panelStateRef = useRef<ContextPanelState>(panelState);
 
   const viewportPersistence = useRoadmapViewportPersistence(setRoadmapViewMode);
+  const attemptPersistence = useAttemptProgressPersistence();
+
+  const curriculumProgress = useMemo(
+    () => deriveCurriculumProgress(curriculum, attemptPersistence.attempts),
+    [curriculum, attemptPersistence.attempts],
+  );
 
   const topicById = useMemo(
     () => new Map(curriculum.topics.map((topic) => [topic.id, topic])),
@@ -298,6 +306,8 @@ export function DepthShell({
   return (
     <div
       data-testid="depth-shell"
+      data-attempts-hydrated={attemptPersistence.attemptsHydrated ? "true" : "false"}
+      data-attempts-persisted={attemptPersistence.isAttemptsPersisted ? "true" : "false"}
       className="flex h-screen w-screen flex-col overflow-hidden bg-canvas text-ink-primary"
     >
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-neutral-800/80 bg-surface px-4">
@@ -434,6 +444,7 @@ export function DepthShell({
           ) : (
             <PracticeCurriculumView
               curriculum={curriculum}
+              progress={curriculumProgress}
               topicById={topicById}
               selectedTopicId={selectedTopicId}
               selectedSubtopicId={selectedSubtopicId}
@@ -460,7 +471,19 @@ export function DepthShell({
                 <SubtopicQuestionDrawer
                   drawerData={selectedSubtopicDrawer}
                   topicById={topicById}
+                  subtopicProgress={
+                    curriculumProgress.bySubtopic.get(
+                      selectedSubtopicDrawer.subtopic.id,
+                    ) ?? {
+                      totalCount: selectedSubtopicDrawer.subtopic.questions.length,
+                      coveredCount: 0,
+                      independentCount: 0,
+                      priorReviewCount: selectedSubtopicDrawer.priorReviewCount,
+                    }
+                  }
+                  questionProgressById={curriculumProgress.byQuestion}
                   returnLabel={subtopicReturnLabel}
+                  onRecordAttempt={attemptPersistence.recordAttempt}
                   onClose={handleCloseContextPanel}
                 />
               </motion.div>
@@ -477,6 +500,16 @@ export function DepthShell({
                   topic={selectedTopic}
                   prerequisiteTopics={selectedPrerequisiteTopics}
                   topicById={topicById}
+                  topicProgress={
+                    curriculumProgress.byTopic.get(selectedTopic.id) ?? {
+                      totalCount: selectedTopic.questionCount,
+                      coveredCount: 0,
+                      independentCount: 0,
+                      priorReviewCount: selectedTopic.priorReviewCount,
+                    }
+                  }
+                  subtopicProgressById={curriculumProgress.bySubtopic}
+                  questionProgressById={curriculumProgress.byQuestion}
                   focusSubtopicTriggerId={pendingTopicPanelFocusSubtopicId}
                   onFocusSubtopicTriggerRestored={handleFocusSubtopicTriggerRestored}
                   onSelectSubtopic={handleSelectSubtopic}

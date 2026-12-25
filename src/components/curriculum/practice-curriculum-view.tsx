@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Layers, ListOrdered } from "lucide-react";
 import type { PracticeCurriculum, TopicDetail } from "@/lib/curriculum/types";
+import type { CurriculumProgress } from "@/lib/learning/attempts";
 import type { FocusReturnTarget } from "@/lib/shell/context-panel";
 import { cn } from "@/lib/utils";
 import { CurriculumSequenceTable } from "./curriculum-sequence-table";
@@ -10,6 +11,7 @@ import { CurriculumTopicList } from "./curriculum-topic-list";
 
 interface PracticeCurriculumViewProps {
   curriculum: PracticeCurriculum;
+  progress: CurriculumProgress;
   topicById: ReadonlyMap<string, TopicDetail>;
   selectedTopicId: string | null;
   selectedSubtopicId: string | null;
@@ -25,6 +27,7 @@ type BrowseMode = "sequence" | "topics";
 
 export function PracticeCurriculumView({
   curriculum,
+  progress,
   topicById,
   selectedTopicId,
   selectedSubtopicId,
@@ -32,7 +35,7 @@ export function PracticeCurriculumView({
   onSelectSubtopic,
 }: PracticeCurriculumViewProps) {
   const [browseMode, setBrowseMode] = useState<BrowseMode>("sequence");
-  const completedThisPassCount = 0;
+  const { coveredCount, independentCount, priorReviewCount } = progress.overall;
 
   return (
     <section
@@ -124,9 +127,20 @@ export function PracticeCurriculumView({
             data-testid="summary-this-pass"
             className="rounded-lg border border-neutral-800/80 bg-[#0B0B0B] px-3 py-2"
           >
-            <div className="text-[11px] text-ink-secondary">This pass</div>
+            <div className="flex items-center justify-between text-[11px] text-ink-secondary">
+              <span>This pass</span>
+              <span
+                data-testid="summary-independent"
+                className={cn(
+                  "font-mono text-[10px]",
+                  independentCount > 0 ? "text-success" : "text-ink-secondary",
+                )}
+              >
+                {independentCount} independent
+              </span>
+            </div>
             <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
-              {completedThisPassCount} / {curriculum.questionCount}
+              {coveredCount} / {curriculum.questionCount}
             </div>
           </div>
 
@@ -139,7 +153,7 @@ export function PracticeCurriculumView({
               <span className="text-[10px]">Not credited</span>
             </div>
             <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
-              {curriculum.priorReviewCount}
+              {priorReviewCount}
             </div>
           </div>
         </div>
@@ -149,12 +163,16 @@ export function PracticeCurriculumView({
         {browseMode === "sequence" ? (
           <CurriculumSequenceTable
             questions={curriculum.orderedQuestions}
+            questionProgressById={progress.byQuestion}
             topicById={topicById}
             onSelectTopic={onSelectTopic}
           />
         ) : (
           <CurriculumTopicList
             topics={curriculum.topics}
+            topicProgressById={progress.byTopic}
+            subtopicProgressById={progress.bySubtopic}
+            questionProgressById={progress.byQuestion}
             topicById={topicById}
             selectedTopicId={selectedTopicId}
             selectedSubtopicId={selectedSubtopicId}

@@ -10,6 +10,7 @@ Depth is a personal desktop DSA roadmap and spaced-practice companion. It helps 
 - **In-place topic expansion & internal learning paths** — Expand and collapse any of the 25 topics in either view into its ordered library subtopics (**46 subtopics** total). Exposes non-blocking dashed internal study paths for all 13 multi-step topics — including all **7 Dynamic Programming groups** (`Linear states` through `Tree, graph and subset states`) — with zero-overlap ELK and serpentine reflow, automatic branch centering, interleaved keyboard `Tab` order, and focus retention across expand/collapse.
 - **Semantic zoom, accessible navigation & viewport persistence** — Navigate between the full map and a detailed topic using accessible toolbar controls (`Pan`, `Zoom in/out`, `Fit view`, `Center current topic`) and keyboard shortcuts (`Arrow` keys, `+`/`-`, `0`, `C`, `Escape`) with full `prefers-reduced-motion` support. Overview scale shows compact titles and progress rings; zooming into detail scale reveals counts, coverage/independent progress bars, and visual states across topics, study steps, and subtopics. Autosaves and restores the active view and viewport position across browser refreshes through an IndexedDB-backed repository interface.
 - **Subtopic question drawer** — Select any curriculum subtopic from the Dependency roadmap, Study path roadmap, topic detail panel, or `All Problems` view to inspect only that subtopic's questions with practice numbers, LeetCode IDs, titles, difficulty badges, and uncredited prior-experience indicators. Open the matching LeetCode URL in a new tab (`noopener, noreferrer`) without losing the current selection or camera position, and dismiss by Close button or `Escape` to restore the previous panel (`Today` or topic details) and keyboard focus.
+- **Attempt recording & local IndexedDB persistence** — Record any of the four manual outcomes (`Could not solve`, `Solved with help`, `Independent with difficulty`, `Confident and optimal`) directly on each question in the subtopic drawer. Autosaves through the shared IndexedDB-backed `DepthRepository` (`attempts` store) and restores saved outcomes and counts after reopening. Counts each distinct attempted question once for **Coverage**, counts only unaided successes for **Independent** progress, and keeps all **30 prior solves** visibly separate from this pass across the drawer, topic detail panel, and `All Problems`.
 - **Complete practice curriculum browser (`All Problems`)** —
   - Reconciles **25 topics**, **46 subtopics**, and **288 unique practice questions** across 6 regions in both **Original sequence (`#1–#288`)** and **By topic** views.
   - Flags **30 prior solves** with `Review` badges without crediting this pass (`0 / 288`).
@@ -63,14 +64,15 @@ src/
 │   └── ui/                      # Shared UI primitives (Badge, Button)
 └── lib/
     ├── curriculum/              # Practice-only allowlist, parser, loader, roadmap graph, study path, internal paths
+    ├── learning/                # Pure attempt outcomes, record sanitization, and coverage/independent progress calculations
     ├── roadmap/                 # ELK.js dependency layout, serpentine study path layout, branch reflow, semantic zoom math
     ├── shell/                   # Context panel state machine and subtopic drawer data resolver
-    ├── storage/                 # DepthRepository interface, IndexedDB implementation, and viewport persistence hook
+    ├── storage/                 # DepthRepository interface, IndexedDB implementation, and viewport/attempt persistence hooks
     ├── use-prefers-reduced-motion.ts
     └── utils.ts
 tests/
-├── unit/                        # Vitest unit tests for parser, tracing, study path, internal paths, layout, semantic zoom, context panel, and storage
-└── e2e/                         # Playwright E2E specs for launch, curriculum, roadmap, view switching, expansion, semantic zoom, and subtopic question drawer
+├── unit/                        # Vitest unit tests for parser, tracing, study path, internal paths, layout, semantic zoom, context panel, attempts, and storage
+└── e2e/                         # Playwright E2E specs for launch, curriculum, roadmap, view switching, expansion, semantic zoom, subtopic drawer, and attempt persistence
 ```
 
 ## Roadmap & Tracking
