@@ -5,6 +5,8 @@ import type {
   TopicDetail,
 } from "@/lib/curriculum/types";
 
+export type FocusQuestionSource = "today" | "search";
+
 export type ContextPanel =
   | { kind: "today" }
   | { kind: "topic"; topicId: string }
@@ -13,6 +15,7 @@ export type ContextPanel =
       topicId: string;
       subtopicId: string;
       focusQuestionId?: string;
+      focusQuestionSource?: FocusQuestionSource;
     };
 
 export type TodayFocusReturnTarget =
@@ -24,6 +27,7 @@ export type FocusReturnTarget =
   | { kind: "topic-panel-subtopic"; subtopicId: string }
   | { kind: "curriculum-subtopic"; subtopicId: string }
   | { kind: "curriculum-topic"; topicId: string }
+  | { kind: "command-palette-trigger" }
   | TodayFocusReturnTarget
   | { kind: "element"; element: HTMLElement };
 
@@ -67,6 +71,12 @@ export function getActiveQuestionId(panel: ContextPanel): string | null {
   return panel.kind === "subtopic" ? (panel.focusQuestionId ?? null) : null;
 }
 
+export function getActiveQuestionSource(
+  panel: ContextPanel,
+): FocusQuestionSource | null {
+  return panel.kind === "subtopic" ? (panel.focusQuestionSource ?? null) : null;
+}
+
 export function openTopicPanel(
   state: ContextPanelState,
   topicId: string,
@@ -93,6 +103,7 @@ export function openSubtopicDrawer(
   subtopicId: string,
   returnFocusTo?: FocusReturnTarget | null,
   focusQuestionId?: string,
+  focusQuestionSource?: FocusQuestionSource,
 ): ContextPanelState {
   const previous =
     state.current.kind === "subtopic"
@@ -116,6 +127,7 @@ export function openSubtopicDrawer(
       topicId,
       subtopicId,
       ...(focusQuestionId ? { focusQuestionId } : {}),
+      ...(focusQuestionId && focusQuestionSource ? { focusQuestionSource } : {}),
     },
     previous,
     returnFocusTo: nextFocus,

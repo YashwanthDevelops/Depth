@@ -21,7 +21,11 @@ import {
 } from "lucide-react";
 import { getPrerequisiteTopicIds } from "@/lib/curriculum/roadmap-graph";
 import type { StudyPath } from "@/lib/curriculum/study-path";
-import type { PracticeCurriculum, PrerequisiteEdge } from "@/lib/curriculum/types";
+import type {
+  PracticeCurriculum,
+  PracticeQuestion,
+  PrerequisiteEdge,
+} from "@/lib/curriculum/types";
 import {
   createEmptyProgressCounts,
   deriveCurriculumProgress,
@@ -32,9 +36,15 @@ import type {
 } from "@/lib/roadmap/layout";
 import { deriveRoadmapProgress } from "@/lib/roadmap/progress";
 import {
+  resolveGlobalShortcut,
+  type CommandPaletteActionId,
+  type CommandPaletteMode,
+} from "@/lib/shell/command-palette";
+import {
   clearContextPanel,
   closeTopContextPanel,
   getActiveQuestionId,
+  getActiveQuestionSource,
   getActiveSubtopicId,
   getActiveTopicId,
   INITIAL_CONTEXT_PANEL_STATE,
@@ -43,6 +53,7 @@ import {
   resolveSubtopicDrawerData,
   type ContextPanel,
   type ContextPanelState,
+  type FocusQuestionSource,
   type FocusReturnTarget,
   type TodayFocusReturnTarget,
 } from "@/lib/shell/context-panel";
@@ -57,6 +68,7 @@ import { RoadmapCanvas } from "@/components/roadmap/roadmap-canvas";
 import { Button } from "@/components/ui/button";
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 import { cn } from "@/lib/utils";
+import { CommandPalette } from "./command-palette";
 import { SubtopicQuestionDrawer } from "./subtopic-question-drawer";
 import { TodayPanel } from "./today-panel";
 import { TopicDetailPanel } from "./topic-detail-panel";
@@ -123,10 +135,21 @@ export function DepthShell({
   const [expandedTopicIds, setExpandedTopicIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
+  const [commandPalette, setCommandPalette] = useState<{
+    open: boolean;
+    mode: CommandPaletteMode;
+    sessionId: number;
+  }>({
+    open: false,
+    mode: "commands",
+    sessionId: 0,
+  });
   const prefersReducedMotion = usePrefersReducedMotion();
   const expandedTopicIdsRef = useRef<ReadonlySet<string>>(expandedTopicIds);
   const panelStateRef = useRef<ContextPanelState>(panelState);
   const rightPanelCollapsedRef = useRef(rightPanelCollapsed);
+  const commandPaletteOpenRef = useRef(commandPalette.open);
+  const paletteReturnFocusRef = useRef<HTMLElement | null>(null);
 
   const attemptPersistence = useAttemptProgressPersistence();
 
@@ -150,6 +173,7 @@ export function DepthShell({
   const selectedTopicId = getActiveTopicId(panelState.current);
   const selectedSubtopicId = getActiveSubtopicId(panelState.current);
   const selectedQuestionId = getActiveQuestionId(panelState.current);
+  const selectedQuestionSource = getActiveQuestionSource(panelState.current);
 
   const selectedTopic =
     panelState.current.kind === "topic"
@@ -250,6 +274,11 @@ export function DepthShell({
           return;
         }
 
+        if (target.kind === "command-palette-trigger") {
+          focusElementBySelector('[data-testid="command-palette-trigger"]');
+          return;
+        }
+
         if (target.kind === "element" && target.element.isConnected) {
           target.element.focus({ preventScroll: true });
         }
@@ -274,6 +303,7 @@ export function DepthShell({
       subtopicId: string,
       returnFocusTo?: FocusReturnTarget,
       focusQuestionId?: string,
+      focusQuestionSource?: FocusQuestionSource,
     ) => {
       setPendingTopicPanelFocusSubtopicId(null);
       setPendingTodayFocusTarget(null);
@@ -285,6 +315,7 @@ export function DepthShell({
           subtopicId,
           returnFocusTo,
           focusQuestionId,
+          focusQuestionSource,
         ),
       );
     },
@@ -298,9 +329,73 @@ export function DepthShell({
         item.subtopicId,
         returnFocusTo,
         item.question.id,
+        "today",
       );
     },
     [handleSelectSubtopic],
+  );
+
+  const openCommandPalette = useCallback((mode: CommandPaletteMode) => {
+    const activeEl = document.activeElement;
+    if (!commandPaletteOpenRef.current) {
+      paletteReturnFocusRef.current =
+        activeEl instanceof HTMLElement && activeEl !== document.body
+          ? activeEl
+          : null;
+    }
+    commandPaletteOpenRef.current = true;
+    setCommandPalette((previous) => ({
+      open: true,
+      mode,
+      sessionId: previous.open ? previous.sessionId : previous.sessionId + 1,
+    }));
+  }, []);
+
+  const closeCommandPalette = useCallback((restoreFocus: boolean) => {
+    commandPaletteOpenRef.current = false;
+    const activeEl = document.activeElement;
+    if (
+      activeEl instanceof HTMLElement &&
+      activeEl.closest('[data-testid="command-palette-dialog"]')
+    ) {
+      activeEl.blur();
+    }
+    setCommandPalette((previous) => ({
+      ...previous,
+      open: false,
+    }));
+    const returnEl = paletteReturnFocusRef.current;
+    paletteReturnFocusRef.current = null;
+    if (restoreFocus) {
+      requestAnimationFrame(() => {
+        if (returnEl && returnEl.isConnected) {
+          returnEl.focus({ preventScroll: true });
+          return;
+        }
+        focusElementBySelector('[data-testid="command-palette-trigger"]');
+      });
+    }
+  }, []);
+
+  const handleCommandPaletteModeChange = useCallback((mode: CommandPaletteMode) => {
+    setCommandPalette((previous) => ({
+      ...previous,
+      mode,
+    }));
+  }, []);
+
+  const handleSelectQuestionFromPalette = useCallback(
+    (question: PracticeQuestion) => {
+      closeCommandPalette(false);
+      handleSelectSubtopic(
+        question.topicId,
+        question.subtopicId,
+        { kind: "command-palette-trigger" },
+        question.id,
+        "search",
+      );
+    },
+    [closeCommandPalette, handleSelectSubtopic],
   );
 
   const handleCloseContextPanel = useCallback(() => {
@@ -321,6 +416,38 @@ export function DepthShell({
     commitRightPanelCollapsed(false);
     commitPanelState(clearContextPanel());
   }, [commitPanelState, commitRightPanelCollapsed]);
+
+  const handleExecuteCommandFromPalette = useCallback(
+    (actionId: CommandPaletteActionId) => {
+      closeCommandPalette(false);
+      switch (actionId) {
+        case "go-roadmap":
+          setActiveView("roadmap");
+          break;
+        case "go-today":
+          handleOpenTodayPanel();
+          break;
+        case "go-problems":
+          setActiveView("problems");
+          break;
+        case "view-dependency":
+          setActiveView("roadmap");
+          setRoadmapViewMode("dependency");
+          break;
+        case "view-study-path":
+          setActiveView("roadmap");
+          setRoadmapViewMode("study-path");
+          break;
+        case "toggle-left-rail":
+          setRailCollapsed((prev) => !prev);
+          break;
+        case "toggle-right-panel":
+          commitRightPanelCollapsed(!rightPanelCollapsedRef.current);
+          break;
+      }
+    },
+    [closeCommandPalette, commitRightPanelCollapsed, handleOpenTodayPanel],
+  );
 
   const handleToggleExpandTopic = useCallback(
     (topicId: string, anchorNodeId: string) => {
@@ -353,29 +480,47 @@ export function DepthShell({
 
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (
-        event.key !== "Escape" ||
-        event.defaultPrevented ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        isEditableElement(event.target)
-      ) {
-        return;
-      }
+      const action = resolveGlobalShortcut(event, {
+        isEditableTarget: isEditableElement(event.target),
+        isCommandPaletteOpen: commandPaletteOpenRef.current,
+        isRightPanelCollapsed: rightPanelCollapsedRef.current,
+        hasClosableContextPanel: panelStateRef.current.current.kind !== "today",
+      });
 
-      if (rightPanelCollapsedRef.current || panelStateRef.current.current.kind === "today") {
+      if (!action) {
         return;
       }
 
       event.preventDefault();
       event.stopPropagation();
-      handleCloseContextPanel();
+
+      switch (action.kind) {
+        case "open-command-palette":
+          openCommandPalette(action.mode);
+          break;
+        case "close-command-palette":
+          closeCommandPalette(true);
+          break;
+        case "open-today":
+          handleOpenTodayPanel();
+          break;
+        case "open-roadmap":
+          setActiveView("roadmap");
+          break;
+        case "close-context-panel":
+          handleCloseContextPanel();
+          break;
+      }
     };
 
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
-  }, [handleCloseContextPanel]);
+  }, [
+    closeCommandPalette,
+    handleCloseContextPanel,
+    handleOpenTodayPanel,
+    openCommandPalette,
+  ]);
 
   const panelTransition = prefersReducedMotion
     ? { duration: 0 }
@@ -407,18 +552,27 @@ export function DepthShell({
         </div>
 
         <div className="flex items-center gap-3">
-          <div
-            aria-label="Search shortcut"
-            className="flex h-8 w-52 items-center justify-between rounded-md border border-neutral-800 bg-[#0B0B0B] px-2.5 text-xs text-ink-secondary"
+          <button
+            type="button"
+            data-testid="command-palette-trigger"
+            aria-label="Search practice questions or open command palette"
+            aria-keyshortcuts="Control+K /"
+            onClick={() => openCommandPalette("search")}
+            className="flex h-8 w-56 cursor-pointer items-center justify-between rounded-md border border-neutral-800 bg-[#0B0B0B] px-2.5 text-xs text-ink-secondary transition-colors motion-reduce:transition-none hover:border-neutral-700 hover:text-ink-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400"
           >
             <span className="inline-flex items-center gap-2">
-              <Search className="h-3.5 w-3.5" />
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Search</span>
             </span>
-            <kbd className="rounded border border-neutral-800 px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
-              /
-            </kbd>
-          </div>
+            <span className="inline-flex items-center gap-1">
+              <kbd className="rounded border border-neutral-800 px-1 py-0.5 font-mono text-[10px] text-ink-secondary">
+                Ctrl K
+              </kbd>
+              <kbd className="rounded border border-neutral-800 px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
+                /
+              </kbd>
+            </span>
+          </button>
 
           <div
             aria-label="Current streak"
@@ -525,6 +679,7 @@ export function DepthShell({
               selectedTopicId={selectedTopicId}
               selectedSubtopicId={selectedSubtopicId}
               expandedTopicIds={expandedTopicIds}
+              isModalOpen={commandPalette.open}
               viewportPersistence={viewportPersistence}
               onSelectTopic={handleSelectTopic}
               onSelectSubtopic={handleSelectSubtopic}
@@ -627,6 +782,7 @@ export function DepthShell({
                     }
                     questionProgressById={curriculumProgress.byQuestion}
                     activeQuestionId={selectedQuestionId}
+                    activeQuestionSource={selectedQuestionSource}
                     returnLabel={subtopicReturnLabel}
                     onRecordAttempt={attemptPersistence.recordAttempt}
                     onCollapsePanel={() => commitRightPanelCollapsed(true)}
@@ -677,6 +833,19 @@ export function DepthShell({
           )}
         </aside>
       </div>
+
+      <CommandPalette
+        open={commandPalette.open}
+        sessionId={commandPalette.sessionId}
+        mode={commandPalette.mode}
+        onModeChange={handleCommandPaletteModeChange}
+        questions={curriculum.orderedQuestions}
+        questionProgressById={curriculumProgress.byQuestion}
+        topicById={topicById}
+        onSelectQuestion={handleSelectQuestionFromPalette}
+        onExecuteCommand={handleExecuteCommandFromPalette}
+        onClose={() => closeCommandPalette(true)}
+      />
     </div>
   );
 }

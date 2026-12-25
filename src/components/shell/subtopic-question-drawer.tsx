@@ -11,7 +11,10 @@ import {
   type ProgressCounts,
   type QuestionProgress,
 } from "@/lib/learning/attempts";
-import type { ResolvedSubtopicDrawerData } from "@/lib/shell/context-panel";
+import type {
+  FocusQuestionSource,
+  ResolvedSubtopicDrawerData,
+} from "@/lib/shell/context-panel";
 import {
   AttemptOutcomeBadge,
   AttemptOutcomeIcon,
@@ -30,6 +33,7 @@ interface SubtopicQuestionDrawerProps {
   subtopicProgress: ProgressCounts;
   questionProgressById: ReadonlyMap<string, QuestionProgress>;
   activeQuestionId?: string | null;
+  activeQuestionSource?: FocusQuestionSource | null;
   returnLabel: string;
   onRecordAttempt: (
     question: Pick<PracticeQuestion, "id" | "leetcodeId">,
@@ -45,6 +49,7 @@ export function SubtopicQuestionDrawer({
   subtopicProgress,
   questionProgressById,
   activeQuestionId = null,
+  activeQuestionSource = null,
   returnLabel,
   onRecordAttempt,
   onCollapsePanel,
@@ -61,7 +66,7 @@ export function SubtopicQuestionDrawer({
 
   useEffect(() => {
     drawerRef.current?.focus({ preventScroll: true });
-  }, [subtopic.id]);
+  }, [subtopic.id, activeQuestionId]);
 
   useEffect(() => {
     if (!activeQuestionId || !drawerRef.current) {
@@ -241,8 +246,11 @@ export function SubtopicQuestionDrawer({
                     <span aria-hidden="true">·</span>
                     <span className="font-mono">LC {question.leetcodeId}</span>
                     {isActiveQuestion && (
-                      <span className="rounded border border-neutral-600 bg-neutral-900 px-1.5 py-0.5 text-[10px] font-medium text-ink-primary">
-                        From Today
+                      <span
+                        data-testid="active-question-source-badge"
+                        className="rounded border border-neutral-600 bg-neutral-900 px-1.5 py-0.5 text-[10px] font-medium text-ink-primary"
+                      >
+                        {activeQuestionSource === "search" ? "From Search" : "From Today"}
                       </span>
                     )}
                   </div>

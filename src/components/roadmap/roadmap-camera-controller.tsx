@@ -72,6 +72,7 @@ interface RoadmapCameraControllerProps {
   activeLayout: RoadmapLayoutResult;
   currentTopicTarget: CurrentTopicTarget | null;
   branchCameraRequest: BranchCameraRequest | null;
+  isModalOpen?: boolean;
   viewportPersistence: RoadmapViewportPersistence;
   canPersistViewportRef: RefObject<boolean>;
   getViewportRef: RefObject<(() => CanvasViewport) | null>;
@@ -85,6 +86,7 @@ export function RoadmapCameraController({
   activeLayout,
   currentTopicTarget,
   branchCameraRequest,
+  isModalOpen = false,
   viewportPersistence,
   canPersistViewportRef,
   getViewportRef,
@@ -346,7 +348,13 @@ export function RoadmapCameraController({
   // Keyboard navigation shortcuts for panning, zooming, fitting, and centering current topic
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) {
+      if (
+        isModalOpen ||
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      ) {
         return;
       }
       if (isEditableElement(event.target)) {
@@ -402,6 +410,7 @@ export function RoadmapCameraController({
     handlePan,
     handleZoomIn,
     handleZoomOut,
+    isModalOpen,
   ]);
 
   return (

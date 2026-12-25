@@ -4,6 +4,7 @@ import {
   clearContextPanel,
   closeTopContextPanel,
   getActiveQuestionId,
+  getActiveQuestionSource,
   getActiveSubtopicId,
   getActiveTopicId,
   INITIAL_CONTEXT_PANEL_STATE,
@@ -218,10 +219,38 @@ describe("context panel and subtopic drawer state machine", () => {
       "topic-1-running-state",
       { kind: "today-start-session" },
       "lc-485",
+      "today",
     );
     expect(getActiveQuestionId(fromStartSession.current)).toBe("lc-485");
+    expect(getActiveQuestionSource(fromStartSession.current)).toBe("today");
     expect(closeTopContextPanel(fromStartSession).restoredFocus).toEqual({
       kind: "today-start-session",
     });
+  });
+
+  it("tracks search-targeted questions separately from Today and restores command-palette-trigger focus on close", () => {
+    const fromSearch = openSubtopicDrawer(
+      INITIAL_CONTEXT_PANEL_STATE,
+      "topic-8",
+      "topic-8-bounds-and-rotated-order",
+      { kind: "command-palette-trigger" },
+      "lc-33",
+      "search",
+    );
+
+    expect(fromSearch.current).toEqual({
+      kind: "subtopic",
+      topicId: "topic-8",
+      subtopicId: "topic-8-bounds-and-rotated-order",
+      focusQuestionId: "lc-33",
+      focusQuestionSource: "search",
+    });
+    expect(getActiveQuestionId(fromSearch.current)).toBe("lc-33");
+    expect(getActiveQuestionSource(fromSearch.current)).toBe("search");
+
+    const closed = closeTopContextPanel(fromSearch);
+    expect(closed.nextState.current).toEqual({ kind: "today" });
+    expect(closed.restoredFocus).toEqual({ kind: "command-palette-trigger" });
+    expect(getActiveQuestionSource(closed.nextState.current)).toBeNull();
   });
 });

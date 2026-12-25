@@ -93,6 +93,7 @@ interface RoadmapCanvasProps {
   selectedTopicId: string | null;
   selectedSubtopicId: string | null;
   expandedTopicIds: ReadonlySet<string>;
+  isModalOpen?: boolean;
   viewportPersistence: RoadmapViewportPersistence;
   onSelectTopic: (topicId: string, returnFocusTo?: FocusReturnTarget) => void;
   onSelectSubtopic: (
@@ -309,6 +310,7 @@ export function RoadmapCanvas({
   selectedTopicId,
   selectedSubtopicId,
   expandedTopicIds,
+  isModalOpen = false,
   viewportPersistence,
   onSelectTopic,
   onSelectSubtopic,
@@ -948,6 +950,7 @@ export function RoadmapCanvas({
               activeLayout={activeLayout}
               currentTopicTarget={currentTopicTarget}
               branchCameraRequest={branchCameraRequest}
+              isModalOpen={isModalOpen}
               viewportPersistence={viewportPersistence}
               canPersistViewportRef={canPersistViewportRef}
               getViewportRef={getViewportRef}
