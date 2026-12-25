@@ -13,7 +13,8 @@ export type CommandPaletteActionId =
   | "view-dependency"
   | "view-study-path"
   | "toggle-left-rail"
-  | "toggle-right-panel";
+  | "toggle-right-panel"
+  | "toggle-focus-mode";
 
 export interface CommandPaletteCommand {
   id: CommandPaletteActionId;
@@ -63,6 +64,7 @@ export interface GlobalShortcutContext {
   isCommandPaletteOpen: boolean;
   isRightPanelCollapsed: boolean;
   hasClosableContextPanel: boolean;
+  isFocusModeActive?: boolean;
 }
 
 export type GlobalShortcutAction =
@@ -70,7 +72,9 @@ export type GlobalShortcutAction =
   | { kind: "close-command-palette" }
   | { kind: "open-today" }
   | { kind: "open-roadmap" }
-  | { kind: "close-context-panel" };
+  | { kind: "close-context-panel" }
+  | { kind: "toggle-focus-mode" }
+  | { kind: "exit-focus-mode" };
 
 export const DEFAULT_SEARCH_RESULT_LIMIT = 24;
 export const DEFAULT_COMMANDS_QUESTION_PREVIEW_LIMIT = 8;
@@ -119,6 +123,13 @@ export const DEFAULT_COMMAND_PALETTE_COMMANDS: readonly CommandPaletteCommand[] 
     label: "Toggle right panel",
     description: "Collapse or expand the Today / question context panel",
     keywords: ["panel", "drawer", "right", "collapse", "expand", "today"],
+  },
+  {
+    id: "toggle-focus-mode",
+    label: "Toggle focus mode",
+    description: "Hide both sidebars for a distraction-free canvas",
+    shortcut: "F",
+    keywords: ["focus", "zen", "canvas", "distraction", "hide", "panels", "sidebars"],
   },
 ];
 
@@ -462,10 +473,21 @@ export function resolveGlobalShortcut(
   }
 
   if (event.key === "Escape") {
-    if (!context.isRightPanelCollapsed && context.hasClosableContextPanel) {
+    if (
+      !context.isFocusModeActive &&
+      !context.isRightPanelCollapsed &&
+      context.hasClosableContextPanel
+    ) {
       return { kind: "close-context-panel" };
     }
+    if (context.isFocusModeActive) {
+      return { kind: "exit-focus-mode" };
+    }
     return null;
+  }
+
+  if (!event.shiftKey && lowerKey === "f") {
+    return { kind: "toggle-focus-mode" };
   }
 
   if (!event.shiftKey && lowerKey === "t") {

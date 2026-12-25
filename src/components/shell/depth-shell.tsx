@@ -7,6 +7,7 @@ import {
   BookOpen,
   CalendarCheck,
   Flame,
+  Focus,
   GitBranch,
   Layers,
   List,
@@ -68,6 +69,7 @@ import { RoadmapCanvas } from "@/components/roadmap/roadmap-canvas";
 import { Button } from "@/components/ui/button";
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 import { cn } from "@/lib/utils";
+import { INITIAL_FOCUS_MODE_STATE, toggleFocusMode } from "@/lib/shell/focus-mode";
 import { CommandPalette } from "./command-palette";
 import { SubtopicQuestionDrawer } from "./subtopic-question-drawer";
 import { TodayPanel } from "./today-panel";
@@ -125,6 +127,8 @@ export function DepthShell({
   const [roadmapViewMode, setRoadmapViewMode] = useState<RoadmapViewMode>("dependency");
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
+  const [focusMode, setFocusMode] = useState(INITIAL_FOCUS_MODE_STATE);
+  const focusButton = useRef<HTMLButtonElement>(null);
   const [panelState, setPanelState] = useState<ContextPanelState>(
     INITIAL_CONTEXT_PANEL_STATE,
   );
@@ -223,6 +227,7 @@ export function DepthShell({
   }, []);
 
   const commitRightPanelCollapsed = useCallback((collapsed: boolean) => {
+    setFocusMode(INITIAL_FOCUS_MODE_STATE);
     rightPanelCollapsedRef.current = collapsed;
     setRightPanelCollapsed(collapsed);
   }, []);
@@ -417,6 +422,21 @@ export function DepthShell({
     commitPanelState(clearContextPanel());
   }, [commitPanelState, commitRightPanelCollapsed]);
 
+  const handleToggleFocus = useCallback(() => {
+    const { nextState, restored } = toggleFocusMode(focusMode, {
+      railCollapsed,
+      rightPanelCollapsed,
+    });
+    setFocusMode(nextState);
+    if (restored) {
+      setRailCollapsed(restored.railCollapsed);
+      commitRightPanelCollapsed(restored.rightPanelCollapsed);
+    } else {
+      setActiveView("roadmap");
+    }
+    focusButton.current?.focus();
+  }, [focusMode, railCollapsed, rightPanelCollapsed, commitRightPanelCollapsed]);
+
   const handleExecuteCommandFromPalette = useCallback(
     (actionId: CommandPaletteActionId) => {
       closeCommandPalette(false);
@@ -428,6 +448,7 @@ export function DepthShell({
           handleOpenTodayPanel();
           break;
         case "go-problems":
+          setFocusMode(INITIAL_FOCUS_MODE_STATE);
           setActiveView("problems");
           break;
         case "view-dependency":
@@ -438,7 +459,11 @@ export function DepthShell({
           setActiveView("roadmap");
           setRoadmapViewMode("study-path");
           break;
+        case "toggle-focus-mode":
+          handleToggleFocus();
+          break;
         case "toggle-left-rail":
+          setFocusMode(INITIAL_FOCUS_MODE_STATE);
           setRailCollapsed((prev) => !prev);
           break;
         case "toggle-right-panel":
@@ -446,7 +471,7 @@ export function DepthShell({
           break;
       }
     },
-    [closeCommandPalette, commitRightPanelCollapsed, handleOpenTodayPanel],
+    [closeCommandPalette, commitRightPanelCollapsed, handleOpenTodayPanel, handleToggleFocus],
   );
 
   const handleToggleExpandTopic = useCallback(
@@ -481,6 +506,7 @@ export function DepthShell({
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       const action = resolveGlobalShortcut(event, {
+        isFocusModeActive: focusMode.active,
         isEditableTarget: isEditableElement(event.target),
         isCommandPaletteOpen: commandPaletteOpenRef.current,
         isRightPanelCollapsed: rightPanelCollapsedRef.current,
@@ -507,6 +533,10 @@ export function DepthShell({
         case "open-roadmap":
           setActiveView("roadmap");
           break;
+        case "toggle-focus-mode":
+        case "exit-focus-mode":
+          if (!event.repeat) handleToggleFocus();
+          break;
         case "close-context-panel":
           handleCloseContextPanel();
           break;
@@ -520,6 +550,8 @@ export function DepthShell({
     handleCloseContextPanel,
     handleOpenTodayPanel,
     openCommandPalette,
+    focusMode.active,
+    handleToggleFocus,
   ]);
 
   const panelTransition = prefersReducedMotion
@@ -574,6 +606,20 @@ export function DepthShell({
             </span>
           </button>
 
+          <button
+            ref={focusButton}
+            type="button"
+            aria-label="Focus mode"
+            aria-pressed={focusMode.active}
+            aria-keyshortcuts="F"
+            title={focusMode.active ? "Exit focus mode (Esc)" : "Focus mode (F)"}
+            onClick={handleToggleFocus}
+            className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border border-neutral-800 px-2 text-xs text-ink-secondary hover:text-ink-primary focus-visible:outline-2 aria-pressed:bg-neutral-100 aria-pressed:text-neutral-950"
+          >
+            <Focus className="size-4" aria-hidden="true" />
+            {focusMode.active ? "Exit focus" : "Focus"}
+          </button>
+
           <div
             aria-label="Current streak"
             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-neutral-800 bg-[#0B0B0B] px-2.5 font-mono text-xs text-ink-primary"
@@ -593,6 +639,7 @@ export function DepthShell({
 
       <div className="flex min-h-0 flex-1">
         <aside
+          hidden={focusMode.active}
           data-testid="primary-nav-rail"
           data-collapsed={railCollapsed ? "true" : "false"}
           aria-label="Primary navigation"
@@ -700,6 +747,7 @@ export function DepthShell({
         </main>
 
         <aside
+          hidden={focusMode.active}
           data-testid="context-panel-aside"
           data-collapsed={rightPanelCollapsed ? "true" : "false"}
           aria-label="Context panel"
