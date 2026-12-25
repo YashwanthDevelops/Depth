@@ -129,7 +129,7 @@ export function changeSession(
       s.reminderAt = totals(s, now).active + 10 * minute;
       return;
     case "extend":
-      s.settings.minutes += 15;
+      s.settings.minutes = Math.max(s.settings.minutes, Math.floor(totals(s, now).active / minute)) + 15;
       return;
     case "finish":
       s.finish = true;
@@ -229,8 +229,9 @@ export function dayQueue(ids: string[], sessions: SolveSession[], midnight: numb
     }
     for (const a of s.attempts) held.delete(a.questionId);
   }
+  const open = new Set(ids);
   return {
     ready: ids.filter((id) => !held.has(id)),
-    unfinished: [...held.keys()].filter((id) => held.get(id) === "Today"),
+    unfinished: [...held.keys()].filter((id) => held.get(id) === "Today" && open.has(id)),
   };
 }

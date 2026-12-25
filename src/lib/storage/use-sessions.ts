@@ -78,8 +78,8 @@ export function useSessions() {
   }
 
   function send(command: Command) {
-    if (!ready || error || current.current !== state) return;
-    const write = nextState(state, command, Date.now());
+    if (!ready || error) return;
+    const write = nextState(current.current, command, Date.now());
     current.current = write;
     setState(write);
     pending.current.push(write);

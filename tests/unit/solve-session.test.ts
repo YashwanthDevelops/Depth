@@ -99,7 +99,7 @@ test("overruns keep counting, reminders can wait and finish-current ends on the 
   expect(s.ended).toBe(62 * minute);
 });
 
-test("deferred work stays out of today's practice queue until the next local day", () => {
+test("deferred work stays out of today's practice queue until the next local day and drops externally completed items", () => {
   const s = start();
   changeSession(s, { type: "skip", to: "Tomorrow" }, minute);
   changeSession(s, { type: "skip", to: "Today" }, 2 * minute);
@@ -107,11 +107,24 @@ test("deferred work stays out of today's practice queue until the next local day
     ready: ["lc-1"],
     unfinished: ["lc-121"],
   });
+  expect(dayQueue(["lc-485", "lc-1"], [s], 0)).toEqual({
+    ready: ["lc-1"],
+    unfinished: [],
+  });
   expect(dayQueue(["lc-485", "lc-121", "lc-1"], [s], 86400000).ready).toEqual([
     "lc-485",
     "lc-121",
     "lc-1",
   ]);
+});
+
+test("extending an expired session clears expiry even past a 15-minute overrun", () => {
+  const s = createSession("ext", ["lc-485"], 0, { ...defaultSettings, minutes: 60 });
+  changeSession(s, { type: "start" }, 0);
+  expect(sessionAlerts(s, "Easy", 76 * minute).expired).toBe(true);
+  changeSession(s, { type: "extend" }, 76 * minute);
+  expect(sessionAlerts(s, "Easy", 76 * minute).expired).toBe(false);
+  expect(s.settings.minutes).toBe(91);
 });
 
 test("stale session starts and duplicate submissions cannot overwrite the winner", async () => {

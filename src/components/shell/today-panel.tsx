@@ -126,6 +126,9 @@ export function TodayPanel({
 
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (document.querySelector(".session-dialog[open]")) {
+        return;
+      }
       const action = resolvePracticeShortcut(event, {
         panelKind: "today",
         isCommandPaletteOpen,

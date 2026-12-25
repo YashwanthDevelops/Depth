@@ -184,3 +184,25 @@ test("launching another queued problem switches the active timer without countin
   await expect(page.getByTestId("problem-time")).toHaveText("02:00");
   await expect(dialog(page)).toContainText("07:00 active");
 });
+
+test("background drawer shortcuts stay inactive during a session and companion survives dialog navigation", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByTestId("today-open-question").click();
+  await expect(page.getByTestId("open-leetcode-lc-485")).toBeVisible();
+  await button(page, "Practice in session").click();
+  await expect(dialog(page)).toContainText("LC 485");
+  await dialog(page).focus();
+  await page.keyboard.press("1");
+  await expect(dialog(page)).toContainText("LC 485");
+  await expect(button(page, "Start timer")).toBeVisible();
+  const popup = page.waitForEvent("popup");
+  await button(page, "Separate window").click();
+  const companion = await popup;
+  await button(page, "Back to workspace").click();
+  expect(companion.isClosed()).toBe(false);
+  await button(companion, "Start timer").click();
+  await expect(button(companion, "Pause")).toBeVisible();
+  await button(companion, "End session").click();
+});

@@ -314,6 +314,9 @@ export function SubtopicQuestionDrawer({
 
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (document.querySelector(".session-dialog[open]")) {
+        return;
+      }
       const action = resolvePracticeShortcut(event, {
         panelKind: "subtopic",
         isCommandPaletteOpen,

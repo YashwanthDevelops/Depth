@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowUpRight, Check, Clock3, History, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,7 +23,7 @@ import {
   type Screen,
   type Workspace,
 } from "./session-model";
-import { SolveView } from "./solve-view";
+import { SolveView, SolveWork } from "./solve-view";
 
 function DailyTime({ model }: { model: Workspace }) {
   const now = useClock();
@@ -188,7 +189,7 @@ function Planner({ model }: { model: Workspace }) {
                 <button
                   key={id}
                   className="session-item"
-                  disabled={!!active}
+                  disabled={!!active || !c.ready || !!c.error}
                   onClick={() => {
                     directSession(c, id, false);
                     show("Solve");
@@ -311,6 +312,12 @@ function Summary({ session: s, model }: { session: SolveSession; model: Workspac
   );
 }
 
+type PiPWindow = Window & {
+  documentPictureInPicture?: {
+    requestWindow: (options: { width: number; height: number }) => Promise<Window>;
+  };
+};
+
 export function SessionWorkspace({ model, screen }: { model: Workspace; screen: Screen | null }) {
   const ref = useRef<HTMLDialogElement>(null);
   const {
@@ -319,7 +326,52 @@ export function SessionWorkspace({ model, screen }: { model: Workspace; screen: 
   } = model.controller;
   const { show } = model;
   const [focus, setFocus] = useState(false);
+  const [companion, setCompanion] = useState<Window | null>(null);
+  const [companionError, setCompanionError] = useState("");
   const view = screen === "Solve" && !active ? "History" : screen;
+
+  useEffect(() => {
+    if (!companion) return;
+    const closed = () => setCompanion(null);
+    const close = () => companion.close();
+    window.addEventListener("pagehide", close);
+    companion.addEventListener("pagehide", closed);
+    return () => {
+      window.removeEventListener("pagehide", close);
+      companion.removeEventListener("pagehide", closed);
+      close();
+    };
+  }, [companion]);
+
+  useEffect(() => {
+    if (!active && companion && !companion.closed) {
+      companion.close();
+    }
+  }, [active, companion]);
+
+  async function launchCompanion(floating: boolean) {
+    if (companion && !companion.closed) return companion.focus();
+    const pip = (window as PiPWindow).documentPictureInPicture;
+    let win: Window | null = null;
+    if (floating && pip) {
+      try {
+        win = await pip.requestWindow({ width: 420, height: 720 });
+      } catch {
+        /* Try the regular window below. */
+      }
+    }
+    win ??= window.open("", "_blank", "popup,width=440,height=720,resizable=yes");
+    if (!win) return setCompanionError("Allow pop-ups, then choose Separate window.");
+    setCompanionError("");
+    win.document.title = "Depth · Solve session";
+    for (const style of document.querySelectorAll('style,link[rel="stylesheet"]')) {
+      win.document.head.append(style.cloneNode(true));
+    }
+    win.document.body.className = document.body.className;
+    win.document.documentElement.className = document.documentElement.className;
+    setCompanion(win);
+  }
+
   useEffect(() => {
     const dialog = ref.current!;
     if (view) {
@@ -330,82 +382,103 @@ export function SessionWorkspace({ model, screen }: { model: Workspace; screen: 
     setFocus(false);
   }, [view]);
   return (
-    <dialog
-      ref={ref}
-      aria-label="Practice workspace"
-      className="session-dialog session-ui"
-      onKeyDown={(e) => e.stopPropagation()}
-      onCancel={(e) => {
-        e.preventDefault();
-        if (focus) setFocus(false);
-        else show(null);
-      }}
-    >
-      {view && (
-        <div className="mx-auto max-w-5xl space-y-5 p-6">
-          <div className="session-row">
-            {!focus && (
-              <>
-                <Button
-                  size="sm"
-                  variant={view === "Today" ? "secondary" : "ghost"}
-                  onClick={() => show("Today")}
-                >
-                  Today
-                </Button>
-                {active && (
-                  <Button size="sm" variant="secondary" onClick={() => show("Solve")}>
-                    Solve session
+    <>
+      <dialog
+        ref={ref}
+        aria-label="Practice workspace"
+        className="session-dialog session-ui"
+        onKeyDown={(e) => e.stopPropagation()}
+        onCancel={(e) => {
+          e.preventDefault();
+          if (focus) setFocus(false);
+          else show(null);
+        }}
+      >
+        {view && (
+          <div className="mx-auto max-w-5xl space-y-5 p-6">
+            <div className="session-row">
+              {!focus && (
+                <>
+                  <Button
+                    size="sm"
+                    variant={view === "Today" ? "secondary" : "ghost"}
+                    onClick={() => show("Today")}
+                  >
+                    Today
                   </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant={view === "History" ? "secondary" : "ghost"}
-                  onClick={() => show("History")}
-                >
-                  <History size={14} />
-                  History
+                  {active && (
+                    <Button size="sm" variant="secondary" onClick={() => show("Solve")}>
+                      Solve session
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant={view === "History" ? "secondary" : "ghost"}
+                    onClick={() => show("History")}
+                  >
+                    <History size={14} />
+                    History
+                  </Button>
+                </>
+              )}
+              <div className="ml-auto">
+                <SessionNotice model={model} />
+              </div>
+              {view === "Solve" && (
+                <Button variant="secondary" size="sm" onClick={() => setFocus(!focus)}>
+                  {focus ? "Exit focus" : "Focus"}
                 </Button>
+              )}
+              <Button
+                aria-label="Back to workspace"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => show(null)}
+              >
+                <X size={17} />
+              </Button>
+            </div>
+            {view === "Today" && <Planner model={model} />}
+            {view === "Solve" && active && (
+              <SolveView
+                model={model}
+                session={active}
+                focus={focus}
+                onLaunchCompanion={launchCompanion}
+                companionError={companionError}
+              />
+            )}
+            {view === "History" && (
+              <>
+                <div className="session-row">
+                  <h1>Session history</h1>
+                  <Button disabled={!!error} onClick={() => show(active ? "Solve" : "Today")}>
+                    {active ? "Resume session" : "Another session"}
+                  </Button>
+                </div>
+                {!history.length && <p>End a session to see your first summary.</p>}
+                {history
+                  .slice()
+                  .reverse()
+                  .map((s) => (
+                    <Summary key={s.id} session={s} model={model} />
+                  ))}
               </>
             )}
-            <div className="ml-auto">
-              <SessionNotice model={model} />
-            </div>
-            {view === "Solve" && (
-              <Button variant="secondary" size="sm" onClick={() => setFocus(!focus)}>
-                {focus ? "Exit focus" : "Focus"}
-              </Button>
-            )}
-            <Button
-              aria-label="Back to workspace"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => show(null)}
-            >
-              <X size={17} />
-            </Button>
           </div>
-          {view === "Today" && <Planner model={model} />}
-          {view === "Solve" && active && <SolveView model={model} session={active} focus={focus} />}
-          {view === "History" && (
-            <>
-              <div className="session-row">
-                <h1>Session history</h1>
-                <Button disabled={!!error} onClick={() => show(active ? "Solve" : "Today")}>
-                  {active ? "Resume session" : "Another session"}
-                </Button>
-              </div>
-              {!history.length && <p>End a session to see your first summary.</p>}
-              {history
-                .slice()
-                .reverse()
-                .map((s) => (
-                  <Summary key={s.id} session={s} model={model} />
-                ))}
-            </>
-          )}
-        </div>
-      )}
-    </dialog>
+        )}
+      </dialog>
+      {companion &&
+        active &&
+        createPortal(
+          <div className="session-ui p-2">
+            {model.controller.error && (
+              <Button onClick={model.controller.retry}>Retry session</Button>
+            )}
+            <SolveWork key={active.queue[0]} model={model} session={active} focus />
+          </div>,
+          companion.document.body,
+        )}
+    </>
   );
 }

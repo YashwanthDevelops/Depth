@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { ExternalLink, Pause, Play, PanelsTopLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ATTEMPT_OUTCOMES } from "@/lib/learning/attempts";
@@ -29,9 +28,15 @@ const mistakes = [
   "Carelessness",
 ];
 
-type Props = { model: Workspace; session: SolveSession; focus: boolean };
+export type SolveViewProps = {
+  model: Workspace;
+  session: SolveSession;
+  focus: boolean;
+  onLaunchCompanion?: (floating: boolean) => void;
+  companionError?: string;
+};
 
-function Work({ model, session: s, focus }: Props) {
+export function SolveWork({ model, session: s, focus }: { model: Workspace; session: SolveSession; focus: boolean }) {
   const { send, error } = model.controller;
   const now = useClock();
   const note = useRef<HTMLInputElement>(null);
@@ -173,12 +178,18 @@ function Work({ model, session: s, focus }: Props) {
               key={label}
               size="sm"
               variant="secondary"
-              onClick={() => send({ type: "draft", patch: { assistance: Number(level) } })}
+              onClick={() => {
+                send({ type: "draft", patch: { assistance: Number(level) } });
+                send({ type: "continue" });
+              }}
             >
               {label}
             </Button>
           ))}
-          <span>Use LeetCode for help. Choose a level here or skip below.</span>
+          <Button size="sm" variant="ghost" onClick={skip}>
+            Skip
+          </Button>
+          <span>Use LeetCode for help, continue, or skip.</span>
         </div>
       )}
       {alerts.unusual && <p role="alert">Unusually long session. Check your time before saving.</p>}
@@ -324,64 +335,25 @@ function Work({ model, session: s, focus }: Props) {
   );
 }
 
-type PiPWindow = Window & {
-  documentPictureInPicture?: {
-    requestWindow: (options: { width: number; height: number }) => Promise<Window>;
-  };
-};
-
-export function SolveView(props: Props) {
-  const { model, session, focus } = props;
-  const [companion, setCompanion] = useState<Window | null>(null);
-  const [problem, setProblem] = useState("");
-  useEffect(() => {
-    if (!companion) return;
-    const closed = () => setCompanion(null);
-    const close = () => companion.close();
-    window.addEventListener("pagehide", close);
-    companion.addEventListener("pagehide", closed);
-    return () => {
-      window.removeEventListener("pagehide", close);
-      companion.removeEventListener("pagehide", closed);
-      close();
-    };
-  }, [companion]);
-
-  async function launch(floating: boolean) {
-    if (companion && !companion.closed) return companion.focus();
-    const pip = (window as PiPWindow).documentPictureInPicture;
-    let win: Window | null = null;
-    if (floating && pip) {
-      try {
-        win = await pip.requestWindow({ width: 420, height: 720 });
-      } catch {
-        /* Try the regular window below. */
-      }
-    }
-    win ??= window.open("", "_blank", "popup,width=440,height=720,resizable=yes");
-    if (!win) return setProblem("Allow pop-ups, then choose Separate window.");
-    setProblem("");
-    win.document.title = "Depth · Solve session";
-    for (const style of document.querySelectorAll('style,link[rel="stylesheet"]')) {
-      win.document.head.append(style.cloneNode(true));
-    }
-    win.document.body.className = document.body.className;
-    win.document.documentElement.className = document.documentElement.className;
-    setCompanion(win);
-  }
-
+export function SolveView({
+  model,
+  session,
+  focus,
+  onLaunchCompanion,
+  companionError,
+}: SolveViewProps) {
   return (
     <>
-      {!focus && (
+      {!focus && onLaunchCompanion && (
         <div className="session-row">
-          <Button variant="secondary" size="sm" onClick={() => launch(true)}>
+          <Button variant="secondary" size="sm" onClick={() => onLaunchCompanion(true)}>
             <PanelsTopLeft size={14} />
             Floating companion
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => launch(false)}>
+          <Button variant="ghost" size="sm" onClick={() => onLaunchCompanion(false)}>
             Separate window
           </Button>
-          {problem && <span role="alert">{problem}</span>}
+          {companionError && <span role="alert">{companionError}</span>}
         </div>
       )}
       <div className="mx-auto max-w-3xl space-y-3">
@@ -403,18 +375,8 @@ export function SolveView(props: Props) {
             </div>
           </details>
         )}
-        <Work key={session.queue[0]} {...props} />
+        <SolveWork key={session.queue[0]} model={model} session={session} focus={focus} />
       </div>
-      {companion &&
-        createPortal(
-          <div className="session-ui p-2">
-            {model.controller.error && (
-              <Button onClick={model.controller.retry}>Retry session</Button>
-            )}
-            <Work key={session.queue[0]} {...props} focus />
-          </div>,
-          companion.document.body,
-        )}
     </>
   );
 }
