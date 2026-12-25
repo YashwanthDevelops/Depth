@@ -126,14 +126,16 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
                 : "border-border hover:border-[#3A4556] hover:bg-surface-elevated",
         )}
       >
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="min-w-0 flex-1 text-[12px] leading-[1.25] font-medium text-ink-primary">
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <h3
+            title={step.title}
+            className="min-w-0 flex-1 truncate text-[12px] leading-[1.25] font-medium text-ink-primary"
+          >
             {step.title}
           </h3>
           {isRecommended && (
             <TopicNextBadge
               testId={`subtopic-next-badge-${step.id}`}
-              className="mt-0.5"
             />
           )}
         </div>

@@ -405,6 +405,19 @@ function CommandPaletteDialogContent({
               <p className="mt-1 text-xs text-ink-secondary">
                 Search by topic, title or LeetCode ID.
               </p>
+              {query.trim().length > 0 && (
+                <button
+                  type="button"
+                  data-testid="command-palette-empty-clear"
+                  onClick={() => {
+                    handleQueryChange("");
+                    inputRef.current?.focus({ preventScroll: true });
+                  }}
+                  className="mt-4 inline-flex h-8 cursor-pointer items-center justify-center rounded-control border border-border bg-surface px-3 text-xs font-medium text-ink-primary transition-colors duration-[180ms] ease-out hover:border-[#364152] hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+                >
+                  Clear search
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-1">

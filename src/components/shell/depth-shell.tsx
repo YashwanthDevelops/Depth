@@ -11,6 +11,7 @@ import {
 } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  AlertCircle,
   CalendarCheck,
   ChevronRight,
   Focus,
@@ -20,6 +21,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightOpen,
+  RotateCcw,
   Search,
 } from "lucide-react";
 import { getPrerequisiteTopicIds } from "@/lib/curriculum/roadmap-graph";
@@ -74,6 +76,10 @@ import {
   deriveTodayPracticeQueue,
   type TodayQueueItem,
 } from "@/lib/shell/today-queue";
+import {
+  deriveStorageNotice,
+  type StorageRecoveryActionKind,
+} from "@/lib/shell/storage-notice";
 import {
   clampRightPanelWidth,
   computeNextRightPanelWidth,
@@ -778,21 +784,39 @@ export function DepthShell({
   const panelTransition = prefersReducedMotion
     ? { duration: 0 }
     : { duration: 0.2, ease: "easeOut" as const };
-  const storageNotice = !attemptPersistence.attemptsHydrated
-    ? null
-    : attemptPersistence.storageStatus === "memory-only"
-      ? "Session only: reloading loses progress. Enable browser storage before reloading."
-      : attemptPersistence.storageStatus === "read-failed"
-        ? "Saved progress unreadable: keep this tab open; reload when browser storage is available."
-        : attemptPersistence.storageStatus === "write-failed"
-          ? "Progress save failed: keep this tab open and click Retry to save."
-          : viewportPersistence.storageStatus === "read-failed"
-            ? "Roadmap preference unreadable: keep this tab open and move the map to retry."
-            : viewportPersistence.storageStatus === "write-failed"
-              ? "Roadmap preference save failed: keep this tab open and refit the map to retry."
-              : attemptPersistence.storageStatus === "empty"
-                ? "No attempts saved yet: record an outcome to start your history."
-                : null;
+  const storageNotice = useMemo(
+    () =>
+      deriveStorageNotice({
+        attemptsHydrated: attemptPersistence.attemptsHydrated,
+        attemptStorageStatus: attemptPersistence.storageStatus,
+        viewportStorageStatus: viewportPersistence.storageStatus,
+      }),
+    [
+      attemptPersistence.attemptsHydrated,
+      attemptPersistence.storageStatus,
+      viewportPersistence.storageStatus,
+    ],
+  );
+
+  const handleStorageRecoveryAction = useCallback(
+    (actionKind: StorageRecoveryActionKind) => {
+      switch (actionKind) {
+        case "retry-attempts-read":
+          attemptPersistence.retryLoad();
+          break;
+        case "retry-attempts-write":
+          attemptPersistence.retryAllFailed();
+          break;
+        case "retry-viewport-read":
+          viewportPersistence.retryLoad();
+          break;
+        case "retry-viewport-write":
+          viewportPersistence.retrySave();
+          break;
+      }
+    },
+    [attemptPersistence, viewportPersistence],
+  );
 
   return (
     <div
@@ -864,24 +888,58 @@ export function DepthShell({
 
         {storageNotice && (
           <div
-            role="status"
-            aria-live="polite"
+            role={storageNotice.tone === "warning" ? "alert" : "status"}
+            aria-live={storageNotice.tone === "warning" ? "assertive" : "polite"}
             data-testid="storage-recovery-notice"
-            title={storageNotice}
-            className="min-w-0 flex-1 truncate px-4 text-center text-xs text-amber-100"
+            data-notice-kind={storageNotice.kind}
+            className="flex min-w-0 flex-1 items-center justify-center px-2"
           >
-            {storageNotice}
+            <div
+              className={cn(
+                "flex min-w-0 max-w-full items-center gap-2 rounded-control px-2.5 py-1 text-xs",
+                storageNotice.tone === "warning"
+                  ? "border border-dashed border-ink-primary/45 bg-surface text-ink-primary"
+                  : "text-ink-secondary",
+              )}
+            >
+              {storageNotice.tone === "warning" && (
+                <AlertCircle
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 shrink-0 text-ink-primary"
+                />
+              )}
+              <span title={storageNotice.message} className="min-w-0 truncate">
+                {storageNotice.message}
+              </span>
+              {storageNotice.action && (
+                <button
+                  type="button"
+                  data-testid="storage-recovery-action"
+                  onClick={() =>
+                    handleStorageRecoveryAction(storageNotice.action!.kind)
+                  }
+                  className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-control border border-ink-primary/55 bg-sidebar px-2 text-[11px] font-medium text-ink-primary transition-colors duration-[180ms] ease-out hover:border-ink-primary hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+                >
+                  <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>{storageNotice.action.label}</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
 
         <div className="flex shrink-0 items-center gap-2">
-          <PracticeProgress progress={curriculumProgress} />
+          <PracticeProgress
+            progress={curriculumProgress}
+            isLoading={!attemptPersistence.attemptsHydrated}
+          />
           <button
             type="button"
+            data-testid="reset-view-button"
             disabled={!preferencesHydrated || !viewportPersistence.viewportHydrated || !problemsViewPersistence.hydrated}
             onClick={resetView}
             title="Restore workspace defaults and keep practice history"
-            className="h-9 cursor-pointer rounded-control px-2 text-xs text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary"
+            className="h-9 cursor-pointer rounded-control px-2 text-xs text-ink-secondary transition-colors duration-[180ms] ease-out hover:bg-surface-elevated hover:text-ink-primary disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
           >
             Reset view
           </button>
@@ -1056,6 +1114,7 @@ export function DepthShell({
             <PracticeCurriculumView
               curriculum={curriculum}
               progress={curriculumProgress}
+              attemptsHydrated={attemptPersistence.attemptsHydrated}
               topicById={topicById}
               selectedTopicId={selectedTopicId}
               selectedSubtopicId={selectedSubtopicId}
@@ -1087,7 +1146,7 @@ export function DepthShell({
             onPointerCancel={handleRightPanelResizePointerEnd}
             onKeyDown={handleRightPanelResizeKeyDown}
             onDoubleClick={handleRightPanelResizeDoubleClick}
-            className="group relative z-30 -ml-1 flex w-2 shrink-0 cursor-col-resize touch-none select-none items-center justify-center focus-visible:outline-none"
+            className="group relative z-30 -ml-1 flex w-2 shrink-0 cursor-col-resize touch-none select-none items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ink-primary"
           >
             <span
               aria-hidden="true"
@@ -1237,6 +1296,7 @@ export function DepthShell({
                   <TodayPanel
                     queue={todayQueue}
                     topicById={topicById}
+                    isLoading={!attemptPersistence.attemptsHydrated}
                     pendingFocusTarget={pendingTodayFocusTarget}
                     isCommandPaletteOpen={commandPalette.open}
                     isFocusModeActive={focusMode.active}

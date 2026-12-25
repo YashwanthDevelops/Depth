@@ -442,24 +442,23 @@ export function SubtopicQuestionDrawer({
         <div className="mt-3 grid grid-cols-3 gap-2">
           <div
             data-testid="drawer-coverage-summary"
-            className="rounded-card border border-border bg-surface px-2.5 py-2"
+            className="min-w-0 rounded-card border border-border bg-surface px-2.5 py-2"
           >
-            <div className="flex items-center justify-between text-[10px] text-ink-secondary">
-              <span>Coverage</span>
-              <span>Pass</span>
+            <div className="truncate text-[10px] text-ink-secondary">
+              Coverage
             </div>
             <div className="mt-0.5 font-mono text-xs font-medium text-ink-primary">
               {subtopicProgress.coveredCount} / {subtopicProgress.totalCount}
             </div>
+            <div className="truncate text-[10px] text-ink-secondary">Pass</div>
           </div>
 
           <div
             data-testid="drawer-independent-summary"
-            className="rounded-card border border-border bg-surface px-2.5 py-2"
+            className="min-w-0 rounded-card border border-border bg-surface px-2.5 py-2"
           >
-            <div className="flex items-center justify-between text-[10px] text-ink-secondary">
-              <span>Independent</span>
-              <span>Unaided</span>
+            <div className="truncate text-[10px] text-ink-secondary">
+              Independent
             </div>
             <div
               className={cn(
@@ -472,18 +471,23 @@ export function SubtopicQuestionDrawer({
               {subtopicProgress.independentCount} /{" "}
               {subtopicProgress.totalCount}
             </div>
+            <div className="truncate text-[10px] text-ink-secondary">
+              Unaided
+            </div>
           </div>
 
           <div
             data-testid="drawer-prior-summary"
-            className="rounded-card border border-dashed border-border bg-surface px-2.5 py-2"
+            className="min-w-0 rounded-card border border-dashed border-border bg-surface px-2.5 py-2"
           >
-            <div className="flex items-center justify-between text-[10px] text-ink-secondary">
-              <span>Prior solves</span>
-              <span>Separate</span>
+            <div className="truncate text-[10px] text-ink-secondary">
+              Prior solves
             </div>
             <div className="mt-0.5 font-mono text-xs font-medium text-ink-primary">
               {subtopicProgress.priorReviewCount}
+            </div>
+            <div className="truncate text-[10px] text-ink-secondary">
+              Separate
             </div>
           </div>
         </div>
@@ -620,7 +624,13 @@ export function SubtopicQuestionDrawer({
                       <span className="shrink-0 font-mono text-[11px] text-ink-secondary">
                         #{question.practiceNumber}
                       </span>
-                      <span className="min-w-0 truncate text-xs font-medium text-ink-primary">
+                      <span
+                        title={question.title}
+                        className={cn(
+                          "min-w-0 text-xs font-medium text-ink-primary",
+                          isExpanded ? "break-words leading-snug" : "truncate",
+                        )}
+                      >
                         {question.title}
                       </span>
                     </div>
@@ -750,11 +760,12 @@ export function SubtopicQuestionDrawer({
                               data-selected={isLatest ? "true" : "false"}
                               aria-pressed={isLatest}
                               aria-keyshortcuts={shortcutKey}
+                              title={outcome.label}
                               onClick={() =>
                                 onRecordAttempt(question, outcome.id)
                               }
                               className={cn(
-                                "inline-flex min-h-9 cursor-pointer items-center justify-between gap-1.5 rounded-control border px-2.5 py-2 text-left text-[11px] font-medium leading-tight transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
+                                "inline-flex min-h-9 min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-control border px-2.5 py-2 text-left text-[11px] font-medium leading-tight transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
                                 isLatest && outcome.independent
                                   ? "border-success/70 bg-success/15 text-success ring-1 ring-success/30"
                                   : isLatest

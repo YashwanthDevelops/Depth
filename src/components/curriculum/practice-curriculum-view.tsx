@@ -37,10 +37,12 @@ import { cn } from "@/lib/utils";
 import { formatTopicNumber } from "./curriculum-badges";
 import { CurriculumSequenceTable } from "./curriculum-sequence-table";
 import { CurriculumTopicList } from "./curriculum-topic-list";
+import { ProblemsTableSkeleton } from "@/components/shell/skeletons";
 
 interface PracticeCurriculumViewProps {
   curriculum: PracticeCurriculum;
   progress: CurriculumProgress;
+  attemptsHydrated?: boolean;
   topicById: ReadonlyMap<string, TopicDetail>;
   selectedTopicId: string | null;
   selectedSubtopicId: string | null;
@@ -96,6 +98,7 @@ function FilterChipButton({
 export function PracticeCurriculumView({
   curriculum,
   progress,
+  attemptsHydrated = true,
   topicById,
   selectedTopicId,
   selectedSubtopicId,
@@ -624,7 +627,9 @@ export function PracticeCurriculumView({
         data-testid="problems-scroll-container"
         className="flex-1 overflow-y-auto px-6 pb-6 pt-3"
       >
-        {filteredQuestions.length === 0 ? (
+        {!hydrated || !attemptsHydrated ? (
+          <ProblemsTableSkeleton />
+        ) : filteredQuestions.length === 0 ? (
           <div
             data-testid="problems-empty-state"
             className="flex flex-col items-center justify-center rounded-card border border-dashed border-border bg-surface px-6 py-12 text-center"

@@ -16,6 +16,8 @@ export interface RoadmapViewportPersistence {
   isViewportPersisted: boolean;
   storageStatus: "loading" | "ready" | "memory-only" | "read-failed" | "write-failed";
   resetViewport: () => void;
+  retryLoad: () => void;
+  retrySave: () => void;
   revision: number;
   commitViewport: (mode: RoadmapViewMode, viewport: CanvasViewport) => void;
 }
@@ -39,37 +41,46 @@ export function useRoadmapViewportPersistence(
     onRestoreRef.current = onRestore;
   }, [onRestore]);
 
+  const loadViewport = useCallback(
+    (isCancelled: () => boolean = () => false) => {
+      const repository = getDepthRepository();
+
+      void repository
+        .getViewportState()
+        .then((restored) => {
+          if (isCancelled()) {
+            return;
+          }
+          if (restored) {
+            const normalized = onRestoreRef.current(restored);
+            savedViewportStateRef.current = normalized;
+            setSavedViewportState(normalized);
+          }
+          setDurable(repository.durable);
+          setStorageStatus(repository.durable ? "ready" : "memory-only");
+        })
+        .catch(() => {
+          if (!isCancelled()) {
+            setStorageStatus(repository.durable ? "read-failed" : "memory-only");
+          }
+        })
+        .finally(() => {
+          if (!isCancelled()) {
+            setViewportHydrated(true);
+          }
+        });
+    },
+    [],
+  );
+
   useEffect(() => {
     let cancelled = false;
-    const repository = getDepthRepository();
-
-    void repository
-      .getViewportState()
-      .then((restored) => {
-        if (cancelled) {
-          return;
-        }
-        if (restored) {
-          const normalized = onRestoreRef.current(restored);
-          savedViewportStateRef.current = normalized;
-          setSavedViewportState(normalized);
-        }
-        setDurable(repository.durable);
-        setStorageStatus(repository.durable ? "ready" : "memory-only");
-      })
-      .catch(() => {
-        setStorageStatus(repository.durable ? "read-failed" : "memory-only");
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setViewportHydrated(true);
-        }
-      });
+    loadViewport(() => cancelled);
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadViewport]);
 
   const [revision, setRevision] = useState(0);
   const revisionRef = useRef(0);
@@ -100,6 +111,17 @@ export function useRoadmapViewportPersistence(
     save({ viewMode: DEFAULT_ROADMAP_VIEW, viewports: {}, updatedAt: new Date().toISOString() });
   }, [save]);
 
+  const retryLoad = useCallback(() => {
+    loadViewport();
+  }, [loadViewport]);
+
+  const retrySave = useCallback(() => {
+    const pending = savedViewportStateRef.current;
+    if (pending) {
+      save(pending);
+    }
+  }, [save]);
+
   const commitViewport = useCallback(
     (mode: RoadmapViewMode, viewport: CanvasViewport) => {
       if (revision !== revisionRef.current) return;
@@ -128,6 +150,8 @@ export function useRoadmapViewportPersistence(
   return {
     revision,
     resetViewport,
+    retryLoad,
+    retrySave,
     savedViewportState,
     viewportHydrated,
     isViewportPersisted:

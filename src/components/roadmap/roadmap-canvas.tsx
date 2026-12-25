@@ -90,6 +90,7 @@ import {
 import { StudyStepNode } from "./study-step-node";
 import { SubtopicNode } from "./subtopic-node";
 import { TopicNode } from "./topic-node";
+import { RoadmapCanvasSkeleton } from "@/components/shell/skeletons";
 
 interface RoadmapCanvasProps {
   topics: TopicDetail[];
@@ -1214,6 +1215,9 @@ export function RoadmapCanvas({
       onBlur={handleCanvasBlur}
     >
       <RoadmapInteractionProvider value={interactionContextValue}>
+        {!(viewportHydrated && initialViewportReady) && (
+          <RoadmapCanvasSkeleton />
+        )}
         <div
           className={
             initialViewportReady

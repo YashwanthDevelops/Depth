@@ -30,10 +30,12 @@ import {
   QuestionDependencyCue,
 } from "@/components/curriculum/curriculum-badges";
 import { Button } from "@/components/ui/button";
+import { TodayPanelSkeleton } from "./skeletons";
 
 interface TodayPanelProps {
   queue: TodayPracticeQueue;
   topicById: ReadonlyMap<string, TopicDetail>;
+  isLoading?: boolean;
   pendingFocusTarget?: TodayFocusReturnTarget | null;
   isCommandPaletteOpen?: boolean;
   isFocusModeActive?: boolean;
@@ -61,6 +63,7 @@ function findPrimaryTodayAction(panel: HTMLElement): HTMLElement | null {
 export function TodayPanel({
   queue,
   topicById,
+  isLoading = false,
   pendingFocusTarget,
   isCommandPaletteOpen = false,
   isFocusModeActive = false,
@@ -195,12 +198,19 @@ export function TodayPanel({
           </div>
 
           <div className="flex items-center gap-2">
-            <span
-              data-testid="today-covered-summary"
-              className="font-mono text-xs text-ink-secondary"
-            >
-              {queue.coveredCount}/{queue.totalCount} covered
-            </span>
+            {isLoading ? (
+              <span
+                aria-hidden="true"
+                className="inline-block h-3.5 w-20 animate-pulse rounded-control bg-surface-elevated motion-reduce:animate-none"
+              />
+            ) : (
+              <span
+                data-testid="today-covered-summary"
+                className="font-mono text-xs text-ink-secondary"
+              >
+                {queue.coveredCount}/{queue.totalCount} covered
+              </span>
+            )}
 
             <Button
               variant="ghost"
@@ -217,7 +227,9 @@ export function TodayPanel({
         </div>
       </div>
 
-      {queue.next ? (
+      {isLoading ? (
+        <TodayPanelSkeleton />
+      ) : queue.next ? (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="border-b border-border px-4 py-4">
             <div

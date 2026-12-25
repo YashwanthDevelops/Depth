@@ -191,7 +191,7 @@ export function CurriculumTopicList({
                                 href={question.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-sm text-ink-primary hover:underline"
+                                className="inline-flex items-center gap-1 rounded-control text-sm text-ink-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
                               >
                                 <span>{question.title}</span>
                                 <ExternalLink className="h-3 w-3 shrink-0 text-ink-secondary opacity-65 group-hover:opacity-100" />

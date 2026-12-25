@@ -33,6 +33,8 @@ export interface AttemptProgressPersistence {
     outcome: AttemptOutcome,
   ) => AttemptRecord;
   retryAttempt: (questionId: string) => void;
+  retryAllFailed: () => void;
+  retryLoad: () => void;
   undoAttempt: (questionId: string) => void;
 }
 
@@ -98,55 +100,66 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
     }
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    const repository = getDepthRepository();
+  const loadAttempts = useCallback(
+    (isCancelled: () => boolean = () => false) => {
+      const repository = getDepthRepository();
 
-    void repository
-      .getAttempts()
-      .then((restored) => {
-        if (cancelled) {
-          return;
-        }
-        if (restored.length > 0) {
-          const latestRestored = restored[restored.length - 1];
-          const parsedMs = latestRestored
-            ? Date.parse(latestRestored.recordedAt)
-            : 0;
-          if (Number.isFinite(parsedMs)) {
-            lastRecordedMsRef.current = Math.max(
-              lastRecordedMsRef.current,
-              parsedMs,
+      void repository
+        .getAttempts()
+        .then((restored) => {
+          if (isCancelled()) {
+            return;
+          }
+          if (restored.length > 0) {
+            const latestRestored = restored[restored.length - 1];
+            const parsedMs = latestRestored
+              ? Date.parse(latestRestored.recordedAt)
+              : 0;
+            if (Number.isFinite(parsedMs)) {
+              lastRecordedMsRef.current = Math.max(
+                lastRecordedMsRef.current,
+                parsedMs,
+              );
+            }
+            commitWriteState((current) =>
+              hydrateAttemptWriteState(current, restored),
             );
           }
-          commitWriteState((current) =>
-            hydrateAttemptWriteState(current, restored),
+          const totalAttempts = Math.max(
+            restored.length,
+            writeStateRef.current.attempts.length,
           );
-        }
-        setStorageStatus(
-          repository.durable
-            ? restored.length > 0
-              ? "ready"
-              : "empty"
-            : "memory-only",
-        );
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setStorageStatus(repository.durable ? "read-failed" : "memory-only");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setDurable(repository.durable);
-          setAttemptsHydrated(true);
-        }
-      });
+          setStorageStatus(
+            repository.durable
+              ? totalAttempts > 0
+                ? "ready"
+                : "empty"
+              : "memory-only",
+          );
+        })
+        .catch(() => {
+          if (!isCancelled()) {
+            setStorageStatus(repository.durable ? "read-failed" : "memory-only");
+          }
+        })
+        .finally(() => {
+          if (!isCancelled()) {
+            setDurable(repository.durable);
+            setAttemptsHydrated(true);
+          }
+        });
+    },
+    [commitWriteState],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    loadAttempts(() => cancelled);
 
     return () => {
       cancelled = true;
     };
-  }, [commitWriteState]);
+  }, [loadAttempts]);
 
   const enqueueSave = useCallback(
     (recordsToFlush: AttemptRecord[]) => {
@@ -260,6 +273,22 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
     [commitWriteState, enqueueDelete, enqueueSave],
   );
 
+  const retryAllFailed = useCallback(() => {
+    const failedQuestionIds: string[] = [];
+    for (const [questionId, feedback] of writeStateRef.current.feedbackByQuestion) {
+      if (feedback.status === "failed") {
+        failedQuestionIds.push(questionId);
+      }
+    }
+    for (const questionId of failedQuestionIds) {
+      retryAttempt(questionId);
+    }
+  }, [retryAttempt]);
+
+  const retryLoad = useCallback(() => {
+    loadAttempts();
+  }, [loadAttempts]);
+
   const undoAttempt = useCallback(
     (questionId: string) => {
       const { nextState, attemptToDelete, requiresRepositoryDelete } =
@@ -287,6 +316,8 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
     storageStatus,
     recordAttempt,
     retryAttempt,
+    retryAllFailed,
+    retryLoad,
     undoAttempt,
   };
 }
