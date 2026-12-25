@@ -51,6 +51,7 @@ interface CommandPaletteProps {
   questions: readonly PracticeQuestion[];
   questionProgressById: ReadonlyMap<string, QuestionProgress>;
   topicById: ReadonlyMap<string, TopicDetail>;
+  onSelectTopic: (id: string) => void;
   onSelectQuestion: (question: PracticeQuestion) => void;
   onExecuteCommand: (actionId: CommandPaletteActionId) => void;
   onClose: () => void;
@@ -81,11 +82,14 @@ function CommandIcon({ actionId }: { actionId: CommandPaletteActionId }) {
 }
 
 interface CommandPaletteDialogContentProps {
+  recent: string[];
+  remember: (query: string) => void;
   mode: CommandPaletteMode;
   onModeChange: (mode: CommandPaletteMode) => void;
   questions: readonly PracticeQuestion[];
   questionProgressById: ReadonlyMap<string, QuestionProgress>;
   topicById: ReadonlyMap<string, TopicDetail>;
+  onSelectTopic: (id: string) => void;
   onSelectQuestion: (question: PracticeQuestion) => void;
   onExecuteCommand: (actionId: CommandPaletteActionId) => void;
   onClose: () => void;
@@ -97,9 +101,12 @@ function CommandPaletteDialogContent({
   questions,
   questionProgressById,
   topicById,
+  onSelectTopic,
   onSelectQuestion,
   onExecuteCommand,
   onClose,
+  recent,
+  remember,
 }: CommandPaletteDialogContentProps) {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -109,14 +116,21 @@ function CommandPaletteDialogContent({
   const prefersReducedMotion = usePrefersReducedMotion();
 
   const searchResult = useMemo(
-    () =>
-      queryCommandPalette({
+    () => {
+      const result = queryCommandPalette({
         mode,
         query,
         questions,
         commands: DEFAULT_COMMAND_PALETTE_COMMANDS,
-      }),
-    [mode, query, questions],
+      });
+      if (!query.trim()) {
+        result.items.unshift(...recent.map((title) => ({
+          kind: "recent" as const, key: `recent:${title}`, title,
+        })));
+      }
+      return result;
+    },
+    [mode, query, questions, recent],
   );
 
   const clampedActiveIndex =
@@ -143,7 +157,15 @@ function CommandPaletteDialogContent({
   }, [activeOptionId]);
 
   const activateItem = (item: CommandPaletteItem) => {
-    if (item.kind === "question") {
+    if (item.kind === "recent") {
+      handleQueryChange(item.title);
+      inputRef.current?.focus();
+      return;
+    }
+    if (query.trim()) remember(query.trim());
+    if (item.kind === "topic") {
+      onSelectTopic(item.topicId);
+    } else if (item.kind === "question") {
       onSelectQuestion(item.question);
     } else {
       onExecuteCommand(item.command.id);
@@ -323,7 +345,7 @@ function CommandPaletteDialogContent({
             aria-activedescendant={activeOptionId}
             aria-label={
               mode === "search"
-                ? "Search practice questions by title or LeetCode ID"
+                ? "Search by topic, title or LeetCode ID"
                 : "Type a command or search practice questions"
             }
             data-testid="command-palette-input"
@@ -331,8 +353,8 @@ function CommandPaletteDialogContent({
             onChange={(event) => handleQueryChange(event.target.value)}
             placeholder={
               mode === "search"
-                ? "Search practice questions by title or LeetCode ID..."
-                : "Type a command or search by title or LeetCode ID..."
+                ? "Search by topic, title or LeetCode ID..."
+                : "Type a command or search by topic, title or LeetCode ID..."
             }
             autoComplete="off"
             autoCorrect="off"
@@ -375,7 +397,7 @@ function CommandPaletteDialogContent({
                 No matching practice questions
               </p>
               <p className="mt-1 text-xs text-ink-secondary">
-                Search by title or LeetCode ID across the 288 practice items.
+                Search by topic, title or LeetCode ID.
               </p>
             </div>
           ) : (
@@ -397,9 +419,7 @@ function CommandPaletteDialogContent({
                           index === 0 ? "pt-1" : "pt-2.5",
                         )}
                       >
-                        {item.kind === "command"
-                          ? "Navigation"
-                          : "Practice questions"}
+                        {{ recent: "Recent searches", topic: "Topics", command: "Actions", question: "Practice questions" }[item.kind]}
                       </div>
                     )}
 
@@ -412,6 +432,23 @@ function CommandPaletteDialogContent({
                         onHover={() => setActiveIndex(index)}
                         onSelect={() => activateItem(item)}
                       />
+                    ) : item.kind !== "question" ? (
+                      <div
+                        role="option"
+                        id={optionId}
+                        aria-selected={isActive}
+                        data-option-kind={item.kind}
+                        onMouseMove={() => setActiveIndex(index)}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => activateItem(item)}
+                        className={cn(
+                          "flex cursor-pointer items-center gap-2 rounded-control border px-3 py-2 text-sm",
+                          isActive ? "border-accent/70 bg-surface-elevated text-ink-primary" : "border-transparent text-ink-secondary",
+                        )}
+                      >
+                        {item.kind === "topic" ? <GitBranch size={15} /> : <Search size={15} />}
+                        <span className="truncate">{item.title}</span>
+                      </div>
                     ) : (
                       <QuestionOptionRow
                         question={item.question}
@@ -633,10 +670,14 @@ export function CommandPalette({
   questions,
   questionProgressById,
   topicById,
+  onSelectTopic,
   onSelectQuestion,
   onExecuteCommand,
   onClose,
 }: CommandPaletteProps) {
+  const [history, setHistory] = useState<Record<CommandPaletteMode, string[]>>({
+    search: [], commands: [],
+  });
   return (
     <AnimatePresence>
       {open && (
@@ -647,6 +688,14 @@ export function CommandPalette({
           questions={questions}
           questionProgressById={questionProgressById}
           topicById={topicById}
+          recent={history[mode]}
+          remember={(query) => setHistory((previous) => ({
+            ...previous,
+            [mode]: [query, ...previous[mode].filter(
+              (entry) => entry.toLowerCase() !== query.toLowerCase(),
+            )].slice(0, 5),
+          }))}
+          onSelectTopic={onSelectTopic}
           onSelectQuestion={onSelectQuestion}
           onExecuteCommand={onExecuteCommand}
           onClose={onClose}

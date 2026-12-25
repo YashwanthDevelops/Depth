@@ -25,6 +25,8 @@ export interface CommandPaletteCommand {
 }
 
 export type CommandPaletteItem =
+  | { kind: "recent"; key: string; title: string }
+  | { kind: "topic"; key: string; topicId: string; title: string }
   | {
       kind: "command";
       key: string;
@@ -271,6 +273,18 @@ function scoreQuestionMatch(
   return 0;
 }
 
+function fuzzyTitleScore(title: string, query: string): number {
+  const letters = query.replaceAll(" ", "");
+  if (!/^[a-z]{3,}$/.test(letters)) return 0;
+  const text = title.toLowerCase();
+  let cursor = 0;
+  for (const letter of letters) {
+    cursor = text.indexOf(letter, cursor) + 1;
+    if (!cursor) return 0;
+  }
+  return 400 - text.length;
+}
+
 export function searchPracticeQuestions(
   questions: readonly PracticeQuestion[],
   rawQuery: string,
@@ -306,7 +320,7 @@ export function searchPracticeQuestions(
       normalized,
       tokens,
       phraseWordBoundaryRe,
-    );
+    ) || fuzzyTitleScore(question.title, normalized);
     if (score > 0) {
       scored.push({ question, score });
     }
@@ -352,21 +366,23 @@ export function queryCommandPalette(options: {
     allowlist: options.allowlist,
   });
 
-  if (options.mode === "search") {
-    return {
-      items: questionResult.matches.map((question) => ({
-        kind: "question",
-        key: `question:${question.id}`,
-        question,
-      })),
-      commands: [],
-      questions: questionResult.matches,
-      totalMatchingQuestions: questionResult.totalMatches,
-    };
+  const topics = new Map<string, string>();
+  if (normalized && !isDirectIdLookup(normalized)) {
+    for (const question of options.questions) {
+      if (isAllowedPracticeLeetcodeId(question.leetcodeId, options.allowlist ?? PRACTICE_LEETCODE_ID_ALLOWLIST)
+          && normalizeQuery(question.topicTitle).includes(normalized)) {
+        topics.set(question.topicId, question.topicTitle);
+      }
+    }
   }
+  const topicItems: CommandPaletteItem[] = Array.from(topics, ([topicId, title]) => ({
+    kind: "topic", key: `topic:${topicId}`, topicId, title,
+  }));
 
   let matchedCommands: CommandPaletteCommand[];
-  if (!normalized) {
+  if (options.mode === "search") {
+    matchedCommands = [];
+  } else if (!normalized) {
     matchedCommands = [...options.commands];
   } else if (isDirectIdLookup(normalized)) {
     matchedCommands = [];
@@ -393,12 +409,12 @@ export function queryCommandPalette(options: {
   const questionsFirst =
     Boolean(normalized) &&
     questionResult.matches.length > 0 &&
-    (matchedCommands.length === 0 || questionResult.topScore >= 950);
+    questionResult.topScore >= 950;
 
   return {
     items: questionsFirst
-      ? [...questionItems, ...commandItems]
-      : [...commandItems, ...questionItems],
+      ? [...questionItems, ...topicItems, ...commandItems]
+      : [...commandItems, ...topicItems, ...questionItems],
     commands: matchedCommands,
     questions: questionResult.matches,
     totalMatchingQuestions: questionResult.totalMatches,

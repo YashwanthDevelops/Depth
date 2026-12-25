@@ -277,3 +277,16 @@ describe("command palette search and shortcuts", () => {
     ).toBeNull();
   });
 });
+
+it("matches abbreviated titles", () => {
+  expect(searchPracticeQuestions(curriculum.orderedQuestions, "tw sm").matches[0]?.id).toBe("lc-1");
+});
+
+it("groups topics from approved practice data ahead of partial title matches", () => {
+  const search = (allowlist?: Set<number>) => queryCommandPalette({
+    mode: "search", query: "arrays", questions: curriculum.orderedQuestions,
+    commands: DEFAULT_COMMAND_PALETTE_COMMANDS, allowlist,
+  });
+  expect(search().items[0]).toMatchObject({ kind: "topic", topicId: "topic-1" });
+  expect(search(new Set()).items).toEqual([]);
+});

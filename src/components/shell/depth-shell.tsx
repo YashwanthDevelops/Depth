@@ -485,6 +485,7 @@ export function DepthShell({
   const handleSelectQuestionFromPalette = useCallback(
     (question: PracticeQuestion) => {
       closeCommandPalette(false);
+      setFocusMode(INITIAL_FOCUS_MODE_STATE);
       handleSelectSubtopic(
         question.topicId,
         question.subtopicId,
@@ -575,6 +576,7 @@ export function DepthShell({
           setActiveView("roadmap");
           break;
         case "go-today":
+          setFocusMode(INITIAL_FOCUS_MODE_STATE);
           handleOpenTodayPanel({ focusPrimaryAction: true });
           break;
         case "go-problems":
@@ -594,14 +596,15 @@ export function DepthShell({
           break;
         case "toggle-left-rail":
           setFocusMode(INITIAL_FOCUS_MODE_STATE);
-          setRailCollapsed((prev) => !prev);
+          setRailCollapsed((prev) => !focusMode.active && !prev);
           break;
         case "toggle-right-panel":
-          commitRightPanelCollapsed(!rightPanelCollapsedRef.current);
+          setFocusMode(INITIAL_FOCUS_MODE_STATE);
+          commitRightPanelCollapsed(!focusMode.active && !rightPanelCollapsedRef.current);
           break;
       }
     },
-    [closeCommandPalette, commitRightPanelCollapsed, handleOpenTodayPanel, handleToggleFocus],
+    [closeCommandPalette, commitRightPanelCollapsed, focusMode.active, handleOpenTodayPanel, handleToggleFocus],
   );
 
   const handleToggleExpandTopic = useCallback(
@@ -1227,6 +1230,11 @@ export function DepthShell({
         questions={curriculum.orderedQuestions}
         questionProgressById={curriculumProgress.byQuestion}
         topicById={topicById}
+        onSelectTopic={(id) => {
+          closeCommandPalette(false);
+          setFocusMode(INITIAL_FOCUS_MODE_STATE);
+          handleSelectTopic(id, { kind: "command-palette-trigger" });
+        }}
         onSelectQuestion={handleSelectQuestionFromPalette}
         onExecuteCommand={handleExecuteCommandFromPalette}
         onClose={() => closeCommandPalette(true)}

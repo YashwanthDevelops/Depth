@@ -288,3 +288,29 @@ test.describe("Command palette search and keyboard navigation", () => {
     expect(runtimeErrors).toEqual([]);
   });
 });
+
+test("reveals topic, question and Today destinations from focus mode and replays recent searches", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("roadmap-canvas")).toHaveAttribute("data-viewport-hydrated", "true");
+  const input = page.getByTestId("command-palette-input");
+  const searchFromFocus = async (query: string) => {
+    await page.getByRole("button", { name: "Focus mode", exact: true }).click();
+    await page.keyboard.press("Control+k");
+    await input.fill(query);
+    await input.press("Enter");
+    await expect(input).toHaveCount(0);
+  };
+  await searchFromFocus("arrays");
+  await expect(page.getByTestId("topic-detail-panel")).toContainText("Arrays");
+  await expect(page.getByTestId("topic-detail-panel")).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("option", { name: "arrays", exact: true })).toHaveAttribute("aria-selected", "true");
+  await input.press("Enter");
+  await expect(input).toHaveValue("arrays");
+  await input.press("Escape");
+  await expect(input).toHaveCount(0);
+  await searchFromFocus("lc 485");
+  await expect(page.getByTestId("question-row-lc-485")).toBeVisible();
+  await searchFromFocus("go to today");
+  await expect(page.getByTestId("today-panel")).toBeVisible();
+});
