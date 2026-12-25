@@ -26,8 +26,10 @@ import type {
 } from "@/lib/curriculum/types";
 import {
   ATTEMPT_OUTCOMES,
+  EMPTY_QUESTION_PROGRESS,
   type AttemptOutcome,
   type CurriculumProgress,
+  type ProgressCounts,
 } from "@/lib/learning/attempts";
 import type { FocusReturnTarget } from "@/lib/shell/context-panel";
 import type { ProblemsViewPersistence } from "@/lib/storage/use-problems-view-persistence";
@@ -59,6 +61,37 @@ const DIFFICULTY_OPTIONS: readonly Difficulty[] = ["Easy", "Medium", "Hard"];
 
 const SELECT_CLASS =
   "h-8 w-full cursor-pointer rounded-control border border-border bg-surface px-2.5 text-xs text-ink-primary transition-colors duration-[180ms] ease-out hover:border-[#364152] hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary";
+
+function FilterChipButton({
+  chip,
+  testId,
+  variant = "bar",
+  onRemove,
+}: {
+  chip: ReturnType<typeof deriveActiveFilterChips>[number];
+  testId: string;
+  variant?: "bar" | "empty";
+  onRemove: (facet: ProblemsFilterFacet) => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      aria-label={`Remove ${chip.label} filter: ${chip.valueLabel}`}
+      onClick={() => onRemove(chip.facet)}
+      className={cn(
+        "inline-flex cursor-pointer items-center gap-1 rounded-control border border-border text-ink-primary transition-colors duration-[180ms] ease-out hover:border-[#364152] hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
+        variant === "bar"
+          ? "bg-surface px-2 py-0.5 text-[11px]"
+          : "bg-canvas px-2.5 py-1 text-xs",
+      )}
+    >
+      <span className="text-ink-secondary">{chip.label}:</span>
+      <span>{chip.valueLabel}</span>
+      <X aria-hidden="true" className="h-3 w-3 text-ink-secondary" />
+    </button>
+  );
+}
 
 export function PracticeCurriculumView({
   curriculum,
@@ -116,30 +149,114 @@ export function PracticeCurriculumView({
     [curriculum.orderedQuestions, progress.byQuestion, filters, sort],
   );
 
-  const filteredTopics = useMemo(() => {
+  const { filteredTopics, filteredProgress } = useMemo(() => {
     if (!hasActiveProblemsFilters(filters)) {
-      return curriculum.topics;
+      return {
+        filteredTopics: curriculum.topics,
+        filteredProgress: progress,
+      };
     }
+
     const matchingIds = new Set(filteredQuestions.map((q) => q.id));
-    return curriculum.topics
-      .map((topic) => {
-        const matchingSubtopics = topic.subtopics
-          .map((subtopic) => ({
-            ...subtopic,
-            questions: subtopic.questions.filter((q) => matchingIds.has(q.id)),
-          }))
-          .filter((subtopic) => subtopic.questions.length > 0);
-        return {
-          ...topic,
-          subtopics: matchingSubtopics,
-          questionCount: matchingSubtopics.reduce(
-            (sum, subtopic) => sum + subtopic.questions.length,
-            0,
-          ),
-        };
-      })
-      .filter((topic) => topic.subtopics.length > 0);
-  }, [curriculum.topics, filteredQuestions, filters]);
+    const byTopic = new Map<string, ProgressCounts>();
+    const bySubtopic = new Map<string, ProgressCounts>();
+    let overallTotal = 0;
+    let overallCovered = 0;
+    let overallIndependent = 0;
+    let overallPrior = 0;
+
+    const topics: TopicDetail[] = [];
+
+    for (const topic of curriculum.topics) {
+      let topicTotal = 0;
+      let topicCovered = 0;
+      let topicIndependent = 0;
+      let topicPrior = 0;
+      const matchingSubtopics: SubtopicDetail[] = [];
+
+      for (const subtopic of topic.subtopics) {
+        const matchingQuestions = subtopic.questions.filter((q) =>
+          matchingIds.has(q.id),
+        );
+        if (matchingQuestions.length === 0) {
+          continue;
+        }
+
+        let subtopicCovered = 0;
+        let subtopicIndependent = 0;
+        let subtopicPrior = 0;
+
+        for (const question of matchingQuestions) {
+          if (question.priorReview) {
+            subtopicPrior += 1;
+          }
+          const qProgress =
+            progress.byQuestion.get(question.id) ?? EMPTY_QUESTION_PROGRESS;
+          if (qProgress.covered) {
+            subtopicCovered += 1;
+          }
+          if (qProgress.independent) {
+            subtopicIndependent += 1;
+          }
+        }
+
+        bySubtopic.set(subtopic.id, {
+          totalCount: matchingQuestions.length,
+          coveredCount: subtopicCovered,
+          independentCount: subtopicIndependent,
+          priorReviewCount: subtopicPrior,
+        });
+
+        topicTotal += matchingQuestions.length;
+        topicCovered += subtopicCovered;
+        topicIndependent += subtopicIndependent;
+        topicPrior += subtopicPrior;
+
+        matchingSubtopics.push({
+          ...subtopic,
+          questions: matchingQuestions,
+        });
+      }
+
+      if (matchingSubtopics.length === 0) {
+        continue;
+      }
+
+      byTopic.set(topic.id, {
+        totalCount: topicTotal,
+        coveredCount: topicCovered,
+        independentCount: topicIndependent,
+        priorReviewCount: topicPrior,
+      });
+
+      overallTotal += topicTotal;
+      overallCovered += topicCovered;
+      overallIndependent += topicIndependent;
+      overallPrior += topicPrior;
+
+      topics.push({
+        ...topic,
+        subtopics: matchingSubtopics,
+        questionCount: topicTotal,
+        priorReviewCount: topicPrior,
+      });
+    }
+
+    return {
+      filteredTopics: topics,
+      filteredProgress: {
+        overall: {
+          totalCount: overallTotal,
+          coveredCount: overallCovered,
+          independentCount: overallIndependent,
+          priorReviewCount: overallPrior,
+        },
+        byTopic,
+        bySubtopic,
+        byQuestion: progress.byQuestion,
+      },
+    };
+  }, [curriculum.topics, filteredQuestions, filters, progress]);
 
   const activeChips = useMemo(
     () => deriveActiveFilterChips(filters, topicById, subtopicById),
@@ -476,21 +593,13 @@ export function PracticeCurriculumView({
                 className="flex flex-wrap items-center gap-1.5"
               >
                 {activeChips.map((chip) => (
-                  <button
+                  <FilterChipButton
                     key={chip.id}
-                    type="button"
-                    data-testid={`filter-chip-${chip.facet}`}
-                    aria-label={`Remove ${chip.label} filter: ${chip.valueLabel}`}
-                    onClick={() => handleRemoveChip(chip.facet)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-control border border-border bg-surface px-2 py-0.5 text-[11px] text-ink-primary transition-colors duration-[180ms] ease-out hover:border-[#364152] hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
-                  >
-                    <span className="text-ink-secondary">{chip.label}:</span>
-                    <span>{chip.valueLabel}</span>
-                    <X
-                      aria-hidden="true"
-                      className="h-3 w-3 text-ink-secondary"
-                    />
-                  </button>
+                    chip={chip}
+                    testId={`filter-chip-${chip.facet}`}
+                    variant="bar"
+                    onRemove={handleRemoveChip}
+                  />
                 ))}
               </div>
             )}
@@ -533,17 +642,13 @@ export function PracticeCurriculumView({
             {activeChips.length > 0 && (
               <div className="mt-4 flex flex-wrap justify-center gap-1.5">
                 {activeChips.map((chip) => (
-                  <button
+                  <FilterChipButton
                     key={chip.id}
-                    type="button"
-                    data-testid={`empty-remove-chip-${chip.facet}`}
-                    onClick={() => handleRemoveChip(chip.facet)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-control border border-border bg-canvas px-2.5 py-1 text-xs text-ink-primary transition-colors duration-[180ms] hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
-                  >
-                    <span className="text-ink-secondary">{chip.label}:</span>
-                    <span>{chip.valueLabel}</span>
-                    <X className="h-3 w-3 text-ink-secondary" aria-hidden="true" />
-                  </button>
+                    chip={chip}
+                    testId={`empty-remove-chip-${chip.facet}`}
+                    variant="empty"
+                    onRemove={handleRemoveChip}
+                  />
                 ))}
               </div>
             )}
@@ -571,7 +676,7 @@ export function PracticeCurriculumView({
         ) : (
           <CurriculumTopicList
             topics={filteredTopics}
-            progress={progress}
+            progress={filteredProgress}
             topicById={topicById}
             selectedTopicId={selectedTopicId}
             selectedSubtopicId={selectedSubtopicId}

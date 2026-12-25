@@ -342,7 +342,17 @@ export function DepthShell({
             }
           }
           const escapedQuestionId = CSS.escape(target.questionId);
-          focusElementBySelector(`[data-problems-row-trigger="${escapedQuestionId}"]`);
+          if (
+            focusElementBySelector(
+              `[data-problems-row-trigger="${escapedQuestionId}"]`,
+            )
+          ) {
+            return;
+          }
+          if (focusElementBySelector("[data-problems-row-trigger]")) {
+            return;
+          }
+          focusElementBySelector('[data-testid="empty-clear-all-filters"]');
           return;
         }
 

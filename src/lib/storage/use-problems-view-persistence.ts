@@ -72,6 +72,9 @@ export function useProblemsViewPersistence(): ProblemsViewPersistence {
           sortRef.current = saved.sort;
           setSortState(saved.sort);
         }
+        if (userChangedFiltersRef.current || userChangedSortRef.current) {
+          persistCurrent();
+        }
       })
       .catch(() => {
         // Keep defaults if saved filters cannot be read.
@@ -85,7 +88,7 @@ export function useProblemsViewPersistence(): ProblemsViewPersistence {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [persistCurrent]);
 
   const setFilters = useCallback(
     (

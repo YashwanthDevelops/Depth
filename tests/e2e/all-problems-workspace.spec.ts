@@ -1,31 +1,36 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function openAllProblemsWorkspace(page: Page): Promise<string[]> {
+  const runtimeErrors: string[] = [];
+  page.on("pageerror", (error) => runtimeErrors.push(error.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") {
+      runtimeErrors.push(msg.text());
+    }
+  });
+
+  await page.goto("/");
+  await expect(page.getByTestId("depth-shell")).toHaveAttribute(
+    "data-attempts-hydrated",
+    "true",
+  );
+
+  await page
+    .getByRole("navigation", { name: "Primary navigation" })
+    .getByRole("button", { name: "All Problems" })
+    .click();
+
+  const workspace = page.getByTestId("practice-curriculum-view");
+  await expect(workspace).toBeVisible();
+  await expect(workspace).toHaveAttribute("data-problems-hydrated", "true");
+  return runtimeErrors;
+}
 
 test.describe("All Problems workspace and advanced filtering", () => {
   test("provides sticky sortable table, opens shared drawer with scroll/focus restoration, and keeps prior experience distinct from current attempts", async ({
     page,
   }) => {
-    const runtimeErrors: string[] = [];
-    page.on("pageerror", (error) => runtimeErrors.push(error.message));
-    page.on("console", (msg) => {
-      if (msg.type() === "error") {
-        runtimeErrors.push(msg.text());
-      }
-    });
-
-    await page.goto("/");
-    await expect(page.getByTestId("depth-shell")).toHaveAttribute(
-      "data-attempts-hydrated",
-      "true",
-    );
-
-    await page
-      .getByRole("navigation", { name: "Primary navigation" })
-      .getByRole("button", { name: "All Problems" })
-      .click();
-
-    const workspace = page.getByTestId("practice-curriculum-view");
-    await expect(workspace).toBeVisible();
-    await expect(workspace).toHaveAttribute("data-problems-hydrated", "true");
+    const runtimeErrors = await openAllProblemsWorkspace(page);
 
     // Verify shared difficulty and status indicators on rows
     const firstRow = page.getByTestId("sequence-row-lc-485");
@@ -108,27 +113,7 @@ test.describe("All Problems workspace and advanced filtering", () => {
   test("combines all 6 filter facets, shows chips and actionable empty state, and persists filters and sorting across reload", async ({
     page,
   }) => {
-    const runtimeErrors: string[] = [];
-    page.on("pageerror", (error) => runtimeErrors.push(error.message));
-    page.on("console", (msg) => {
-      if (msg.type() === "error") {
-        runtimeErrors.push(msg.text());
-      }
-    });
-
-    await page.goto("/");
-    await expect(page.getByTestId("depth-shell")).toHaveAttribute(
-      "data-attempts-hydrated",
-      "true",
-    );
-
-    await page
-      .getByRole("navigation", { name: "Primary navigation" })
-      .getByRole("button", { name: "All Problems" })
-      .click();
-
-    const workspace = page.getByTestId("practice-curriculum-view");
-    await expect(workspace).toHaveAttribute("data-problems-hydrated", "true");
+    const runtimeErrors = await openAllProblemsWorkspace(page);
 
     // Seed one attempt on LC 485 (Arrays -> Running state, Easy, priorReview: true) so outcome & status filters have real matches
     await page.locator('[data-problems-row-trigger="lc-485"]').click();
