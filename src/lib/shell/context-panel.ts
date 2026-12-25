@@ -8,13 +8,23 @@ import type {
 export type ContextPanel =
   | { kind: "today" }
   | { kind: "topic"; topicId: string }
-  | { kind: "subtopic"; topicId: string; subtopicId: string };
+  | {
+      kind: "subtopic";
+      topicId: string;
+      subtopicId: string;
+      focusQuestionId?: string;
+    };
+
+export type TodayFocusReturnTarget =
+  | { kind: "today-start-session" }
+  | { kind: "today-queue-item"; questionId: string };
 
 export type FocusReturnTarget =
   | { kind: "roadmap-node"; nodeId: string; fallbackTopicId?: string }
   | { kind: "topic-panel-subtopic"; subtopicId: string }
   | { kind: "curriculum-subtopic"; subtopicId: string }
   | { kind: "curriculum-topic"; topicId: string }
+  | TodayFocusReturnTarget
   | { kind: "element"; element: HTMLElement };
 
 export interface ContextPanelState {
@@ -53,6 +63,10 @@ export function getActiveSubtopicId(panel: ContextPanel): string | null {
   return panel.kind === "subtopic" ? panel.subtopicId : null;
 }
 
+export function getActiveQuestionId(panel: ContextPanel): string | null {
+  return panel.kind === "subtopic" ? (panel.focusQuestionId ?? null) : null;
+}
+
 export function openTopicPanel(
   state: ContextPanelState,
   topicId: string,
@@ -78,6 +92,7 @@ export function openSubtopicDrawer(
   topicId: string,
   subtopicId: string,
   returnFocusTo?: FocusReturnTarget | null,
+  focusQuestionId?: string,
 ): ContextPanelState {
   const previous =
     state.current.kind === "subtopic"
@@ -96,7 +111,12 @@ export function openSubtopicDrawer(
         : null;
 
   return {
-    current: { kind: "subtopic", topicId, subtopicId },
+    current: {
+      kind: "subtopic",
+      topicId,
+      subtopicId,
+      ...(focusQuestionId ? { focusQuestionId } : {}),
+    },
     previous,
     returnFocusTo: nextFocus,
     previousReturnFocusTo,

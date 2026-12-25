@@ -3,6 +3,7 @@ import { loadPracticeCurriculum } from "@/lib/curriculum/loader";
 import {
   clearContextPanel,
   closeTopContextPanel,
+  getActiveQuestionId,
   getActiveSubtopicId,
   getActiveTopicId,
   INITIAL_CONTEXT_PANEL_STATE,
@@ -183,5 +184,44 @@ describe("context panel and subtopic drawer state machine", () => {
     // Returns null for unknown topic or mismatched subtopic
     expect(resolveSubtopicDrawerData(curriculum, "topic-1", "topic-2-exact-matching")).toBeNull();
     expect(resolveSubtopicDrawerData(curriculum, "topic-999", "topic-1-running-state")).toBeNull();
+  });
+
+  it("tracks an active question opened from Today and restores Today and focus target on close", () => {
+    const fromQueue = openSubtopicDrawer(
+      INITIAL_CONTEXT_PANEL_STATE,
+      "topic-1",
+      "topic-1-index-placement",
+      { kind: "today-queue-item", questionId: "lc-448" },
+      "lc-448",
+    );
+
+    expect(fromQueue.current).toEqual({
+      kind: "subtopic",
+      topicId: "topic-1",
+      subtopicId: "topic-1-index-placement",
+      focusQuestionId: "lc-448",
+    });
+    expect(fromQueue.previous).toEqual({ kind: "today" });
+    expect(getActiveQuestionId(fromQueue.current)).toBe("lc-448");
+
+    const closed = closeTopContextPanel(fromQueue);
+    expect(closed.nextState.current).toEqual({ kind: "today" });
+    expect(closed.restoredFocus).toEqual({
+      kind: "today-queue-item",
+      questionId: "lc-448",
+    });
+    expect(getActiveQuestionId(closed.nextState.current)).toBeNull();
+
+    const fromStartSession = openSubtopicDrawer(
+      INITIAL_CONTEXT_PANEL_STATE,
+      "topic-1",
+      "topic-1-running-state",
+      { kind: "today-start-session" },
+      "lc-485",
+    );
+    expect(getActiveQuestionId(fromStartSession.current)).toBe("lc-485");
+    expect(closeTopContextPanel(fromStartSession).restoredFocus).toEqual({
+      kind: "today-start-session",
+    });
   });
 });

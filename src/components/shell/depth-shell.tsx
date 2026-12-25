@@ -8,9 +8,11 @@ import {
   CalendarCheck,
   Flame,
   GitBranch,
+  Layers,
   List,
   PanelLeftClose,
   PanelLeftOpen,
+  PanelRightOpen,
   RotateCcw,
   Search,
   Settings,
@@ -32,6 +34,7 @@ import { deriveRoadmapProgress } from "@/lib/roadmap/progress";
 import {
   clearContextPanel,
   closeTopContextPanel,
+  getActiveQuestionId,
   getActiveSubtopicId,
   getActiveTopicId,
   INITIAL_CONTEXT_PANEL_STATE,
@@ -41,7 +44,12 @@ import {
   type ContextPanel,
   type ContextPanelState,
   type FocusReturnTarget,
+  type TodayFocusReturnTarget,
 } from "@/lib/shell/context-panel";
+import {
+  deriveTodayPracticeQueue,
+  type TodayQueueItem,
+} from "@/lib/shell/today-queue";
 import { useAttemptProgressPersistence } from "@/lib/storage/use-attempt-progress";
 import { useRoadmapViewportPersistence } from "@/lib/storage/use-roadmap-viewport-persistence";
 import { PracticeCurriculumView } from "@/components/curriculum/practice-curriculum-view";
@@ -85,7 +93,7 @@ interface DepthShellProps {
 
 const RAIL_ITEMS = [
   { id: "roadmap", label: "Roadmap", icon: GitBranch, enabled: true },
-  { id: "today", label: "Today", icon: CalendarCheck, enabled: false },
+  { id: "today", label: "Today", icon: CalendarCheck, enabled: true },
   { id: "problems", label: "All Problems", icon: List, enabled: true },
   { id: "revision", label: "Revision", icon: RotateCcw, enabled: false },
   { id: "mocks", label: "Mocks", icon: Timer, enabled: false },
@@ -104,17 +112,21 @@ export function DepthShell({
   const [activeView, setActiveView] = useState<ShellViewId>("roadmap");
   const [roadmapViewMode, setRoadmapViewMode] = useState<RoadmapViewMode>("dependency");
   const [railCollapsed, setRailCollapsed] = useState(false);
+  const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
   const [panelState, setPanelState] = useState<ContextPanelState>(
     INITIAL_CONTEXT_PANEL_STATE,
   );
   const [pendingTopicPanelFocusSubtopicId, setPendingTopicPanelFocusSubtopicId] =
     useState<string | null>(null);
+  const [pendingTodayFocusTarget, setPendingTodayFocusTarget] =
+    useState<TodayFocusReturnTarget | null>(null);
   const [expandedTopicIds, setExpandedTopicIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
   const prefersReducedMotion = usePrefersReducedMotion();
   const expandedTopicIdsRef = useRef<ReadonlySet<string>>(expandedTopicIds);
   const panelStateRef = useRef<ContextPanelState>(panelState);
+  const rightPanelCollapsedRef = useRef(rightPanelCollapsed);
 
   const attemptPersistence = useAttemptProgressPersistence();
 
@@ -137,6 +149,7 @@ export function DepthShell({
 
   const selectedTopicId = getActiveTopicId(panelState.current);
   const selectedSubtopicId = getActiveSubtopicId(panelState.current);
+  const selectedQuestionId = getActiveQuestionId(panelState.current);
 
   const selectedTopic =
     panelState.current.kind === "topic"
@@ -166,6 +179,11 @@ export function DepthShell({
     [studyPath, curriculumProgress],
   );
 
+  const todayQueue = useMemo(
+    () => deriveTodayPracticeQueue(studyPath, curriculumProgress),
+    [studyPath, curriculumProgress],
+  );
+
   const selectedPrerequisiteTopics = useMemo(() => {
     if (!selectedTopic) {
       return [];
@@ -180,6 +198,11 @@ export function DepthShell({
     setPanelState(nextState);
   }, []);
 
+  const commitRightPanelCollapsed = useCallback((collapsed: boolean) => {
+    rightPanelCollapsedRef.current = collapsed;
+    setRightPanelCollapsed(collapsed);
+  }, []);
+
   const scheduleFocusRestoration = useCallback(
     (target: FocusReturnTarget | null, nextPanel: ContextPanel) => {
       if (!target) {
@@ -188,6 +211,15 @@ export function DepthShell({
 
       if (target.kind === "topic-panel-subtopic" && nextPanel.kind === "topic") {
         setPendingTopicPanelFocusSubtopicId(target.subtopicId);
+        return;
+      }
+
+      if (
+        (target.kind === "today-start-session" ||
+          target.kind === "today-queue-item") &&
+        nextPanel.kind === "today"
+      ) {
+        setPendingTodayFocusTarget(target);
         return;
       }
 
@@ -229,19 +261,46 @@ export function DepthShell({
   const handleSelectTopic = useCallback(
     (topicId: string, returnFocusTo?: FocusReturnTarget) => {
       setPendingTopicPanelFocusSubtopicId(null);
+      setPendingTodayFocusTarget(null);
+      commitRightPanelCollapsed(false);
       commitPanelState(openTopicPanel(panelStateRef.current, topicId, returnFocusTo));
     },
-    [commitPanelState],
+    [commitPanelState, commitRightPanelCollapsed],
   );
 
   const handleSelectSubtopic = useCallback(
-    (topicId: string, subtopicId: string, returnFocusTo?: FocusReturnTarget) => {
+    (
+      topicId: string,
+      subtopicId: string,
+      returnFocusTo?: FocusReturnTarget,
+      focusQuestionId?: string,
+    ) => {
       setPendingTopicPanelFocusSubtopicId(null);
+      setPendingTodayFocusTarget(null);
+      commitRightPanelCollapsed(false);
       commitPanelState(
-        openSubtopicDrawer(panelStateRef.current, topicId, subtopicId, returnFocusTo),
+        openSubtopicDrawer(
+          panelStateRef.current,
+          topicId,
+          subtopicId,
+          returnFocusTo,
+          focusQuestionId,
+        ),
       );
     },
-    [commitPanelState],
+    [commitPanelState, commitRightPanelCollapsed],
+  );
+
+  const handleOpenTodayQueueItem = useCallback(
+    (item: TodayQueueItem, returnFocusTo: TodayFocusReturnTarget) => {
+      handleSelectSubtopic(
+        item.topicId,
+        item.subtopicId,
+        returnFocusTo,
+        item.question.id,
+      );
+    },
+    [handleSelectSubtopic],
   );
 
   const handleCloseContextPanel = useCallback(() => {
@@ -252,8 +311,16 @@ export function DepthShell({
 
   const handleClearSelection = useCallback(() => {
     setPendingTopicPanelFocusSubtopicId(null);
+    setPendingTodayFocusTarget(null);
     commitPanelState(clearContextPanel());
   }, [commitPanelState]);
+
+  const handleOpenTodayPanel = useCallback(() => {
+    setPendingTopicPanelFocusSubtopicId(null);
+    setPendingTodayFocusTarget(null);
+    commitRightPanelCollapsed(false);
+    commitPanelState(clearContextPanel());
+  }, [commitPanelState, commitRightPanelCollapsed]);
 
   const handleToggleExpandTopic = useCallback(
     (topicId: string, anchorNodeId: string) => {
@@ -280,6 +347,10 @@ export function DepthShell({
     setPendingTopicPanelFocusSubtopicId(null);
   }, []);
 
+  const handleTodayFocusTargetRestored = useCallback(() => {
+    setPendingTodayFocusTarget(null);
+  }, []);
+
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (
@@ -293,7 +364,7 @@ export function DepthShell({
         return;
       }
 
-      if (panelStateRef.current.current.kind === "today") {
+      if (rightPanelCollapsedRef.current || panelStateRef.current.current.kind === "today") {
         return;
       }
 
@@ -368,6 +439,8 @@ export function DepthShell({
 
       <div className="flex min-h-0 flex-1">
         <aside
+          data-testid="primary-nav-rail"
+          data-collapsed={railCollapsed ? "true" : "false"}
           aria-label="Primary navigation"
           className={cn(
             "flex shrink-0 flex-col border-r border-neutral-800/80 bg-surface py-2 transition-[width] duration-150 motion-reduce:transition-none",
@@ -378,6 +451,7 @@ export function DepthShell({
             <Button
               variant="ghost"
               size="sm"
+              data-testid="toggle-left-rail"
               onClick={() => setRailCollapsed((prev) => !prev)}
               aria-label={railCollapsed ? "Expand navigation rail" : "Collapse navigation rail"}
               className={cn("w-full justify-start", railCollapsed && "justify-center px-0")}
@@ -396,7 +470,12 @@ export function DepthShell({
           <nav className="space-y-1 px-2">
             {RAIL_ITEMS.map((item) => {
               const Icon = item.icon;
-              const isActive = item.enabled && activeView === item.id;
+              const isViewItem = item.id === "roadmap" || item.id === "problems";
+              const isActive = isViewItem && activeView === item.id;
+              const isTodayActive =
+                item.id === "today" &&
+                !rightPanelCollapsed &&
+                panelState.current.kind === "today";
               return (
                 <button
                   key={item.id}
@@ -405,17 +484,21 @@ export function DepthShell({
                   aria-current={isActive ? "page" : undefined}
                   title={railCollapsed ? item.label : undefined}
                   onClick={
-                    item.enabled
-                      ? () => setActiveView(item.id as ShellViewId)
-                      : undefined
+                    item.id === "today"
+                      ? handleOpenTodayPanel
+                      : isViewItem
+                        ? () => setActiveView(item.id)
+                        : undefined
                   }
                   className={cn(
                     "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium transition-colors motion-reduce:transition-none",
                     isActive
                       ? "bg-neutral-800/90 text-ink-primary"
-                      : item.enabled
-                        ? "cursor-pointer text-ink-secondary hover:bg-neutral-900 hover:text-ink-primary"
-                        : "cursor-default text-ink-secondary/55",
+                      : isTodayActive
+                        ? "cursor-pointer bg-neutral-900/70 text-ink-primary hover:bg-neutral-900"
+                        : item.enabled
+                          ? "cursor-pointer text-ink-secondary hover:bg-neutral-900 hover:text-ink-primary"
+                          : "cursor-default text-ink-secondary/55",
                     railCollapsed && "justify-center px-0",
                   )}
                 >
@@ -462,70 +545,136 @@ export function DepthShell({
         </main>
 
         <aside
+          data-testid="context-panel-aside"
+          data-collapsed={rightPanelCollapsed ? "true" : "false"}
           aria-label="Context panel"
-          className="w-[420px] shrink-0 overflow-hidden border-l border-neutral-800/80 bg-surface"
+          className={cn(
+            "shrink-0 overflow-hidden border-l border-neutral-800/80 bg-surface transition-[width] duration-150 motion-reduce:transition-none",
+            rightPanelCollapsed ? "w-14" : "w-[420px]",
+          )}
         >
-          <AnimatePresence mode="wait" initial={false}>
-            {selectedSubtopicDrawer ? (
-              <motion.div
-                key={`subtopic-${selectedSubtopicDrawer.subtopic.id}`}
-                initial={{ opacity: 0, x: prefersReducedMotion ? 0 : 12 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: prefersReducedMotion ? 0 : 12 }}
-                transition={panelTransition}
-                className="h-full"
-              >
-                <SubtopicQuestionDrawer
-                  drawerData={selectedSubtopicDrawer}
-                  topicById={topicById}
-                  subtopicProgress={
-                    curriculumProgress.bySubtopic.get(
-                      selectedSubtopicDrawer.subtopic.id,
-                    ) ??
-                    createEmptyProgressCounts(
-                      selectedSubtopicDrawer.subtopic.questions.length,
-                      selectedSubtopicDrawer.priorReviewCount,
-                    )
+          {rightPanelCollapsed ? (
+            <div
+              data-testid="collapsed-right-panel"
+              className="flex h-full flex-col items-center py-2"
+            >
+              <div className="mb-2 w-full border-b border-neutral-800/80 px-2 pb-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  data-testid="expand-right-panel"
+                  onClick={() => commitRightPanelCollapsed(false)}
+                  aria-label="Expand right panel"
+                  title="Expand right panel"
+                  className="w-full justify-center px-0"
+                >
+                  <PanelRightOpen className="h-4 w-4" />
+                </Button>
+              </div>
+
+              <div className="px-2">
+                <button
+                  type="button"
+                  onClick={() => commitRightPanelCollapsed(false)}
+                  aria-label={
+                    selectedSubtopicDrawer
+                      ? `Expand ${selectedSubtopicDrawer.subtopic.title} drawer`
+                      : selectedTopic
+                        ? `Expand ${selectedTopic.title} details`
+                        : "Expand Today panel"
                   }
-                  questionProgressById={curriculumProgress.byQuestion}
-                  returnLabel={subtopicReturnLabel}
-                  onRecordAttempt={attemptPersistence.recordAttempt}
-                  onClose={handleCloseContextPanel}
-                />
-              </motion.div>
-            ) : selectedTopic ? (
-              <motion.div
-                key={`topic-${selectedTopic.id}`}
-                initial={{ opacity: 0, x: prefersReducedMotion ? 0 : 12 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: prefersReducedMotion ? 0 : 12 }}
-                transition={panelTransition}
-                className="h-full"
-              >
-                <TopicDetailPanel
-                  topic={selectedTopic}
-                  prerequisiteTopics={selectedPrerequisiteTopics}
-                  topicById={topicById}
-                  progress={curriculumProgress}
-                  focusSubtopicTriggerId={pendingTopicPanelFocusSubtopicId}
-                  onFocusSubtopicTriggerRestored={handleFocusSubtopicTriggerRestored}
-                  onSelectSubtopic={handleSelectSubtopic}
-                  onClose={handleCloseContextPanel}
-                />
-              </motion.div>
-            ) : (
-              <motion.div
-                key="today"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={panelTransition}
-                className="h-full"
-              >
-                <TodayPanel recommendedQuestion={roadmapProgress.next?.question ?? null} />
-              </motion.div>
-            )}
-          </AnimatePresence>
+                  title={
+                    selectedSubtopicDrawer
+                      ? selectedSubtopicDrawer.subtopic.title
+                      : selectedTopic
+                        ? selectedTopic.title
+                        : "Today"
+                  }
+                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-ink-secondary transition-colors motion-reduce:transition-none hover:bg-neutral-900 hover:text-ink-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400"
+                >
+                  {selectedSubtopicDrawer ? (
+                    <Layers className="h-4 w-4" />
+                  ) : selectedTopic ? (
+                    <GitBranch className="h-4 w-4" />
+                  ) : (
+                    <CalendarCheck className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <AnimatePresence mode="wait" initial={false}>
+              {selectedSubtopicDrawer ? (
+                <motion.div
+                  key={`subtopic-${selectedSubtopicDrawer.subtopic.id}`}
+                  initial={{ opacity: 0, x: prefersReducedMotion ? 0 : 12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: prefersReducedMotion ? 0 : 12 }}
+                  transition={panelTransition}
+                  className="h-full"
+                >
+                  <SubtopicQuestionDrawer
+                    drawerData={selectedSubtopicDrawer}
+                    topicById={topicById}
+                    subtopicProgress={
+                      curriculumProgress.bySubtopic.get(
+                        selectedSubtopicDrawer.subtopic.id,
+                      ) ??
+                      createEmptyProgressCounts(
+                        selectedSubtopicDrawer.subtopic.questions.length,
+                        selectedSubtopicDrawer.priorReviewCount,
+                      )
+                    }
+                    questionProgressById={curriculumProgress.byQuestion}
+                    activeQuestionId={selectedQuestionId}
+                    returnLabel={subtopicReturnLabel}
+                    onRecordAttempt={attemptPersistence.recordAttempt}
+                    onCollapsePanel={() => commitRightPanelCollapsed(true)}
+                    onClose={handleCloseContextPanel}
+                  />
+                </motion.div>
+              ) : selectedTopic ? (
+                <motion.div
+                  key={`topic-${selectedTopic.id}`}
+                  initial={{ opacity: 0, x: prefersReducedMotion ? 0 : 12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: prefersReducedMotion ? 0 : 12 }}
+                  transition={panelTransition}
+                  className="h-full"
+                >
+                  <TopicDetailPanel
+                    topic={selectedTopic}
+                    prerequisiteTopics={selectedPrerequisiteTopics}
+                    topicById={topicById}
+                    progress={curriculumProgress}
+                    focusSubtopicTriggerId={pendingTopicPanelFocusSubtopicId}
+                    onFocusSubtopicTriggerRestored={handleFocusSubtopicTriggerRestored}
+                    onSelectSubtopic={handleSelectSubtopic}
+                    onCollapsePanel={() => commitRightPanelCollapsed(true)}
+                    onClose={handleCloseContextPanel}
+                  />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="today"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={panelTransition}
+                  className="h-full"
+                >
+                  <TodayPanel
+                    queue={todayQueue}
+                    topicById={topicById}
+                    pendingFocusTarget={pendingTodayFocusTarget}
+                    onFocusTargetRestored={handleTodayFocusTargetRestored}
+                    onOpenQueueItem={handleOpenTodayQueueItem}
+                    onCollapsePanel={() => commitRightPanelCollapsed(true)}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          )}
         </aside>
       </div>
     </div>

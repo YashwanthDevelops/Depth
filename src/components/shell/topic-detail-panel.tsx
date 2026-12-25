@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { ChevronRight, ExternalLink, Layers, X } from "lucide-react";
+import { ChevronRight, ExternalLink, Layers, PanelRightClose, X } from "lucide-react";
 import type { TopicDetail } from "@/lib/curriculum/types";
 import {
   createEmptyProgressCounts,
@@ -31,6 +31,7 @@ interface TopicDetailPanelProps {
     subtopicId: string,
     returnFocusTo?: FocusReturnTarget,
   ) => void;
+  onCollapsePanel: () => void;
   onClose: () => void;
 }
 
@@ -42,6 +43,7 @@ export function TopicDetailPanel({
   focusSubtopicTriggerId,
   onFocusSubtopicTriggerRestored,
   onSelectSubtopic,
+  onCollapsePanel,
   onClose,
 }: TopicDetailPanelProps) {
   const topicProgress =
@@ -85,15 +87,29 @@ export function TopicDetailPanel({
             </h2>
           </div>
 
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            aria-label="Close topic details"
-            className="shrink-0"
-          >
-            <X className="h-4 w-4" />
-          </Button>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              data-testid="collapse-right-panel"
+              onClick={onCollapsePanel}
+              aria-label="Collapse right panel"
+              title="Collapse right panel"
+              className="shrink-0"
+            >
+              <PanelRightClose className="h-4 w-4" />
+            </Button>
+
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onClose}
+              aria-label="Close topic details"
+              className="shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-2">

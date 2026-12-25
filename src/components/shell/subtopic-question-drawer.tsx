@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { ExternalLink, Layers, X } from "lucide-react";
+import { ExternalLink, Layers, PanelRightClose, X } from "lucide-react";
 import type { PracticeQuestion, TopicDetail } from "@/lib/curriculum/types";
 import {
   ATTEMPT_OUTCOMES,
@@ -29,11 +29,13 @@ interface SubtopicQuestionDrawerProps {
   topicById: ReadonlyMap<string, TopicDetail>;
   subtopicProgress: ProgressCounts;
   questionProgressById: ReadonlyMap<string, QuestionProgress>;
+  activeQuestionId?: string | null;
   returnLabel: string;
   onRecordAttempt: (
     question: Pick<PracticeQuestion, "id" | "leetcodeId">,
     outcome: AttemptOutcome,
   ) => void;
+  onCollapsePanel: () => void;
   onClose: () => void;
 }
 
@@ -42,8 +44,10 @@ export function SubtopicQuestionDrawer({
   topicById,
   subtopicProgress,
   questionProgressById,
+  activeQuestionId = null,
   returnLabel,
   onRecordAttempt,
+  onCollapsePanel,
   onClose,
 }: SubtopicQuestionDrawerProps) {
   const {
@@ -58,6 +62,17 @@ export function SubtopicQuestionDrawer({
   useEffect(() => {
     drawerRef.current?.focus({ preventScroll: true });
   }, [subtopic.id]);
+
+  useEffect(() => {
+    if (!activeQuestionId || !drawerRef.current) {
+      return;
+    }
+    const escapedQuestionId = CSS.escape(activeQuestionId);
+    const activeRow = drawerRef.current.querySelector<HTMLElement>(
+      `[data-testid="question-row-${escapedQuestionId}"]`,
+    );
+    activeRow?.scrollIntoView({ block: "nearest", behavior: "auto" });
+  }, [activeQuestionId, subtopic.id]);
 
   const formattedTopicNumber = formatTopicNumber(topic.number);
 
@@ -99,17 +114,31 @@ export function SubtopicQuestionDrawer({
             </div>
           </div>
 
-          <Button
-            variant="ghost"
-            size="icon"
-            data-testid="close-subtopic-drawer"
-            onClick={onClose}
-            aria-label="Close question drawer"
-            title={`Close and return to ${returnLabel} (Esc)`}
-            className="shrink-0"
-          >
-            <X className="h-4 w-4" />
-          </Button>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              data-testid="collapse-right-panel"
+              onClick={onCollapsePanel}
+              aria-label="Collapse right panel"
+              title="Collapse right panel"
+              className="shrink-0"
+            >
+              <PanelRightClose className="h-4 w-4" />
+            </Button>
+
+            <Button
+              variant="ghost"
+              size="icon"
+              data-testid="close-subtopic-drawer"
+              onClick={onClose}
+              aria-label="Close question drawer"
+              title={`Close and return to ${returnLabel} (Esc)`}
+              className="shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
 
         <div className="mt-4 grid grid-cols-3 gap-2">
@@ -182,6 +211,7 @@ export function SubtopicQuestionDrawer({
             const questionProgress =
               questionProgressById.get(question.id) ?? EMPTY_QUESTION_PROGRESS;
             const latestOutcome = questionProgress.latestAttempt?.outcome ?? null;
+            const isActiveQuestion = activeQuestionId === question.id;
 
             return (
               <li
@@ -195,15 +225,26 @@ export function SubtopicQuestionDrawer({
                 data-independent={questionProgress.independent ? "true" : "false"}
                 data-latest-outcome={latestOutcome ?? "none"}
                 data-attempt-count={questionProgress.attemptCount}
-                className="group rounded-lg border border-neutral-800/80 bg-[#0D0D0D] px-3.5 py-3 transition-colors motion-reduce:transition-none hover:border-neutral-700"
+                data-active-question={isActiveQuestion ? "true" : "false"}
+                className={cn(
+                  "group rounded-lg border bg-[#0D0D0D] px-3.5 py-3 transition-colors motion-reduce:transition-none",
+                  isActiveQuestion
+                    ? "border-neutral-400 bg-neutral-900/60"
+                    : "border-neutral-800/80 hover:border-neutral-700",
+                )}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2 text-[11px] text-ink-secondary">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-secondary">
                     <span className="font-mono text-ink-primary/80">
                       #{question.practiceNumber}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono">LC {question.leetcodeId}</span>
+                    {isActiveQuestion && (
+                      <span className="rounded border border-neutral-600 bg-neutral-900 px-1.5 py-0.5 text-[10px] font-medium text-ink-primary">
+                        From Today
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1.5">
