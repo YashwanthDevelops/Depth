@@ -29,11 +29,12 @@ export default async function HomePage() {
   return (
     <DepthShell
       curriculum={curriculum}
+      studyPath={studyPath}
       dependencyLayout={dependencyLayout}
       studyPathLayout={studyPathLayout}
       prerequisiteEdges={PREREQUISITE_EDGES}
-      studyPathEdges={studyPath.edges}
       recommendedTopicId={recommendedTarget?.topicId ?? null}
+      recommendedStepId={recommendedTarget?.stepId ?? null}
     />
   );
 }

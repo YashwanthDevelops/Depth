@@ -11,14 +11,18 @@ import {
   getNextRecommendedStudyTarget,
 } from "@/lib/curriculum/study-path";
 import {
+  isSubtopicFlowNode,
   layoutDependencyRoadmap,
   layoutStudyPathRoadmap,
   STUDY_STEP_NODE_HEIGHT,
   STUDY_STEP_NODE_WIDTH,
+  SUBTOPIC_NODE_HEIGHT,
+  SUBTOPIC_NODE_WIDTH,
   TOPIC_NODE_HEIGHT,
   TOPIC_NODE_WIDTH,
   type RegionFlowNode,
   type StudyStepFlowNode,
+  type SubtopicFlowNode,
   type TopicFlowNode,
 } from "@/lib/roadmap/layout";
 
@@ -241,5 +245,195 @@ describe("roadmap study path layout", () => {
         expect(target!.targetPosition).toBe(Position.Right);
       }
     }
+  });
+
+  it("expands Dynamic programming and multi-step topics in dependency view with ordered subtopics, non-blocking internal paths, zero overlap, and exact reflow on collapse", async () => {
+    const curriculum = loadPracticeCurriculum();
+    const baseline = await layoutDependencyRoadmap(
+      curriculum.topics,
+      PREREQUISITE_EDGES,
+      curriculum.topics[0]?.id,
+    );
+
+    // Expand Dynamic programming (7 subtopics) + Arrays (3 subtopics) + Sorting (1 subtopic) simultaneously
+    const expanded = await layoutDependencyRoadmap(
+      curriculum.topics,
+      PREREQUISITE_EDGES,
+      curriculum.topics[0]?.id,
+      new Set(["topic-25", "topic-1", "topic-4"]),
+    );
+
+    const regionNodes = expanded.nodes.filter(
+      (node): node is RegionFlowNode => node.type === "region",
+    );
+    const topicNodes = expanded.nodes.filter(
+      (node): node is TopicFlowNode => node.type === "topic",
+    );
+    const subtopicNodes = expanded.nodes.filter(isSubtopicFlowNode);
+
+    expect(regionNodes).toHaveLength(6);
+    expect(topicNodes).toHaveLength(25);
+    expect(subtopicNodes).toHaveLength(7 + 3 + 1);
+
+    // Dynamic programming exposes all 7 groups in exact vertical top-to-bottom order
+    const dpSubtopics = subtopicNodes
+      .filter((node) => node.data.step.topicId === "topic-25")
+      .sort((a, b) => a.position.y - b.position.y);
+    expect(dpSubtopics.map((node) => node.data.step.title)).toEqual([
+      "Linear states",
+      "Grid paths",
+      "Knapsack and subsets",
+      "Sequences and strings",
+      "Trading states",
+      "Interval decisions",
+      "Tree, graph and subset states",
+    ]);
+
+    // Edges preserve all 28 prerequisites + 11 subtopic branches + (6 DP + 2 Arrays + 0 Sorting) internal study paths
+    const prerequisiteEdges = expanded.edges.filter(
+      (edge) => edge.data?.edgeKind === "prerequisite",
+    );
+    const branchEdges = expanded.edges.filter(
+      (edge) => edge.data?.edgeKind === "subtopic-branch",
+    );
+    const internalPathEdges = expanded.edges.filter(
+      (edge) => edge.data?.edgeKind === "internal-study-path",
+    );
+    expect(prerequisiteEdges).toHaveLength(28);
+    expect(branchEdges).toHaveLength(11);
+    expect(internalPathEdges).toHaveLength(8);
+    expect(
+      internalPathEdges.filter((edge) => edge.source.startsWith("topic-25-")),
+    ).toHaveLength(6);
+    expect(
+      internalPathEdges.filter((edge) => edge.source.startsWith("topic-4-")),
+    ).toHaveLength(0);
+
+    // Zero overlaps across all regions, and zero overlaps across all topics + subtopics combined
+    const regionRects: Rect[] = regionNodes.map((node) => ({
+      id: node.id,
+      x: node.position.x,
+      y: node.position.y,
+      width: node.data.width,
+      height: node.data.height,
+    }));
+    for (let i = 0; i < regionRects.length; i += 1) {
+      for (let j = i + 1; j < regionRects.length; j += 1) {
+        expect(rectsOverlap(regionRects[i], regionRects[j])).toBe(false);
+      }
+    }
+
+    const cardRects: Rect[] = [
+      ...topicNodes.map((node) => ({
+        id: node.id,
+        x: node.position.x,
+        y: node.position.y,
+        width: TOPIC_NODE_WIDTH,
+        height: TOPIC_NODE_HEIGHT,
+      })),
+      ...subtopicNodes.map((node) => ({
+        id: node.id,
+        x: node.position.x,
+        y: node.position.y,
+        width: SUBTOPIC_NODE_WIDTH,
+        height: SUBTOPIC_NODE_HEIGHT,
+      })),
+    ];
+    for (let i = 0; i < cardRects.length; i += 1) {
+      for (let j = i + 1; j < cardRects.length; j += 1) {
+        expect(rectsOverlap(cardRects[i], cardRects[j])).toBe(false);
+      }
+    }
+
+    // Every subtopic sits strictly inside its parent topic's region container
+    const regionByName = new Map(regionNodes.map((node) => [node.data.region, node]));
+    const topicById = new Map(topicNodes.map((node) => [node.id, node]));
+    for (const subtopicNode of subtopicNodes) {
+      const parentTopic = topicById.get(subtopicNode.data.step.topicId)!;
+      const region = regionByName.get(parentTopic.data.topic.region)!;
+      expect(subtopicNode.position.x).toBeGreaterThanOrEqual(region.position.x);
+      expect(subtopicNode.position.y).toBeGreaterThan(parentTopic.position.y + TOPIC_NODE_HEIGHT);
+      expect(subtopicNode.position.x + SUBTOPIC_NODE_WIDTH).toBeLessThanOrEqual(
+        region.position.x + region.data.width,
+      );
+      expect(subtopicNode.position.y + SUBTOPIC_NODE_HEIGHT).toBeLessThanOrEqual(
+        region.position.y + region.data.height,
+      );
+    }
+
+    // Advanced algorithms region grows taller to accommodate all 7 DP groups
+    const baselineAdvRegion = baseline.nodes.find(
+      (node): node is RegionFlowNode =>
+        node.type === "region" && node.data.region === "Advanced algorithms",
+    )!;
+    const expandedAdvRegion = regionByName.get("Advanced algorithms")!;
+    expect(expandedAdvRegion.data.height).toBeGreaterThan(baselineAdvRegion.data.height + 500);
+
+    // Collapsing restores the exact deterministic baseline layout
+    const collapsed = await layoutDependencyRoadmap(
+      curriculum.topics,
+      PREREQUISITE_EDGES,
+      curriculum.topics[0]?.id,
+      new Set(),
+    );
+    expect(collapsed.nodes.map((n) => ({ id: n.id, position: n.position }))).toEqual(
+      baseline.nodes.map((n) => ({ id: n.id, position: n.position })),
+    );
+  });
+
+  it("expands topics in study path view and reflows subsequent serpentine rows without overlap", () => {
+    const curriculum = loadPracticeCurriculum();
+    const studyPath = buildStudyPath(curriculum);
+    const recommended = getNextRecommendedStudyTarget(studyPath);
+
+    // Expand Arrays (row 0), Strings (row 0 & row 1 return), and Dynamic programming (row 4)
+    const expanded = layoutStudyPathRoadmap(
+      studyPath,
+      recommended?.stepId,
+      curriculum.topics,
+      new Set(["topic-1", "topic-2", "topic-25"]),
+    );
+
+    const stepNodes = expanded.nodes.filter(
+      (node): node is StudyStepFlowNode => node.type === "studyStep",
+    );
+    const subtopicNodes = expanded.nodes.filter(
+      (node): node is SubtopicFlowNode => node.type === "subtopic",
+    );
+
+    // Arrays (3) + Strings step 2 (3) + Strings return step 9 (1) + DP step 26 (7) = 14 subtopic nodes
+    expect(subtopicNodes).toHaveLength(14);
+
+    // Zero overlaps across all 26 steps + 14 subtopics
+    const allRects: Rect[] = [
+      ...stepNodes.map((node) => ({
+        id: node.id,
+        x: node.position.x,
+        y: node.position.y,
+        width: STUDY_STEP_NODE_WIDTH,
+        height: STUDY_STEP_NODE_HEIGHT,
+      })),
+      ...subtopicNodes.map((node) => ({
+        id: node.id,
+        x: node.position.x,
+        y: node.position.y,
+        width: SUBTOPIC_NODE_WIDTH,
+        height: SUBTOPIC_NODE_HEIGHT,
+      })),
+    ];
+    for (let i = 0; i < allRects.length; i += 1) {
+      for (let j = i + 1; j < allRects.length; j += 1) {
+        expect(rectsOverlap(allRects[i], allRects[j])).toBe(false);
+      }
+    }
+
+    // Row 1 steps shift down below Row 0's expanded subtopics
+    const row0SubtopicsMaxY = Math.max(
+      ...subtopicNodes
+        .filter((n) => n.data.parentNodeId === "study-step-1" || n.data.parentNodeId === "study-step-2")
+        .map((n) => n.position.y + SUBTOPIC_NODE_HEIGHT),
+    );
+    const row1Step = stepNodes.find((n) => n.id === "study-step-7")!;
+    expect(row1Step.position.y).toBeGreaterThan(row0SubtopicsMaxY);
   });
 });

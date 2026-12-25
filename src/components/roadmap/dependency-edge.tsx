@@ -38,6 +38,7 @@ export function DependencyEdge({
   });
 
   const traceState = data?.traceState ?? "idle";
+  const edgeKind = data?.edgeKind ?? "prerequisite";
 
   return (
     <g
@@ -45,6 +46,7 @@ export function DependencyEdge({
       data-source={source}
       data-target={target}
       data-trace-state={traceState}
+      data-edge-kind={edgeKind}
     >
       <BaseEdge
         id={id}

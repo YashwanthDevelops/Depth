@@ -5,6 +5,11 @@ import {
   type Node,
 } from "@xyflow/react";
 import {
+  buildTopicInternalPath,
+  type InternalPathStep,
+  type TopicInternalPath,
+} from "@/lib/curriculum/internal-paths";
+import {
   getPrerequisiteEdgeId,
   getRegionSlug,
   ROADMAP_REGIONS,
@@ -17,9 +22,18 @@ import type {
 } from "@/lib/curriculum/types";
 
 export const TOPIC_NODE_WIDTH = 280;
-export const TOPIC_NODE_HEIGHT = 156;
+export const TOPIC_NODE_HEIGHT = 188;
 export const STUDY_STEP_NODE_WIDTH = TOPIC_NODE_WIDTH;
-export const STUDY_STEP_NODE_HEIGHT = 188;
+export const STUDY_STEP_NODE_HEIGHT = 216;
+export const SUBTOPIC_INDENT = 32;
+export const SUBTOPIC_NODE_WIDTH = 264;
+export const SUBTOPIC_NODE_HEIGHT = 104;
+export const SUBTOPIC_BRANCH_TOP_GAP = 32;
+export const SUBTOPIC_VERTICAL_GAP = 18;
+export const EXPANDED_BRANCH_WIDTH = Math.max(
+  TOPIC_NODE_WIDTH,
+  SUBTOPIC_INDENT + SUBTOPIC_NODE_WIDTH,
+);
 export const STUDY_PATH_COLUMNS = 6;
 export const STUDY_PATH_COL_GAP = 68;
 export const STUDY_PATH_ROW_GAP = 68;
@@ -30,8 +44,14 @@ export const CONNECTOR_OFFSET = 20;
 export type RoadmapViewMode = "dependency" | "study-path";
 export type TopicTraceState = "idle" | "active" | "prerequisite" | "dimmed";
 export type StudyStepTraceState = "idle" | "active" | "neighbor" | "dimmed";
+export type SubtopicTraceState = "idle" | "active" | "sibling" | "dimmed";
 export type PrerequisiteDepth = "direct" | "transitive" | null;
 export type EdgeTraceState = "idle" | "traced" | "dimmed";
+export type RoadmapEdgeKind =
+  | "prerequisite"
+  | "study-path"
+  | "subtopic-branch"
+  | "internal-study-path";
 
 export interface RegionNodeData extends Record<string, unknown> {
   region: RegionName;
@@ -44,6 +64,8 @@ export interface RegionNodeData extends Record<string, unknown> {
 export interface TopicNodeData extends Record<string, unknown> {
   topic: TopicDetail;
   isRecommended: boolean;
+  isExpanded: boolean;
+  hasInternalStudyPath: boolean;
   traceState: TopicTraceState;
   prerequisiteDepth: PrerequisiteDepth;
 }
@@ -51,18 +73,35 @@ export interface TopicNodeData extends Record<string, unknown> {
 export interface StudyStepNodeData extends Record<string, unknown> {
   step: StudyPathStep;
   isRecommended: boolean;
+  isExpanded: boolean;
+  subtopicCount: number;
+  hasInternalStudyPath: boolean;
   traceState: StudyStepTraceState;
   dependencyLabels: string[];
 }
 
+export interface SubtopicNodeData extends Record<string, unknown> {
+  step: InternalPathStep;
+  parentNodeId: string;
+  topicTitle: string;
+  isMultiStep: boolean;
+  traceState: SubtopicTraceState;
+}
+
 export interface RoadmapEdgeData extends Record<string, unknown> {
   traceState: EdgeTraceState;
+  edgeKind: RoadmapEdgeKind;
 }
 
 export type RegionFlowNode = Node<RegionNodeData, "region">;
 export type TopicFlowNode = Node<TopicNodeData, "topic">;
 export type StudyStepFlowNode = Node<StudyStepNodeData, "studyStep">;
-export type RoadmapFlowNode = RegionFlowNode | TopicFlowNode | StudyStepFlowNode;
+export type SubtopicFlowNode = Node<SubtopicNodeData, "subtopic">;
+export type RoadmapFlowNode =
+  | RegionFlowNode
+  | TopicFlowNode
+  | StudyStepFlowNode
+  | SubtopicFlowNode;
 export type RoadmapFlowEdge = Edge<RoadmapEdgeData, "smoothstep"> & {
   pathOptions?: {
     borderRadius?: number;
@@ -83,25 +122,114 @@ export function isStudyStepFlowNode(node: RoadmapFlowNode): node is StudyStepFlo
   return node.type === "studyStep";
 }
 
+export function isSubtopicFlowNode(node: RoadmapFlowNode): node is SubtopicFlowNode {
+  return node.type === "subtopic";
+}
+
+function computeExpandedBranchHeight(parentHeight: number, stepCount: number): number {
+  if (stepCount <= 0) {
+    return parentHeight;
+  }
+  return (
+    parentHeight +
+    SUBTOPIC_BRANCH_TOP_GAP +
+    stepCount * SUBTOPIC_NODE_HEIGHT +
+    Math.max(0, stepCount - 1) * SUBTOPIC_VERTICAL_GAP
+  );
+}
+
 function createRoadmapEdge(
   id: string,
   source: string,
   target: string,
+  edgeKind: RoadmapEdgeKind,
+  options?: {
+    sourceHandle?: string;
+    targetHandle?: string;
+    borderRadius?: number;
+    offset?: number;
+  },
 ): RoadmapFlowEdge {
   return {
     id,
     type: "smoothstep",
     source,
     target,
+    ...(options?.sourceHandle ? { sourceHandle: options.sourceHandle } : {}),
+    ...(options?.targetHandle ? { targetHandle: options.targetHandle } : {}),
     selectable: false,
     focusable: false,
     pathOptions: {
-      borderRadius: CONNECTOR_BORDER_RADIUS,
-      offset: CONNECTOR_OFFSET,
+      borderRadius: options?.borderRadius ?? CONNECTOR_BORDER_RADIUS,
+      offset: options?.offset ?? CONNECTOR_OFFSET,
     },
     data: {
       traceState: "idle",
+      edgeKind,
     },
+  };
+}
+
+function buildExpandedSubtopicElements(
+  internalPath: TopicInternalPath,
+  topicTitle: string,
+  parentPosition: { x: number; y: number },
+  parentHeight: number,
+): { nodes: SubtopicFlowNode[]; edges: RoadmapFlowEdge[] } {
+  const nodes: SubtopicFlowNode[] = internalPath.steps.map((step, index) => {
+    const x = parentPosition.x + SUBTOPIC_INDENT;
+    const y =
+      parentPosition.y +
+      parentHeight +
+      SUBTOPIC_BRANCH_TOP_GAP +
+      index * (SUBTOPIC_NODE_HEIGHT + SUBTOPIC_VERTICAL_GAP);
+
+    const problemLabel = step.questionCount === 1 ? "1 problem" : `${step.questionCount} problems`;
+    const studyOrderSuffix = internalPath.isMultiStep
+      ? ", suggested study order, non-blocking"
+      : "";
+
+    return {
+      id: step.id,
+      type: "subtopic",
+      position: { x, y },
+      initialWidth: SUBTOPIC_NODE_WIDTH,
+      initialHeight: SUBTOPIC_NODE_HEIGHT,
+      sourcePosition: Position.Bottom,
+      targetPosition: Position.Left,
+      zIndex: 2,
+      ariaLabel: `${topicTitle} subtopic ${step.order} of ${step.totalSteps}: ${step.title}, ${step.practiceRangeLabel}, ${problemLabel}${studyOrderSuffix}`,
+      data: {
+        step,
+        parentNodeId: internalPath.parentNodeId,
+        topicTitle,
+        isMultiStep: internalPath.isMultiStep,
+        traceState: "idle",
+      },
+    };
+  });
+
+  const branchEdges = internalPath.branchEdges.map((edge) =>
+    createRoadmapEdge(edge.id, edge.sourceId, edge.targetId, "subtopic-branch", {
+      sourceHandle: "branch-out",
+      targetHandle: "branch-in",
+      borderRadius: 8,
+      offset: 6,
+    }),
+  );
+
+  const internalStudyEdges = internalPath.studyPathEdges.map((edge) =>
+    createRoadmapEdge(edge.id, edge.sourceId, edge.targetId, "internal-study-path", {
+      sourceHandle: "study-out",
+      targetHandle: "study-in",
+      borderRadius: 6,
+      offset: 4,
+    }),
+  );
+
+  return {
+    nodes,
+    edges: [...branchEdges, ...internalStudyEdges],
   };
 }
 
@@ -111,6 +239,7 @@ export async function layoutDependencyRoadmap(
   topics: TopicDetail[],
   prerequisiteEdges: readonly PrerequisiteEdge[],
   recommendedTopicId?: string,
+  expandedTopicIds: ReadonlySet<string> = new Set(),
 ): Promise<RoadmapLayoutResult> {
   const topicIds = new Set(topics.map((topic) => topic.id));
   const topicsByRegion = new Map<RegionName, TopicDetail[]>();
@@ -122,6 +251,13 @@ export async function layoutDependencyRoadmap(
     const group = topicsByRegion.get(topic.region);
     if (group) {
       group.push(topic);
+    }
+  }
+
+  const expandedPathsByTopicId = new Map<string, TopicInternalPath>();
+  for (const topic of topics) {
+    if (expandedTopicIds.has(topic.id)) {
+      expandedPathsByTopicId.set(topic.id, buildTopicInternalPath(topic));
     }
   }
 
@@ -154,11 +290,16 @@ export async function layoutDependencyRoadmap(
         "elk.spacing.nodeNode": "36",
         "elk.layered.spacing.nodeNodeBetweenLayers": "72",
       },
-      children: entry.topics.map((topic) => ({
-        id: topic.id,
-        width: TOPIC_NODE_WIDTH,
-        height: TOPIC_NODE_HEIGHT,
-      })),
+      children: entry.topics.map((topic) => {
+        const expandedPath = expandedPathsByTopicId.get(topic.id);
+        return {
+          id: topic.id,
+          width: expandedPath ? EXPANDED_BRANCH_WIDTH : TOPIC_NODE_WIDTH,
+          height: expandedPath
+            ? computeExpandedBranchHeight(TOPIC_NODE_HEIGHT, expandedPath.steps.length)
+            : TOPIC_NODE_HEIGHT,
+        };
+      }),
     })),
     edges: validEdges.map((edge) => ({
       id: getPrerequisiteEdgeId(edge),
@@ -216,36 +357,61 @@ export async function layoutDependencyRoadmap(
     }
   }
 
+  const subtopicNodes: SubtopicFlowNode[] = [];
+  const subtopicEdges: RoadmapFlowEdge[] = [];
+
   const topicNodes: TopicFlowNode[] = topics.map((topic) => {
+    const position = topicPositions.get(topic.id) ?? { x: 0, y: 0 };
     const isRecommended = topic.id === recommendedTopicId;
+    const expandedPath = expandedPathsByTopicId.get(topic.id);
+    const isExpanded = Boolean(expandedPath);
     const recommendedSuffix = isRecommended ? ", recommended next" : "";
+    const expandedSuffix = isExpanded ? ", expanded" : "";
+
+    if (expandedPath) {
+      const elements = buildExpandedSubtopicElements(
+        expandedPath,
+        topic.title,
+        position,
+        TOPIC_NODE_HEIGHT,
+      );
+      subtopicNodes.push(...elements.nodes);
+      subtopicEdges.push(...elements.edges);
+    }
 
     return {
       id: topic.id,
       type: "topic",
-      position: topicPositions.get(topic.id) ?? { x: 0, y: 0 },
+      position,
       initialWidth: TOPIC_NODE_WIDTH,
       initialHeight: TOPIC_NODE_HEIGHT,
       sourcePosition: Position.Right,
       targetPosition: Position.Left,
       zIndex: 1,
-      ariaLabel: `${topic.title} topic in ${topic.region}, ${topic.questionCount} problems${recommendedSuffix}`,
+      ariaLabel: `${topic.title} topic in ${topic.region}, ${topic.questionCount} problems${recommendedSuffix}${expandedSuffix}`,
       data: {
         topic,
         isRecommended,
+        isExpanded,
+        hasInternalStudyPath: topic.subtopics.length > 1,
         traceState: "idle",
         prerequisiteDepth: null,
       },
     };
   });
 
-  const edges: RoadmapFlowEdge[] = validEdges.map((edge) =>
-    createRoadmapEdge(getPrerequisiteEdgeId(edge), edge.prerequisiteTopicId, edge.topicId),
+  const prerequisiteFlowEdges: RoadmapFlowEdge[] = validEdges.map((edge) =>
+    createRoadmapEdge(
+      getPrerequisiteEdgeId(edge),
+      edge.prerequisiteTopicId,
+      edge.topicId,
+      "prerequisite",
+    ),
   );
 
   return {
-    nodes: [...regionNodes, ...topicNodes],
-    edges,
+    nodes: [...regionNodes, ...topicNodes, ...subtopicNodes],
+    edges: [...prerequisiteFlowEdges, ...subtopicEdges],
   };
 }
 
@@ -253,11 +419,14 @@ export async function layoutDependencyRoadmap(
  * Deterministic 6-column serpentine layout for the 26-step linear study sequence.
  * ELK's layered algorithm stretches a 26-node linear chain into 26 columns; wrapping
  * into alternating rows preserves reading legibility, zero crossings, and ~16:9 framing.
+ * When steps are expanded, their serpentine row grows dynamically so subsequent rows
+ * shift cleanly downward without overlap.
  */
 export function layoutStudyPathRoadmap(
   studyPath: StudyPath,
   recommendedStepId?: string,
   allTopics?: readonly TopicDetail[],
+  expandedTopicIds: ReadonlySet<string> = new Set(),
 ): RoadmapLayoutResult {
   const topicTitleById = new Map<string, string>();
   for (const step of studyPath.steps) {
@@ -270,6 +439,35 @@ export function layoutStudyPathRoadmap(
   }
 
   const totalSteps = studyPath.steps.length;
+  const rowCount = Math.ceil(totalSteps / STUDY_PATH_COLUMNS);
+  const internalPathByStepId = new Map<string, TopicInternalPath>();
+  const rowHeights = new Array<number>(rowCount).fill(STUDY_STEP_NODE_HEIGHT);
+
+  studyPath.steps.forEach((step, index) => {
+    const internalPath = buildTopicInternalPath(step.topic, step.questions, step.id);
+    internalPathByStepId.set(step.id, internalPath);
+
+    if (expandedTopicIds.has(step.topicId)) {
+      const row = Math.floor(index / STUDY_PATH_COLUMNS);
+      const branchHeight = computeExpandedBranchHeight(
+        STUDY_STEP_NODE_HEIGHT,
+        internalPath.steps.length,
+      );
+      if (branchHeight > rowHeights[row]) {
+        rowHeights[row] = branchHeight;
+      }
+    }
+  });
+
+  const rowYOffsets: number[] = [];
+  let currentY = STUDY_PATH_PADDING;
+  for (let row = 0; row < rowCount; row += 1) {
+    rowYOffsets.push(currentY);
+    currentY += rowHeights[row] + STUDY_PATH_ROW_GAP;
+  }
+
+  const subtopicNodes: SubtopicFlowNode[] = [];
+  const subtopicEdges: RoadmapFlowEdge[] = [];
 
   const nodes: StudyStepFlowNode[] = studyPath.steps.map((step, index) => {
     const row = Math.floor(index / STUDY_PATH_COLUMNS);
@@ -278,7 +476,7 @@ export function layoutStudyPathRoadmap(
     const col = isLeftToRight ? colInRow : STUDY_PATH_COLUMNS - 1 - colInRow;
 
     const x = STUDY_PATH_PADDING + col * (STUDY_STEP_NODE_WIDTH + STUDY_PATH_COL_GAP);
-    const y = STUDY_PATH_PADDING + row * (STUDY_STEP_NODE_HEIGHT + STUDY_PATH_ROW_GAP);
+    const y = rowYOffsets[row] ?? STUDY_PATH_PADDING;
 
     const targetPosition =
       index === 0
@@ -301,6 +499,20 @@ export function layoutStudyPathRoadmap(
             : Position.Left;
 
     const isRecommended = step.id === recommendedStepId;
+    const internalPath = internalPathByStepId.get(step.id)!;
+    const isExpanded = expandedTopicIds.has(step.topicId);
+
+    if (isExpanded) {
+      const elements = buildExpandedSubtopicElements(
+        internalPath,
+        step.topic.title,
+        { x, y },
+        STUDY_STEP_NODE_HEIGHT,
+      );
+      subtopicNodes.push(...elements.nodes);
+      subtopicEdges.push(...elements.edges);
+    }
+
     const dependencyLabels = (step.returnRecommendation?.prerequisiteTopicIds ?? [])
       .map((topicId) => topicTitleById.get(topicId))
       .filter((title): title is string => Boolean(title));
@@ -315,6 +527,7 @@ export function layoutStudyPathRoadmap(
         ? `, after problem ${step.returnRecommendation.recommendedAfterPracticeNumber} ${dependencyLabels.join(", ")}`
         : "";
     const recommendedSuffix = isRecommended ? ", recommended next" : "";
+    const expandedSuffix = isExpanded ? ", expanded" : "";
 
     return {
       id: step.id,
@@ -325,22 +538,25 @@ export function layoutStudyPathRoadmap(
       sourcePosition,
       targetPosition,
       zIndex: 1,
-      ariaLabel: `Step ${step.stepNumber}, ${titlePrefix}, ${rangeLabel}, ${step.topic.region}${dependencySuffix}${recommendedSuffix}`,
+      ariaLabel: `Step ${step.stepNumber}, ${titlePrefix}, ${rangeLabel}, ${step.topic.region}${dependencySuffix}${recommendedSuffix}${expandedSuffix}`,
       data: {
         step,
         isRecommended,
+        isExpanded,
+        subtopicCount: internalPath.steps.length,
+        hasInternalStudyPath: internalPath.isMultiStep,
         traceState: "idle",
         dependencyLabels,
       },
     };
   });
 
-  const edges: RoadmapFlowEdge[] = studyPath.edges.map((edge) =>
-    createRoadmapEdge(edge.id, edge.fromStepId, edge.toStepId),
+  const studyPathFlowEdges: RoadmapFlowEdge[] = studyPath.edges.map((edge) =>
+    createRoadmapEdge(edge.id, edge.fromStepId, edge.toStepId, "study-path"),
   );
 
   return {
-    nodes,
-    edges,
+    nodes: [...nodes, ...subtopicNodes],
+    edges: [...studyPathFlowEdges, ...subtopicEdges],
   };
 }
