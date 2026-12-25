@@ -276,9 +276,16 @@ describe("roadmap study path layout", () => {
     expect(subtopicNodes).toHaveLength(7 + 3 + 1);
 
     // Dynamic programming exposes all 7 groups in exact vertical top-to-bottom order
+    // and interleaved immediately after topic-25 for natural keyboard Tab order
+    const dpTopicIndex = expanded.nodes.findIndex((node) => node.id === "topic-25");
+    expect(dpTopicIndex).toBeGreaterThanOrEqual(0);
+    const followingSeven = expanded.nodes.slice(dpTopicIndex + 1, dpTopicIndex + 8);
+    expect(followingSeven.every(isSubtopicFlowNode)).toBe(true);
+
     const dpSubtopics = subtopicNodes
       .filter((node) => node.data.step.topicId === "topic-25")
       .sort((a, b) => a.position.y - b.position.y);
+    expect(dpSubtopics.map((node) => node.id)).toEqual(followingSeven.map((node) => node.id));
     expect(dpSubtopics.map((node) => node.data.step.title)).toEqual([
       "Linear states",
       "Grid paths",
@@ -435,5 +442,23 @@ describe("roadmap study path layout", () => {
     );
     const row1Step = stepNodes.find((n) => n.id === "study-step-7")!;
     expect(row1Step.position.y).toBeGreaterThan(row0SubtopicsMaxY);
+
+    // Expanding serpentine turn-around steps (Step 6 on right edge, Step 12 on left edge)
+    // routes their outgoing connectors laterally around subtopics instead of through them
+    const turnExpanded = layoutStudyPathRoadmap(
+      studyPath,
+      recommended?.stepId,
+      curriculum.topics,
+      new Set(["topic-6", "topic-11"]),
+    );
+    const turnSteps = turnExpanded.nodes.filter(
+      (node): node is StudyStepFlowNode => node.type === "studyStep",
+    );
+    const step6 = turnSteps.find((n) => n.id === "study-step-6")!;
+    const step12 = turnSteps.find((n) => n.id === "study-step-12")!;
+    expect(step6.data.step.topicId).toBe("topic-6");
+    expect(step12.data.step.topicId).toBe("topic-11");
+    expect(step6.sourcePosition).toBe(Position.Right);
+    expect(step12.sourcePosition).toBe(Position.Left);
   });
 });

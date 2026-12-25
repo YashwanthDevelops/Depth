@@ -1,8 +1,6 @@
 "use client";
 
-import type { KeyboardEvent, MouseEvent } from "react";
-import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { ChevronDown, ChevronUp, Layers, ListTree } from "lucide-react";
+import type { NodeProps } from "@xyflow/react";
 import { formatCount, formatTopicNumber } from "@/components/curriculum/curriculum-badges";
 import {
   TOPIC_NODE_HEIGHT,
@@ -12,6 +10,8 @@ import {
 import { cn } from "@/lib/utils";
 import { useRoadmapInteraction } from "./roadmap-interaction-context";
 import {
+  BranchExpandToggle,
+  BranchOutHandle,
   PriorSolvesBadge,
   RecommendedNextCue,
   RoadmapNodeHalo,
@@ -39,43 +39,13 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
   const isActiveHighlight = isTraceActive || isSelectedIdle;
   const isHighlightedHandle = isActiveHighlight || isPrerequisite;
 
-  const handleToggleClick = (event: MouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation();
-    onToggleExpandTopic(topic.id, topic.id);
-  };
-
-  const handleToggleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.stopPropagation();
-    }
-  };
-
-  const toggleActionLabel = isExpanded
-    ? hasInternalStudyPath
-      ? "Collapse path"
-      : "Collapse subtopic"
-    : hasInternalStudyPath
-      ? `Explore path (${topic.subtopics.length})`
-      : "Inspect subtopic";
-
   return (
     <div className="relative">
       <RoadmapNodeHandles isHighlighted={isHighlightedHandle} isDimmed={isDimmed} />
-      <Handle
-        id="branch-out"
-        type="source"
-        position={Position.Bottom}
-        isConnectable={false}
-        style={{ left: 12 }}
-        className={cn(
-          "!h-2 !w-2 !border !transition-colors !duration-150 motion-reduce:!transition-none",
-          !isExpanded && "pointer-events-none !opacity-0",
-          isActiveHighlight
-            ? "!border-ink-primary !bg-ink-primary"
-            : isDimmed
-              ? "!border-neutral-800 !bg-neutral-950"
-              : "!border-neutral-600 !bg-neutral-900",
-        )}
+      <BranchOutHandle
+        isExpanded={isExpanded}
+        isHighlighted={isActiveHighlight}
+        isDimmed={isDimmed}
       />
       <RoadmapNodeHalo
         isActive={isActiveHighlight}
@@ -138,35 +108,15 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
             <PriorSolvesBadge count={topic.priorReviewCount} />
           </div>
 
-          <button
-            type="button"
-            data-testid={`topic-expand-toggle-${topic.id}`}
-            data-expand-toggle-for={topic.id}
-            aria-expanded={isExpanded}
-            aria-label={`${isExpanded ? "Collapse" : "Expand"} ${topic.title} subtopics`}
-            onClick={handleToggleClick}
-            onKeyDown={handleToggleKeyDown}
-            className={cn(
-              "nodrag nopan flex h-7 w-full cursor-pointer items-center justify-between rounded-md border px-2.5 text-[11px] font-medium transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
-              isExpanded
-                ? "border-neutral-600 bg-neutral-900/90 text-ink-primary hover:border-neutral-400"
-                : "border-neutral-800/90 bg-[#0B0B0B] text-ink-secondary hover:border-neutral-600 hover:text-ink-primary",
-            )}
-          >
-            <span className="inline-flex items-center gap-1.5 truncate">
-              {hasInternalStudyPath ? (
-                <ListTree className="h-3 w-3 shrink-0 text-ink-secondary" aria-hidden="true" />
-              ) : (
-                <Layers className="h-3 w-3 shrink-0 text-ink-secondary" aria-hidden="true" />
-              )}
-              <span className="truncate">{toggleActionLabel}</span>
-            </span>
-            {isExpanded ? (
-              <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            )}
-          </button>
+          <BranchExpandToggle
+            testId={`topic-expand-toggle-${topic.id}`}
+            anchorNodeId={topic.id}
+            ariaLabel={`${isExpanded ? "Collapse" : "Expand"} ${topic.title} subtopics`}
+            isExpanded={isExpanded}
+            hasInternalStudyPath={hasInternalStudyPath}
+            subtopicCount={topic.subtopics.length}
+            onToggle={() => onToggleExpandTopic(topic.id, topic.id)}
+          />
         </div>
       </div>
     </div>

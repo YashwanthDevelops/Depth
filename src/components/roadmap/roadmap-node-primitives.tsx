@@ -1,12 +1,37 @@
 "use client";
 
+import type { KeyboardEvent, MouseEvent } from "react";
 import { Handle, Position } from "@xyflow/react";
-import { ArrowRight, RotateCcw } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  Layers,
+  ListTree,
+  RotateCcw,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { ROADMAP_HANDLE_IDS } from "@/lib/roadmap/layout";
 import { cn } from "@/lib/utils";
 
 const RING_RADIUS = 18;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+export function getRoadmapHandleClassName(
+  isHighlighted: boolean,
+  isDimmed: boolean,
+  size: "sm" | "md" = "md",
+): string {
+  return cn(
+    size === "sm" ? "!h-1.5 !w-1.5" : "!h-2 !w-2",
+    "!border !transition-colors !duration-150 motion-reduce:!transition-none",
+    isHighlighted
+      ? "!border-ink-primary !bg-ink-primary"
+      : isDimmed
+        ? "!border-neutral-800 !bg-neutral-950"
+        : "!border-neutral-600 !bg-neutral-900",
+  );
+}
 
 export function RoadmapNodeHandles({
   targetPosition = Position.Left,
@@ -19,14 +44,7 @@ export function RoadmapNodeHandles({
   isHighlighted: boolean;
   isDimmed: boolean;
 }) {
-  const handleClassName = cn(
-    "!h-2 !w-2 !border !transition-colors !duration-150 motion-reduce:!transition-none",
-    isHighlighted
-      ? "!border-ink-primary !bg-ink-primary"
-      : isDimmed
-        ? "!border-neutral-800 !bg-neutral-950"
-        : "!border-neutral-600 !bg-neutral-900",
-  );
+  const handleClassName = getRoadmapHandleClassName(isHighlighted, isDimmed);
 
   return (
     <>
@@ -43,6 +61,105 @@ export function RoadmapNodeHandles({
         className={handleClassName}
       />
     </>
+  );
+}
+
+export function BranchOutHandle({
+  isExpanded,
+  isHighlighted,
+  isDimmed,
+}: {
+  isExpanded: boolean;
+  isHighlighted: boolean;
+  isDimmed: boolean;
+}) {
+  return (
+    <Handle
+      id={ROADMAP_HANDLE_IDS.branchOut}
+      type="source"
+      position={Position.Bottom}
+      isConnectable={false}
+      style={{ left: 12 }}
+      className={cn(
+        getRoadmapHandleClassName(isHighlighted, isDimmed),
+        !isExpanded && "pointer-events-none !opacity-0",
+      )}
+    />
+  );
+}
+
+export function BranchExpandToggle({
+  testId,
+  anchorNodeId,
+  ariaLabel,
+  isExpanded,
+  hasInternalStudyPath,
+  subtopicCount,
+  onToggle,
+}: {
+  testId: string;
+  anchorNodeId: string;
+  ariaLabel: string;
+  isExpanded: boolean;
+  hasInternalStudyPath: boolean;
+  subtopicCount: number;
+  onToggle: () => void;
+}) {
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    onToggle();
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.stopPropagation();
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      data-expand-toggle-for={anchorNodeId}
+      aria-expanded={isExpanded}
+      aria-label={ariaLabel}
+      onClick={handleClick}
+      onKeyDown={handleKeyDown}
+      className={cn(
+        "nodrag nopan flex h-7 w-full cursor-pointer items-center justify-between rounded-md border px-2.5 text-[11px] font-medium transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
+        isExpanded
+          ? "border-neutral-600 bg-neutral-900/90 text-ink-primary hover:border-neutral-400"
+          : "border-neutral-800/90 bg-[#0B0B0B] text-ink-secondary hover:border-neutral-600 hover:text-ink-primary",
+      )}
+    >
+      <span className="inline-flex items-center gap-1.5 truncate">
+        {hasInternalStudyPath ? (
+          <ListTree className="h-3 w-3 shrink-0 text-ink-secondary" aria-hidden="true" />
+        ) : (
+          <Layers className="h-3 w-3 shrink-0 text-ink-secondary" aria-hidden="true" />
+        )}
+        <span className="truncate">
+          {isExpanded ? (
+            hasInternalStudyPath ? (
+              "Collapse path"
+            ) : (
+              "Collapse subtopic"
+            )
+          ) : hasInternalStudyPath ? (
+            <>
+              Explore path <span className="font-mono">({subtopicCount})</span>
+            </>
+          ) : (
+            "Inspect subtopic"
+          )}
+        </span>
+      </span>
+      {isExpanded ? (
+        <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      ) : (
+        <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      )}
+    </button>
   );
 }
 

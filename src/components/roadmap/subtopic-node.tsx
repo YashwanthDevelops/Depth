@@ -3,12 +3,17 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { formatCount, formatTopicNumber } from "@/components/curriculum/curriculum-badges";
 import {
+  ROADMAP_HANDLE_IDS,
   SUBTOPIC_NODE_HEIGHT,
   SUBTOPIC_NODE_WIDTH,
   type SubtopicFlowNode,
 } from "@/lib/roadmap/layout";
 import { cn } from "@/lib/utils";
-import { PriorSolvesBadge } from "./roadmap-node-primitives";
+import {
+  getRoadmapHandleClassName,
+  PriorSolvesBadge,
+  RoadmapNodeHalo,
+} from "./roadmap-node-primitives";
 
 export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
   const { step, parentNodeId, isMultiStep, traceState } = data;
@@ -24,22 +29,15 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
   const hasIncomingInternalEdge = isMultiStep && step.order > 1;
   const hasOutgoingInternalEdge = isMultiStep && step.order < step.totalSteps;
 
-  const branchHandleClassName = cn(
-    "!h-2 !w-2 !border !transition-colors !duration-150 motion-reduce:!transition-none",
-    isHighlighted || isSibling
-      ? "!border-ink-primary !bg-ink-primary"
-      : isDimmed
-        ? "!border-neutral-800 !bg-neutral-950"
-        : "!border-neutral-600 !bg-neutral-900",
+  const branchHandleClassName = getRoadmapHandleClassName(
+    isHighlighted || isSibling,
+    isDimmed,
+    "md",
   );
-
-  const internalHandleClassName = cn(
-    "!h-1.5 !w-1.5 !border !transition-colors !duration-150 motion-reduce:!transition-none",
-    isHighlighted || isSibling
-      ? "!border-ink-primary !bg-ink-primary"
-      : isDimmed
-        ? "!border-neutral-800 !bg-neutral-950"
-        : "!border-neutral-500 !bg-neutral-900",
+  const internalHandleClassName = getRoadmapHandleClassName(
+    isHighlighted || isSibling,
+    isDimmed,
+    "sm",
   );
 
   return (
@@ -48,28 +46,29 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
         <div
           data-testid={`internal-path-label-${parentNodeId}`}
           aria-hidden="true"
+          style={{ maxWidth: SUBTOPIC_NODE_WIDTH }}
           className={cn(
-            "pointer-events-none absolute -top-6 left-0 flex items-center gap-1.5 whitespace-nowrap text-[10px] font-medium uppercase tracking-[0.12em] transition-opacity duration-150 motion-reduce:transition-none",
+            "pointer-events-none absolute -top-6 left-0 flex items-center gap-1.5 truncate text-[10px] font-medium uppercase tracking-[0.11em] transition-opacity duration-150 motion-reduce:transition-none",
             isDimmed ? "text-neutral-600 opacity-50" : "text-ink-secondary",
           )}
         >
-          <span>Internal study path</span>
+          <span>Study path</span>
           <span aria-hidden="true">·</span>
-          <span className="normal-case tracking-normal text-neutral-500">
-            Suggested order, non-blocking
+          <span className="truncate normal-case tracking-normal text-neutral-500">
+            Non-blocking order
           </span>
         </div>
       )}
 
       <Handle
-        id="branch-in"
+        id={ROADMAP_HANDLE_IDS.branchIn}
         type="target"
         position={Position.Left}
         isConnectable={false}
         className={branchHandleClassName}
       />
       <Handle
-        id="study-in"
+        id={ROADMAP_HANDLE_IDS.studyIn}
         type="target"
         position={Position.Top}
         isConnectable={false}
@@ -79,7 +78,7 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
         )}
       />
       <Handle
-        id="study-out"
+        id={ROADMAP_HANDLE_IDS.studyOut}
         type="source"
         position={Position.Bottom}
         isConnectable={false}
@@ -87,6 +86,11 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
           internalHandleClassName,
           !hasOutgoingInternalEdge && "pointer-events-none !opacity-0",
         )}
+      />
+      <RoadmapNodeHalo
+        isActive={isHighlighted}
+        isRecommended={false}
+        isDimmed={isDimmed}
       />
 
       <div

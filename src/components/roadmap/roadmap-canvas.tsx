@@ -13,7 +13,6 @@ import {
   Background,
   BackgroundVariant,
   Controls,
-  MarkerType,
   Panel,
   ReactFlow,
   useReactFlow,
@@ -38,8 +37,6 @@ import {
   isTopicFlowNode,
   layoutDependencyRoadmap,
   layoutStudyPathRoadmap,
-  STUDY_STEP_NODE_HEIGHT,
-  STUDY_STEP_NODE_WIDTH,
   TOPIC_NODE_HEIGHT,
   TOPIC_NODE_WIDTH,
   type EdgeTraceState,
@@ -55,6 +52,7 @@ import {
 } from "@/lib/roadmap/layout";
 import { DependencyEdge } from "./dependency-edge";
 import { RegionNode } from "./region-node";
+import { styleRoadmapEdge } from "./roadmap-edge-styles";
 import { RoadmapInteractionProvider } from "./roadmap-interaction-context";
 import {
   getRoadmapTabId,
@@ -76,10 +74,8 @@ interface RoadmapCanvasProps {
   recommendedTopicId: string | null;
   recommendedStepId: string | null;
   selectedTopicId: string | null;
-  selectedSubtopicId: string | null;
   expandedTopicIds: ReadonlySet<string>;
   onSelectTopic: (topicId: string | null) => void;
-  onSelectSubtopic: (topicId: string, subtopicId: string) => void;
   onToggleExpandTopic: (topicId: string) => void;
 }
 
@@ -87,7 +83,6 @@ interface BranchCameraRequest {
   seq: number;
   mode: RoadmapViewMode;
   anchorNodeId: string;
-  topicId: string;
   action: "expand" | "collapse";
   restoreToggleFocus: boolean;
 }
@@ -103,132 +98,16 @@ const edgeTypes: EdgeTypes = {
   smoothstep: DependencyEdge,
 };
 
-interface EdgeVisualStyle {
-  zIndex: number;
-  stroke: string;
-  strokeWidth: number;
-  opacity: number;
-  strokeDasharray?: string;
-  markerColor?: string;
-  markerSize?: number;
-}
-
-const EDGE_TRACE_STYLES: Readonly<
-  Record<RoadmapEdgeKind, Readonly<Record<EdgeTraceState, EdgeVisualStyle>>>
-> = {
-  prerequisite: {
-    idle: {
-      zIndex: 0,
-      stroke: "#404040",
-      strokeWidth: 1.5,
-      opacity: 1,
-      markerColor: "#525252",
-      markerSize: 14,
-    },
-    traced: {
-      zIndex: 2,
-      stroke: "#FAFAFA",
-      strokeWidth: 2.25,
-      opacity: 1,
-      markerColor: "#FAFAFA",
-      markerSize: 16,
-    },
-    dimmed: {
-      zIndex: 0,
-      stroke: "#1F1F1F",
-      strokeWidth: 1.25,
-      opacity: 0.45,
-      markerColor: "#262626",
-      markerSize: 14,
-    },
-  },
-  "study-path": {
-    idle: {
-      zIndex: 0,
-      stroke: "#404040",
-      strokeWidth: 1.5,
-      opacity: 1,
-      markerColor: "#525252",
-      markerSize: 14,
-    },
-    traced: {
-      zIndex: 2,
-      stroke: "#FAFAFA",
-      strokeWidth: 2.25,
-      opacity: 1,
-      markerColor: "#FAFAFA",
-      markerSize: 16,
-    },
-    dimmed: {
-      zIndex: 0,
-      stroke: "#1F1F1F",
-      strokeWidth: 1.25,
-      opacity: 0.45,
-      markerColor: "#262626",
-      markerSize: 14,
-    },
-  },
-  "subtopic-branch": {
-    idle: {
-      zIndex: 0,
-      stroke: "#383838",
-      strokeWidth: 1.25,
-      opacity: 0.95,
-    },
-    traced: {
-      zIndex: 2,
-      stroke: "#D4D4D4",
-      strokeWidth: 1.75,
-      opacity: 1,
-    },
-    dimmed: {
-      zIndex: 0,
-      stroke: "#1F1F1F",
-      strokeWidth: 1.25,
-      opacity: 0.35,
-    },
-  },
-  "internal-study-path": {
-    idle: {
-      zIndex: 1,
-      stroke: "#525252",
-      strokeWidth: 1.5,
-      strokeDasharray: "3 3",
-      opacity: 0.95,
-      markerColor: "#525252",
-      markerSize: 11,
-    },
-    traced: {
-      zIndex: 3,
-      stroke: "#FAFAFA",
-      strokeWidth: 1.75,
-      strokeDasharray: "3 3",
-      opacity: 1,
-      markerColor: "#FAFAFA",
-      markerSize: 12,
-    },
-    dimmed: {
-      zIndex: 0,
-      stroke: "#262626",
-      strokeWidth: 1.25,
-      strokeDasharray: "3 3",
-      opacity: 0.35,
-      markerColor: "#262626",
-      markerSize: 10,
-    },
-  },
-};
-
 type ActiveTrace =
   | {
       mode: "dependency";
-      activeId: string | null;
+      activeBranchNodeId: string | null;
       activeSubtopicNodeId: string | null;
       trace: PrerequisiteTrace;
     }
   | {
       mode: "study-path";
-      activeId: string | null;
+      activeBranchNodeId: string | null;
       activeSubtopicNodeId: string | null;
       trace: StudyPathTrace;
     };
@@ -260,7 +139,6 @@ function projectFlowNode(
   node: RoadmapFlowNode,
   activeTrace: ActiveTrace,
   selectedTopicId: string | null,
-  selectedSubtopicId: string | null,
   measured?: { width?: number; height?: number },
 ): RoadmapFlowNode {
   if (isTopicFlowNode(node) && activeTrace.mode === "dependency") {
@@ -284,7 +162,7 @@ function projectFlowNode(
     return {
       ...node,
       ...(measured ? { measured } : {}),
-      selected: node.data.topic.id === selectedTopicId && selectedSubtopicId === null,
+      selected: node.data.topic.id === selectedTopicId,
       data: {
         ...node.data,
         traceState,
@@ -310,7 +188,7 @@ function projectFlowNode(
     return {
       ...node,
       ...(measured ? { measured } : {}),
-      selected: node.data.step.topicId === selectedTopicId && selectedSubtopicId === null,
+      selected: node.data.step.topicId === selectedTopicId,
       data: {
         ...node.data,
         traceState,
@@ -321,10 +199,10 @@ function projectFlowNode(
   if (isSubtopicFlowNode(node)) {
     let traceState: SubtopicTraceState = "idle";
 
-    if (activeTrace.activeId) {
+    if (activeTrace.activeBranchNodeId) {
       if (activeTrace.activeSubtopicNodeId === node.id) {
         traceState = "active";
-      } else if (node.data.parentNodeId === activeTrace.activeId) {
+      } else if (node.data.parentNodeId === activeTrace.activeBranchNodeId) {
         traceState = "sibling";
       } else {
         traceState = "dimmed";
@@ -334,9 +212,7 @@ function projectFlowNode(
     return {
       ...node,
       ...(measured ? { measured } : {}),
-      selected:
-        node.data.step.topicId === selectedTopicId &&
-        node.data.step.subtopicId === selectedSubtopicId,
+      selected: false,
       data: {
         ...node.data,
         traceState,
@@ -351,12 +227,10 @@ function RoadmapViewportController({
   viewMode,
   activeLayout,
   branchCameraRequest,
-  onBranchCameraHandled,
 }: {
   viewMode: RoadmapViewMode;
   activeLayout: RoadmapLayoutResult;
   branchCameraRequest: BranchCameraRequest | null;
-  onBranchCameraHandled: (seq: number) => void;
 }) {
   const { fitView, setCenter, getZoom } = useReactFlow();
   const prefersReducedMotion = useReducedMotion();
@@ -407,7 +281,6 @@ function RoadmapViewportController({
     }
 
     handledSeqRef.current = seq;
-    onBranchCameraHandled(seq);
 
     const frameId = requestAnimationFrame(() => {
       const duration = prefersReducedMotion ? 0 : 200;
@@ -423,12 +296,8 @@ function RoadmapViewportController({
           duration,
         });
       } else {
-        const width = isStudyStepFlowNode(anchorNode)
-          ? STUDY_STEP_NODE_WIDTH
-          : TOPIC_NODE_WIDTH;
-        const height = isStudyStepFlowNode(anchorNode)
-          ? STUDY_STEP_NODE_HEIGHT
-          : TOPIC_NODE_HEIGHT;
+        const width = anchorNode.initialWidth ?? TOPIC_NODE_WIDTH;
+        const height = anchorNode.initialHeight ?? TOPIC_NODE_HEIGHT;
         const targetZoom = Math.min(Math.max(getZoom(), 0.55), 0.92);
 
         void setCenter(
@@ -458,7 +327,6 @@ function RoadmapViewportController({
     branchCameraRequest,
     fitView,
     getZoom,
-    onBranchCameraHandled,
     prefersReducedMotion,
     setCenter,
     viewMode,
@@ -478,10 +346,8 @@ export function RoadmapCanvas({
   recommendedTopicId,
   recommendedStepId,
   selectedTopicId,
-  selectedSubtopicId,
   expandedTopicIds,
   onSelectTopic,
-  onSelectSubtopic,
   onToggleExpandTopic,
 }: RoadmapCanvasProps) {
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
@@ -489,10 +355,8 @@ export function RoadmapCanvas({
   const [measuredById, setMeasuredById] = useState<
     ReadonlyMap<string, { width?: number; height?: number }>
   >(() => new Map());
-  const [expandedDependencyLayout, setExpandedDependencyLayout] = useState<{
-    key: string;
-    layout: RoadmapLayoutResult;
-  } | null>(null);
+  const [expandedDependencyLayout, setExpandedDependencyLayout] =
+    useState<RoadmapLayoutResult | null>(null);
   const [branchCameraRequest, setBranchCameraRequest] =
     useState<BranchCameraRequest | null>(null);
 
@@ -506,11 +370,12 @@ export function RoadmapCanvas({
   );
 
   useEffect(() => {
+    const requestId = ++layoutRequestIdRef.current;
+
     if (expandedTopicIds.size === 0) {
       return;
     }
 
-    const requestId = ++layoutRequestIdRef.current;
     let cancelled = false;
 
     void layoutDependencyRoadmap(
@@ -520,7 +385,7 @@ export function RoadmapCanvas({
       expandedTopicIds,
     ).then((layout) => {
       if (!cancelled && requestId === layoutRequestIdRef.current) {
-        setExpandedDependencyLayout({ key: expandedKey, layout });
+        setExpandedDependencyLayout(layout);
       }
     });
 
@@ -532,9 +397,7 @@ export function RoadmapCanvas({
   const activeDependencyLayout =
     expandedTopicIds.size === 0
       ? dependencyLayout
-      : expandedDependencyLayout?.key === expandedKey
-        ? expandedDependencyLayout.layout
-        : (expandedDependencyLayout?.layout ?? dependencyLayout);
+      : (expandedDependencyLayout ?? dependencyLayout);
 
   const activeStudyPathLayout = useMemo(
     () =>
@@ -552,12 +415,9 @@ export function RoadmapCanvas({
   const activeLayout =
     viewMode === "dependency" ? activeDependencyLayout : activeStudyPathLayout;
 
-  const { nodeTopicIdById, subtopicMetaById } = useMemo(() => {
+  const { nodeTopicIdById, subtopicParentById } = useMemo(() => {
     const topicMap = new Map<string, string>();
-    const subtopicMap = new Map<
-      string,
-      { topicId: string; subtopicId: string; parentNodeId: string }
-    >();
+    const parentMap = new Map<string, string>();
 
     for (const node of activeLayout.nodes) {
       const topicId = getFlowNodeTopicId(node);
@@ -565,15 +425,11 @@ export function RoadmapCanvas({
         topicMap.set(node.id, topicId);
       }
       if (isSubtopicFlowNode(node)) {
-        subtopicMap.set(node.id, {
-          topicId: node.data.step.topicId,
-          subtopicId: node.data.step.subtopicId,
-          parentNodeId: node.data.parentNodeId,
-        });
+        parentMap.set(node.id, node.data.parentNodeId);
       }
     }
 
-    return { nodeTopicIdById: topicMap, subtopicMetaById: subtopicMap };
+    return { nodeTopicIdById: topicMap, subtopicParentById: parentMap };
   }, [activeLayout.nodes]);
 
   const activeHoveredNodeId =
@@ -583,15 +439,17 @@ export function RoadmapCanvas({
   const tracedRawNodeId = activeHoveredNodeId ?? activeFocusedNodeId;
 
   const activeTrace = useMemo<ActiveTrace>(() => {
-    const subtopicMeta = tracedRawNodeId ? subtopicMetaById.get(tracedRawNodeId) : undefined;
-    const tracedParentNodeId = subtopicMeta ? subtopicMeta.parentNodeId : tracedRawNodeId;
-    const activeSubtopicNodeId = subtopicMeta ? tracedRawNodeId : null;
+    const tracedParentNodeId =
+      (tracedRawNodeId ? subtopicParentById.get(tracedRawNodeId) : undefined) ??
+      tracedRawNodeId;
+    const activeSubtopicNodeId =
+      tracedRawNodeId && subtopicParentById.has(tracedRawNodeId) ? tracedRawNodeId : null;
 
     if (viewMode === "dependency") {
       const trace = traceTopicPrerequisites(tracedParentNodeId, prerequisiteEdges);
       return {
         mode: "dependency",
-        activeId: trace.activeTopicId,
+        activeBranchNodeId: trace.activeTopicId,
         activeSubtopicNodeId,
         trace,
       };
@@ -600,24 +458,18 @@ export function RoadmapCanvas({
     const trace = traceStudyPathStep(tracedParentNodeId, studyPath.edges);
     return {
       mode: "study-path",
-      activeId: trace.activeStepId,
+      activeBranchNodeId: trace.activeStepId,
       activeSubtopicNodeId,
       trace,
     };
-  }, [prerequisiteEdges, studyPath.edges, subtopicMetaById, tracedRawNodeId, viewMode]);
+  }, [prerequisiteEdges, studyPath.edges, subtopicParentById, tracedRawNodeId, viewMode]);
 
   const nodes = useMemo<RoadmapFlowNode[]>(
     () =>
       activeLayout.nodes.map((node) =>
-        projectFlowNode(
-          node,
-          activeTrace,
-          selectedTopicId,
-          selectedSubtopicId,
-          measuredById.get(node.id),
-        ),
+        projectFlowNode(node, activeTrace, selectedTopicId, measuredById.get(node.id)),
       ),
-    [activeLayout.nodes, activeTrace, measuredById, selectedSubtopicId, selectedTopicId],
+    [activeLayout.nodes, activeTrace, measuredById, selectedTopicId],
   );
 
   const edges = useMemo<RoadmapFlowEdge[]>(
@@ -626,13 +478,15 @@ export function RoadmapCanvas({
         const edgeKind: RoadmapEdgeKind = edge.data?.edgeKind ?? "prerequisite";
         let traceState: EdgeTraceState = "idle";
 
-        if (activeTrace.activeId) {
+        if (activeTrace.activeBranchNodeId) {
           if (edgeKind === "subtopic-branch") {
-            traceState = edge.source === activeTrace.activeId ? "traced" : "dimmed";
-          } else if (edgeKind === "internal-study-path") {
-            const sourceMeta = subtopicMetaById.get(edge.source);
             traceState =
-              sourceMeta?.parentNodeId === activeTrace.activeId ? "traced" : "dimmed";
+              edge.source === activeTrace.activeBranchNodeId ? "traced" : "dimmed";
+          } else if (edgeKind === "internal-study-path") {
+            traceState =
+              subtopicParentById.get(edge.source) === activeTrace.activeBranchNodeId
+                ? "traced"
+                : "dimmed";
           } else {
             traceState = activeTrace.trace.tracedEdgeIds.has(edge.id)
               ? "traced"
@@ -640,45 +494,23 @@ export function RoadmapCanvas({
           }
         }
 
-        const edgeStyle = EDGE_TRACE_STYLES[edgeKind][traceState];
-
-        return {
-          ...edge,
-          zIndex: edgeStyle.zIndex,
-          style: {
-            stroke: edgeStyle.stroke,
-            strokeWidth: edgeStyle.strokeWidth,
-            opacity: edgeStyle.opacity,
-            ...(edgeStyle.strokeDasharray
-              ? { strokeDasharray: edgeStyle.strokeDasharray }
-              : {}),
-          },
-          markerEnd:
-            edgeStyle.markerColor && edgeStyle.markerSize
-              ? {
-                  type: MarkerType.ArrowClosed,
-                  color: edgeStyle.markerColor,
-                  width: edgeStyle.markerSize,
-                  height: edgeStyle.markerSize,
-                }
-              : undefined,
-          data: {
-            traceState,
-            edgeKind,
-          },
-        };
+        return styleRoadmapEdge(edge, edgeKind, traceState);
       }),
-    [activeLayout.edges, activeTrace, subtopicMetaById],
+    [activeLayout.edges, activeTrace, subtopicParentById],
   );
 
-  const handleToggleExpandWithFocus = useCallback(
+  const handleToggleExpandBranch = useCallback(
     (topicId: string, anchorNodeId: string) => {
       const willExpand = !expandedTopicIds.has(topicId);
+      const willCollapseAll = !willExpand && expandedTopicIds.size === 1;
       const activeEl = document.activeElement;
       const restoreToggleFocus =
         activeEl instanceof HTMLElement &&
         activeEl.dataset.expandToggleFor === anchorNodeId;
 
+      if (willCollapseAll) {
+        setExpandedDependencyLayout(null);
+      }
       onToggleExpandTopic(topicId);
 
       const seq = ++cameraSeqRef.current;
@@ -686,7 +518,6 @@ export function RoadmapCanvas({
         seq,
         mode: viewMode,
         anchorNodeId,
-        topicId,
         action: willExpand ? "expand" : "collapse",
         restoreToggleFocus,
       });
@@ -694,13 +525,9 @@ export function RoadmapCanvas({
     [expandedTopicIds, onToggleExpandTopic, viewMode],
   );
 
-  const handleBranchCameraHandled = useCallback((seq: number) => {
-    setBranchCameraRequest((current) => (current?.seq === seq ? null : current));
-  }, []);
-
   const interactionContextValue = useMemo(
-    () => ({ onToggleExpandTopic: handleToggleExpandWithFocus }),
-    [handleToggleExpandWithFocus],
+    () => ({ onToggleExpandTopic: handleToggleExpandBranch }),
+    [handleToggleExpandBranch],
   );
 
   const handleViewModeSwitch = useCallback(
@@ -719,7 +546,6 @@ export function RoadmapCanvas({
   const handleNodesChange: OnNodesChange<RoadmapFlowNode> = useCallback(
     (changes) => {
       let nextSelectedTopicId: string | undefined;
-      let nextSelectedSubtopic: { topicId: string; subtopicId: string } | undefined;
       const deselectedNodeIds = new Set<string>();
       const dimensionUpdates: Array<[string, { width?: number; height?: number }]> = [];
 
@@ -731,19 +557,6 @@ export function RoadmapCanvas({
         if (change.type !== "select") {
           continue;
         }
-        const subtopicMeta = subtopicMetaById.get(change.id);
-        if (subtopicMeta) {
-          if (change.selected) {
-            nextSelectedSubtopic = {
-              topicId: subtopicMeta.topicId,
-              subtopicId: subtopicMeta.subtopicId,
-            };
-          } else if (subtopicMeta.topicId === selectedTopicId) {
-            deselectedNodeIds.add(change.id);
-          }
-          continue;
-        }
-
         const topicId = nodeTopicIdById.get(change.id);
         if (!topicId) {
           continue;
@@ -770,52 +583,40 @@ export function RoadmapCanvas({
         });
       }
 
-      if (nextSelectedSubtopic !== undefined) {
-        onSelectSubtopic(nextSelectedSubtopic.topicId, nextSelectedSubtopic.subtopicId);
-        return;
-      }
-
       if (nextSelectedTopicId !== undefined) {
         onSelectTopic(nextSelectedTopicId);
         return;
       }
 
       if (selectedTopicId && deselectedNodeIds.size > 0) {
-        const currentTopicNodeIds: string[] = [];
-        for (const [nodeId, topicId] of nodeTopicIdById) {
-          if (topicId === selectedTopicId) {
-            currentTopicNodeIds.push(nodeId);
-          }
-        }
+        // Only parent topic / study-step nodes carry `selected: true`
+        const selectedParentNodeIds = activeLayout.nodes
+          .filter(
+            (node) =>
+              (isTopicFlowNode(node) && node.data.topic.id === selectedTopicId) ||
+              (isStudyStepFlowNode(node) && node.data.step.topicId === selectedTopicId),
+          )
+          .map((node) => node.id);
+
         if (
-          currentTopicNodeIds.length > 0 &&
-          currentTopicNodeIds.every((nodeId) => deselectedNodeIds.has(nodeId))
+          selectedParentNodeIds.length > 0 &&
+          selectedParentNodeIds.every((nodeId) => deselectedNodeIds.has(nodeId))
         ) {
           onSelectTopic(null);
         }
       }
     },
-    [
-      nodeTopicIdById,
-      onSelectSubtopic,
-      onSelectTopic,
-      selectedTopicId,
-      subtopicMetaById,
-    ],
+    [activeLayout.nodes, nodeTopicIdById, onSelectTopic, selectedTopicId],
   );
 
   const handleNodeClick: NodeMouseHandler<RoadmapFlowNode> = useCallback(
     (_event, node) => {
-      if (isSubtopicFlowNode(node)) {
-        onSelectSubtopic(node.data.step.topicId, node.data.step.subtopicId);
-        return;
-      }
       const topicId = getFlowNodeTopicId(node);
       if (topicId) {
         onSelectTopic(topicId);
       }
     },
-    [onSelectSubtopic, onSelectTopic],
+    [onSelectTopic],
   );
 
   const handleNodeMouseEnter: NodeMouseHandler<RoadmapFlowNode> = useCallback(
@@ -878,8 +679,10 @@ export function RoadmapCanvas({
       aria-labelledby={getRoadmapTabId(viewMode)}
       data-testid="roadmap-canvas"
       data-view-mode={viewMode}
-      data-traced-node={activeTrace.activeId ?? ""}
-      data-traced-topic={viewMode === "dependency" ? (activeTrace.activeId ?? "") : ""}
+      data-traced-node={activeTrace.activeBranchNodeId ?? ""}
+      data-traced-topic={
+        viewMode === "dependency" ? (activeTrace.activeBranchNodeId ?? "") : ""
+      }
       data-expanded-topics={expandedKey}
       className="relative h-full w-full bg-canvas"
       onPointerDownCapture={handlePointerDownCapture}
@@ -915,7 +718,6 @@ export function RoadmapCanvas({
             viewMode={viewMode}
             activeLayout={activeLayout}
             branchCameraRequest={branchCameraRequest}
-            onBranchCameraHandled={handleBranchCameraHandled}
           />
           <Background
             variant={BackgroundVariant.Dots}

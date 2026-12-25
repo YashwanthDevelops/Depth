@@ -67,7 +67,6 @@ export function DepthShell({
   const [roadmapViewMode, setRoadmapViewMode] = useState<RoadmapViewMode>("dependency");
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
-  const [selectedSubtopicId, setSelectedSubtopicId] = useState<string | null>(null);
   const [expandedTopicIds, setExpandedTopicIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -92,28 +91,21 @@ export function DepthShell({
       .filter((topic): topic is NonNullable<typeof topic> => Boolean(topic));
   }, [prerequisiteEdges, selectedTopic, topicById]);
 
-  const handleSelectTopic = useCallback((topicId: string | null) => {
-    setSelectedTopicId(topicId);
-    setSelectedSubtopicId(null);
-  }, []);
-
-  const handleSelectSubtopic = useCallback((topicId: string, subtopicId: string) => {
-    setSelectedTopicId(topicId);
-    setSelectedSubtopicId(subtopicId);
-  }, []);
-
   const handleToggleExpandTopic = useCallback((topicId: string) => {
+    let didExpand = false;
     setExpandedTopicIds((previous) => {
       const next = new Set(previous);
       if (next.has(topicId)) {
         next.delete(topicId);
       } else {
         next.add(topicId);
+        didExpand = true;
       }
       return next;
     });
-    setSelectedTopicId(topicId);
-    setSelectedSubtopicId(null);
+    if (didExpand) {
+      setSelectedTopicId(topicId);
+    }
   }, []);
 
   const panelTransition = prefersReducedMotion
@@ -248,10 +240,8 @@ export function DepthShell({
               recommendedTopicId={recommendedTopicId}
               recommendedStepId={recommendedStepId}
               selectedTopicId={selectedTopicId}
-              selectedSubtopicId={selectedSubtopicId}
               expandedTopicIds={expandedTopicIds}
-              onSelectTopic={handleSelectTopic}
-              onSelectSubtopic={handleSelectSubtopic}
+              onSelectTopic={setSelectedTopicId}
               onToggleExpandTopic={handleToggleExpandTopic}
             />
           ) : (
@@ -259,7 +249,7 @@ export function DepthShell({
               curriculum={curriculum}
               topicById={topicById}
               selectedTopicId={selectedTopicId}
-              onSelectTopic={handleSelectTopic}
+              onSelectTopic={setSelectedTopicId}
             />
           )}
         </main>
@@ -282,8 +272,7 @@ export function DepthShell({
                   topic={selectedTopic}
                   prerequisiteTopics={selectedPrerequisiteTopics}
                   topicById={topicById}
-                  selectedSubtopicId={selectedSubtopicId}
-                  onClose={() => handleSelectTopic(null)}
+                  onClose={() => setSelectedTopicId(null)}
                 />
               </motion.div>
             ) : (

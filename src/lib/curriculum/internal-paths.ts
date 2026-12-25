@@ -16,7 +16,6 @@ export interface InternalPathStep {
   questionCount: number;
   priorReviewCount: number;
   practiceRangeLabel: string;
-  questions: PracticeQuestion[];
 }
 
 export interface InternalPathEdge {
@@ -102,7 +101,6 @@ export function buildTopicInternalPath(
       practiceRangeLabel: formatPracticeRanges(
         questions.map((question) => question.practiceNumber),
       ),
-      questions,
     };
   });
 

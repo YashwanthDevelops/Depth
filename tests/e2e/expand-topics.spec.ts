@@ -34,13 +34,19 @@ async function readRenderedBoxes(page: Page, selector: string): Promise<DomRectB
   );
 }
 
+async function readViewportTransform(page: Page): Promise<string> {
+  return page
+    .locator(".react-flow__viewport")
+    .evaluate((element) => getComputedStyle(element).transform);
+}
+
 async function waitForReflowToSettle(page: Page): Promise<void> {
   // Wait for CSS transform transitions (180ms) and fitView animation (200ms) to settle
-  await page.waitForTimeout(320);
+  await page.waitForTimeout(350);
 }
 
 test.describe("Expand topics and explore internal learning paths", () => {
-  test("expands and collapses single- and multi-step topics, exposes all seven Dynamic Programming groups with non-blocking internal study paths, reflows adjacent branches without overlap, and retains focus", async ({
+  test("expands and collapses single- and multi-step topics, exposes all seven Dynamic Programming groups with non-blocking internal study paths, reflows adjacent branches without overlap, centers selection, and retains focus", async ({
     page,
   }) => {
     const runtimeErrors: string[] = [];
@@ -72,13 +78,18 @@ test.describe("Expand topics and explore internal learning paths", () => {
     await expect(canvas.locator('[data-edge-kind="subtopic-branch"]')).toHaveCount(1);
     await expect(canvas.locator('[data-edge-kind="internal-study-path"]')).toHaveCount(0);
 
-    // Collapse Sorting cleanly
+    // Close the topic drawer back to Today, then collapse Sorting: collapsing must NOT hijack the Today panel
+    await page.getByRole("button", { name: "Close topic details" }).click();
+    await expect(page.getByTestId("today-panel")).toBeVisible();
+
     await sortingToggle.click();
     await expect(sortingToggle).toHaveAttribute("aria-expanded", "false");
     await expect(canvas.locator('[data-testid^="subtopic-node-"]')).toHaveCount(0);
     await expect(canvas.locator('[data-edge-kind="subtopic-branch"]')).toHaveCount(0);
+    await expect(page.getByTestId("today-panel")).toBeVisible();
 
-    // 2. Keyboard expand Dynamic Programming (topic-25) and verify focus retention + all 7 DP groups
+    // 2. Keyboard expand Dynamic Programming (topic-25) and verify camera centering, focus retention, Tab order, and all 7 DP groups
+    const viewportBeforeDpExpand = await readViewportTransform(page);
     const dpToggle = canvas.getByTestId("topic-expand-toggle-topic-25");
     await dpToggle.focus();
     await expect(dpToggle).toBeFocused();
@@ -92,19 +103,26 @@ test.describe("Expand topics and explore internal learning paths", () => {
     await expect(canvas.locator('[data-testid^="subtopic-node-topic-25-"]')).toHaveCount(7);
     await waitForReflowToSettle(page);
 
+    // Viewport smoothly centers/frames the expanded DP branch
+    const viewportAfterDpExpand = await readViewportTransform(page);
+    expect(viewportAfterDpExpand).not.toBe(viewportBeforeDpExpand);
+
     // Focus stays retained on the selected branch's toggle control after async ELK reflow
     await expect(dpToggle).toBeFocused();
     const detailPanel = page.getByTestId("topic-detail-panel");
     await expect(detailPanel).toBeVisible();
     await expect(detailPanel).toContainText("Dynamic programming");
 
-    // Verify explicit non-blocking internal study path caption and all 7 DP groups in visual top-to-bottom order
-    await expect(canvas.getByTestId("internal-path-label-topic-25")).toContainText(
-      "Internal study path",
-    );
-    await expect(canvas.getByTestId("internal-path-label-topic-25")).toContainText(
-      "Suggested order, non-blocking",
-    );
+    // Keyboard Tab moves directly in-place from the expanded DP toggle to its first subtopic (Linear states)
+    await page.keyboard.press("Tab");
+    await expect(
+      page.locator('.react-flow__node-subtopic[data-id="topic-25-linear-states"]'),
+    ).toBeFocused();
+
+    // Verify explicit non-blocking internal study path caption (bounded cleanly inside card width) and all 7 DP groups
+    const dpCaption = canvas.getByTestId("internal-path-label-topic-25");
+    await expect(dpCaption).toContainText("Study path");
+    await expect(dpCaption).toContainText("Non-blocking order");
 
     const dpSubtopicAudit = await canvas
       .locator('[data-testid^="subtopic-node-topic-25-"]')
@@ -174,15 +192,15 @@ test.describe("Expand topics and explore internal learning paths", () => {
     );
     await page.locator("header").hover();
 
-    // Selecting a DP subtopic keeps Dynamic programming selected and highlights that subtopic group in the drawer
-    await canvas.getByTestId("subtopic-node-topic-25-trading-states").click();
-    await expect(detailPanel).toContainText("Dynamic programming");
-    await expect(detailPanel.getByTestId("subtopic-group-topic-25-trading-states")).toHaveAttribute(
-      "data-selected-subtopic",
-      "true",
-    );
+    // Pressing Escape on an expanded topic cleanly deselects back to Today
+    const dpFlowNode = page.locator('.react-flow__node-topic[data-id="topic-25"]');
+    await dpFlowNode.focus();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("today-panel")).toBeVisible();
 
-    // 3. Expand Arrays (topic-1) simultaneously alongside Dynamic programming and verify zero DOM overlap after reflow
+    // 3. Fit the full roadmap, then expand Arrays (topic-1) simultaneously alongside Dynamic programming and verify zero DOM overlap after reflow
+    await canvas.getByRole("button", { name: "fit view" }).click();
+    await waitForReflowToSettle(page);
     const arraysToggle = canvas.getByTestId("topic-expand-toggle-topic-1");
     await arraysToggle.click();
     await expect(canvas.locator('[data-testid^="subtopic-node-topic-1-"]')).toHaveCount(3);
@@ -217,7 +235,9 @@ test.describe("Expand topics and explore internal learning paths", () => {
       }
     }
 
-    // 4. Keyboard collapse Dynamic programming and verify focus stays on the DP toggle button
+    // 4. Fit the full roadmap, keyboard collapse Dynamic programming, and verify focus stays on the DP toggle button
+    await canvas.getByRole("button", { name: "fit view" }).click();
+    await waitForReflowToSettle(page);
     await dpToggle.focus();
     await expect(dpToggle).toBeFocused();
     await page.keyboard.press("Enter");
@@ -226,20 +246,39 @@ test.describe("Expand topics and explore internal learning paths", () => {
     await waitForReflowToSettle(page);
     await expect(dpToggle).toBeFocused();
 
-    // 5. Switch to Study path view: Arrays remains expanded; expand Dynamic programming + Strings and verify zero DOM overlaps
+    // 5. Switch to Study path view: Arrays remains expanded; verify distinct Strings aria-labels, turn-around step expansion, and zero overlaps
     const studyPathTab = canvas
       .getByTestId("roadmap-view-switcher")
       .getByRole("tab", { name: "Study path" });
     await studyPathTab.click();
     await expect(canvas).toHaveAttribute("data-view-mode", "study-path");
+    await waitForReflowToSettle(page);
     await expect(canvas.locator('[data-parent-node-id="study-step-1"]')).toHaveCount(3);
 
+    // Distinct accessible labels on Strings initial visit (Step 02) vs return visit (Step 09)
+    await expect(canvas.getByTestId("study-step-expand-toggle-2")).toHaveAttribute(
+      "aria-label",
+      "Expand Step 02 Strings subtopics",
+    );
+    await expect(canvas.getByTestId("study-step-expand-toggle-9")).toHaveAttribute(
+      "aria-label",
+      "Expand Step 09 return to Strings subtopics",
+    );
+
+    // Expand DP (Step 26), then fit view and expand Strings (Steps 2 & 9) and serpentine turn-around Step 6 (Sliding window)
     await canvas.getByTestId("study-step-expand-toggle-26").click();
+    await waitForReflowToSettle(page);
+    await canvas.getByRole("button", { name: "fit view" }).click();
+    await waitForReflowToSettle(page);
     await canvas.getByTestId("study-step-expand-toggle-2").click();
     await waitForReflowToSettle(page);
+    await canvas.getByRole("button", { name: "fit view" }).click();
+    await waitForReflowToSettle(page);
+    await canvas.getByTestId("study-step-expand-toggle-6").click();
+    await waitForReflowToSettle(page);
 
-    // Arrays (3) + Strings Step 2 (3) + Strings Return Step 9 (1) + DP Step 26 (7) = 14 subtopics
-    await expect(canvas.locator('[data-testid^="subtopic-node-"]')).toHaveCount(14);
+    // Arrays (3) + Strings Step 2 (3) + Sliding window Step 6 (2) + Strings Return Step 9 (1) + DP Step 26 (7) = 16 subtopics
+    await expect(canvas.locator('[data-testid^="subtopic-node-"]')).toHaveCount(16);
     await expect(canvas.locator('[data-parent-node-id="study-step-26"]')).toHaveCount(7);
     await expect(canvas.locator('[data-parent-node-id="study-step-9"]')).toHaveCount(1);
     await expect(canvas.locator('[data-parent-node-id="study-step-9"]')).toContainText("#101");
@@ -248,7 +287,7 @@ test.describe("Expand topics and explore internal learning paths", () => {
       page,
       '[data-testid^="study-step-node-"], [data-testid^="subtopic-node-"]',
     );
-    expect(studyPathCardBoxes).toHaveLength(40);
+    expect(studyPathCardBoxes).toHaveLength(42);
     for (let i = 0; i < studyPathCardBoxes.length; i += 1) {
       for (let j = i + 1; j < studyPathCardBoxes.length; j += 1) {
         expect(boxesOverlap(studyPathCardBoxes[i], studyPathCardBoxes[j])).toBe(false);
@@ -259,5 +298,21 @@ test.describe("Expand topics and explore internal learning paths", () => {
     const visibleBodyText = await page.locator("body").innerText();
     expect(/blind assessments/i.test(visibleBodyText)).toBe(false);
     expect(runtimeErrors).toEqual([]);
+  });
+
+  test("respects prefers-reduced-motion during topic expansion and reflow", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+
+    const canvas = page.getByTestId("roadmap-canvas");
+    const dpFlowNode = page.locator('.react-flow__node-topic[data-id="topic-25"]');
+    await expect(dpFlowNode).toHaveCSS("transition-duration", "0s");
+
+    const dpToggle = canvas.getByTestId("topic-expand-toggle-topic-25");
+    await dpToggle.focus();
+    await page.keyboard.press("Enter");
+
+    await expect(canvas.locator('[data-testid^="subtopic-node-topic-25-"]')).toHaveCount(7);
+    await expect(dpToggle).toBeFocused();
   });
 });

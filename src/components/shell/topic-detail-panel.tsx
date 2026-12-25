@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import { ExternalLink, Layers, X } from "lucide-react";
 import type { TopicDetail } from "@/lib/curriculum/types";
 import {
@@ -10,13 +9,11 @@ import {
   QuestionDependencyCue,
 } from "@/components/curriculum/curriculum-badges";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
 interface TopicDetailPanelProps {
   topic: TopicDetail;
   prerequisiteTopics: TopicDetail[];
   topicById: ReadonlyMap<string, TopicDetail>;
-  selectedSubtopicId?: string | null;
   onClose: () => void;
 }
 
@@ -24,21 +21,9 @@ export function TopicDetailPanel({
   topic,
   prerequisiteTopics,
   topicById,
-  selectedSubtopicId = null,
   onClose,
 }: TopicDetailPanelProps) {
   const formattedNumber = formatTopicNumber(topic.number);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!selectedSubtopicId || !scrollContainerRef.current) {
-      return;
-    }
-    const target = scrollContainerRef.current.querySelector<HTMLElement>(
-      `[data-testid="subtopic-group-${selectedSubtopicId}"]`,
-    );
-    target?.scrollIntoView({ block: "nearest" });
-  }, [selectedSubtopicId, topic.id]);
 
   return (
     <section
@@ -109,20 +94,14 @@ export function TopicDetailPanel({
         </div>
       </div>
 
-      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-5 py-4">
+      <div className="flex-1 overflow-y-auto px-5 py-4">
         <div className="space-y-5">
-          {topic.subtopics.map((subtopic) => {
-            const isHighlightedSubtopic = selectedSubtopicId === subtopic.id;
-            return (
-              <div
-                key={subtopic.id}
-                data-testid={`subtopic-group-${subtopic.id}`}
-                data-selected-subtopic={isHighlightedSubtopic ? "true" : "false"}
-                className={cn(
-                  "space-y-2 rounded-lg transition-colors motion-reduce:transition-none",
-                  isHighlightedSubtopic && "bg-neutral-900/50 p-2 -mx-2 ring-1 ring-neutral-700/80",
-                )}
-              >
+          {topic.subtopics.map((subtopic) => (
+            <div
+              key={subtopic.id}
+              data-testid={`subtopic-group-${subtopic.id}`}
+              className="space-y-2"
+            >
               <div className="flex items-center justify-between border-b border-neutral-800/70 pb-1.5">
                 <div className="flex items-center gap-2">
                   <Layers className="h-3.5 w-3.5 text-ink-secondary" />
@@ -175,8 +154,7 @@ export function TopicDetailPanel({
                 ))}
               </ul>
             </div>
-            );
-          })}
+          ))}
         </div>
       </div>
     </section>
