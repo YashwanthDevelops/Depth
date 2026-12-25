@@ -485,6 +485,7 @@ it("keeps prerequisite lanes separate and clear of cards and region headings", a
       topics, PREREQUISITE_EDGES, undefined, new Set(expanded),
     );
     const ports = new Set<string>();
+    const lanes = new Map<string, [number, number][]>();
     for (const edge of edges.filter(e => e.data?.edgeKind === "prerequisite")) {
       const route = edge.data?.route;
       expect(route?.length).toBeGreaterThanOrEqual(2);
@@ -497,6 +498,15 @@ it("keeps prerequisite lanes separate and clear of cards and region headings", a
         if (!i) continue;
         const start = route![i - 1];
         expect(start.x === end.x || start.y === end.y).toBe(true);
+        const vertical = start.x === end.x;
+        const lane = vertical ? `x=${start.x}` : `y=${start.y}`;
+        const [low, high] = (vertical ? [start.y, end.y] : [start.x, end.x]).sort((a,b) => a-b);
+        const occupied = lanes.get(lane) ?? [];
+        for (const [from, to] of occupied) {
+          expect(Math.min(high, to) - Math.max(low, from), lane).toBeLessThanOrEqual(0);
+        }
+        occupied.push([low, high]);
+        lanes.set(lane, occupied);
         for (const node of nodes) {
           if (node.id === edge.source || node.id === edge.target) continue;
           const { x, y } = node.position;
