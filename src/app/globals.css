@@ -55,11 +55,11 @@ body {
   pointer-events: none !important;
 }
 
-.react-flow__node-topic:focus-visible,
-.react-flow__node-studyStep:focus-visible,
-.react-flow__node-subtopic:focus-visible {
-  outline: 2px solid #e6eaf0;
-  outline-offset: 4px;
+.react-flow .react-flow__node-topic:focus-visible,
+.react-flow .react-flow__node-studyStep:focus-visible,
+.react-flow .react-flow__node-subtopic:focus-visible {
+  outline: 2px solid #e6eaf0 !important;
+  outline-offset: 4px !important;
   border-radius: 10px;
 }
 

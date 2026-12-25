@@ -34,8 +34,9 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 
     await step.evaluate((card) => {
       card.addEventListener("transitionstart", (event) => {
-        if ((event as TransitionEvent).propertyName === "stroke-dashoffset") {
-          card.dataset.ringMoved = "yes";
+        const prop = (event as TransitionEvent).propertyName;
+        if (prop === "stroke-dashoffset" || prop === "width") {
+          card.dataset.progressMoved = "yes";
         }
       });
       card.addEventListener("animationstart", () => {
@@ -45,21 +46,19 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 
     await drawer.getByTestId("record-attempt-lc-1044-confident_and_optimal").click();
     await expect(step).toHaveAttribute("data-visual-status", "covered");
-    await expect(step.getByTestId("progress-ring")).toHaveAttribute(
-      "aria-label",
-      /1 of 1 covered, 1 independent/,
+    await expect(step.getByRole("progressbar")).toHaveAccessibleName(
+      "Progress: 1 of 1 covered, 1 of 1 independent",
     );
-    await expect(canvas.getByTestId("study-step-node-2").getByTestId("progress-ring")).toHaveAttribute(
-      "aria-label",
-      /0 of 14 covered, 0 independent/,
+    await expect(canvas.getByTestId("study-step-node-2").getByRole("progressbar")).toHaveAccessibleName(
+      "Progress: 0 of 14 covered, 0 of 14 independent",
     );
 
     if (reducedMotion === "reduce") {
-      await expect(step).not.toHaveAttribute("data-ring-moved", "yes");
+      await expect(step).not.toHaveAttribute("data-progress-moved", "yes");
       await expect(step).not.toHaveAttribute("data-completion-played", "yes");
       expect(await step.evaluate((card) => card.getAnimations({ subtree: true }).length)).toBe(0);
     } else {
-      await expect(step).toHaveAttribute("data-ring-moved", "yes");
+      await expect(step).toHaveAttribute("data-progress-moved", "yes");
       await expect(step).toHaveAttribute("data-completion-played", "yes");
     }
 
@@ -109,13 +108,13 @@ test("expanded branches share unique progress and advance the recommendation acr
   await expect(arrays.getByRole("progressbar")).toHaveAccessibleName(
     "Progress: 1 of 12 covered, 0 of 12 independent",
   );
-  await expect(arrays).toContainText("Recommended next · #2");
+  await expect(arrays.getByTestId("topic-next-badge-topic-1")).toHaveText("Next");
 
   await drawer.getByTestId("record-attempt-lc-485-confident_and_optimal").click();
   await expect(running.getByRole("progressbar")).toHaveAccessibleName(
     "Progress: 1 of 7 covered, 1 of 7 independent",
   );
-  await expect(arrays).toContainText("Recommended next · #2");
+  await expect(arrays.getByTestId("topic-next-badge-topic-1")).toHaveText("Next");
 
   // Record attempts across all three Arrays subtopics (re-clicking #1 does not double count)
   for (const slug of ["running-state", "index-placement", "in-place-ordering"]) {
@@ -133,9 +132,9 @@ test("expanded branches share unique progress and advance the recommendation acr
 
   await page.getByRole("button", { name: /Center current topic: Arrays/i }).click();
   await expect(arrays).toHaveAttribute("data-visual-status", "covered");
-  await expect(arrays).toContainText("Cov 12/12");
-  await expect(arrays).toContainText("Ind 1/12");
-  await expect(strings).toContainText("Recommended next · #13");
+  await expect(arrays).toContainText("12/12");
+  await expect(arrays).toContainText("100%");
+  await expect(strings.getByTestId("topic-next-badge-topic-2")).toHaveText("Next");
 
   // Detail cards remain free of vertical overflow after progress & recommendation badges render
   for (const card of [arrays, strings, running]) {
@@ -170,14 +169,13 @@ test("expanded branches share unique progress and advance the recommendation acr
   await expect(step1.getByRole("progressbar")).toHaveAccessibleName(
     "Progress: 12 of 12 covered, 1 of 12 independent",
   );
-  await expect(step2).toContainText("Recommended next · #13");
+  await expect(step2.getByTestId("study-step-next-badge-2")).toHaveText("Next");
 
   // Switch back to Dependency view after reload to confirm full cross-view consistency
   await page.getByRole("tab", { name: "Dependency" }).click();
   await expect(arrays).toHaveAttribute("data-visual-status", "covered");
-  await expect(arrays.getByTestId("progress-ring")).toHaveAttribute(
-    "aria-label",
-    /12 of 12 covered, 1 independent/,
+  await expect(arrays.getByRole("progressbar")).toHaveAccessibleName(
+    "Progress: 12 of 12 covered, 1 of 12 independent",
   );
   await expect(strings).toHaveAttribute("data-recommended", "true");
 

@@ -23,10 +23,10 @@ import type {
 } from "@/lib/curriculum/types";
 import type { NodeCounts } from "./progress";
 
-export const TOPIC_NODE_WIDTH = 280;
-export const TOPIC_NODE_HEIGHT = 220;
+export const TOPIC_NODE_WIDTH = 200;
+export const TOPIC_NODE_HEIGHT = 100;
 export const STUDY_STEP_NODE_WIDTH = TOPIC_NODE_WIDTH;
-export const STUDY_STEP_NODE_HEIGHT = 248;
+export const STUDY_STEP_NODE_HEIGHT = 120;
 export const SUBTOPIC_INDENT = 32;
 export const SUBTOPIC_NODE_WIDTH = 264;
 export const SUBTOPIC_NODE_HEIGHT = 124;
@@ -56,6 +56,7 @@ export type StudyStepTraceState = "idle" | "active" | "neighbor" | "dimmed";
 export type SubtopicTraceState = "idle" | "active" | "sibling" | "dimmed";
 export type PrerequisiteDepth = "direct" | "transitive" | null;
 export type EdgeTraceState = "idle" | "traced" | "dimmed";
+export type EdgeProgressState = "unvisited" | "in-progress" | "completed";
 export type RoadmapEdgeKind =
   | "prerequisite"
   | "study-path"
@@ -109,6 +110,8 @@ export interface SubtopicNodeData extends NodeProgressOverlayData {
 
 export interface RoadmapEdgeData extends Record<string, unknown> {
   traceState: EdgeTraceState;
+  progressState?: EdgeProgressState;
+  isSelectedPath?: boolean;
   edgeKind: RoadmapEdgeKind;
   route?: XYPosition[];
 }
@@ -330,10 +333,15 @@ export async function layoutDependencyRoadmap(
         const ports = (outgoing: boolean) => {
           const incident = validEdges.filter(edge =>
             (outgoing ? edge.prerequisiteTopicId : edge.topicId) === topic.id);
+          const portPadding = 10;
+          const usableSpan = TOPIC_NODE_HEIGHT - portPadding * 2;
+          const step = incident.length > 1
+            ? Math.min(16, usableSpan / (incident.length - 1))
+            : 0;
           return incident.map((edge, index) => ({
             id: outgoing ? edge.sourceHandle : edge.targetHandle,
             x: outgoing ? width : 0,
-            y: TOPIC_NODE_HEIGHT / 2 + (index - (incident.length - 1) / 2) * 20,
+            y: TOPIC_NODE_HEIGHT / 2 + (index - (incident.length - 1) / 2) * step,
             width: 0,
             height: 0,
             layoutOptions: { "elk.port.side": outgoing ? "EAST" : "WEST" },

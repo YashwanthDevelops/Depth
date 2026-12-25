@@ -44,6 +44,36 @@ function rectsOverlap(a: Rect, b: Rect): boolean {
 }
 
 describe("roadmap ELK dependency layout", () => {
+  it("uses 200x100 starting topic cards and fits all incident ports inside card height", async () => {
+    expect(TOPIC_NODE_WIDTH).toBe(200);
+    expect(TOPIC_NODE_HEIGHT).toBe(100);
+
+    const curriculum = loadPracticeCurriculum();
+    const layout = await layoutDependencyRoadmap(
+      curriculum.topics,
+      PREREQUISITE_EDGES,
+      curriculum.topics[0]?.id,
+    );
+    const topicNodes = layout.nodes.filter(
+      (node): node is TopicFlowNode => node.type === "topic",
+    );
+
+    for (const topicNode of topicNodes) {
+      expect(topicNode.initialWidth).toBe(200);
+      expect(topicNode.initialHeight).toBe(100);
+      for (const side of [true, false]) {
+        const tops = topicNode.data.ports
+          .filter((port) => port.outgoing === side)
+          .map((port) => port.top);
+        expect(new Set(tops).size).toBe(tops.length);
+        for (const top of tops) {
+          expect(top).toBeGreaterThanOrEqual(8);
+          expect(top).toBeLessThanOrEqual(TOPIC_NODE_HEIGHT - 8);
+        }
+      }
+    }
+  });
+
   it("lays out all 25 topics inside the six agreed regions with rounded orthogonal connectors and zero overlaps", async () => {
     const curriculum = loadPracticeCurriculum();
     const layout = await layoutDependencyRoadmap(

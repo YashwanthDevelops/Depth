@@ -47,11 +47,11 @@ const RING_DIMENSIONS: Record<RingSize, RingDimensions> = {
     strokeWidth: 2.5,
   },
   overview: {
-    boxClass: "h-12 w-12",
-    viewBox: "0 0 48 48",
-    center: 24,
-    radius: 20,
-    strokeWidth: 3,
+    boxClass: "h-9 w-9",
+    viewBox: "0 0 36 36",
+    center: 18,
+    radius: 15,
+    strokeWidth: 2.5,
   },
   detail: {
     boxClass: "h-11 w-11",
@@ -203,6 +203,33 @@ export function BranchOutHandle({
   );
 }
 
+export function formatCoveragePercent(attemptedCount: number, totalCount: number): number {
+  if (totalCount <= 0) {
+    return 0;
+  }
+  return Math.round((Math.min(attemptedCount, totalCount) / totalCount) * 100);
+}
+
+export function TopicNextBadge({
+  testId,
+  className,
+}: {
+  testId?: string;
+  className?: string;
+}) {
+  return (
+    <span
+      data-testid={testId}
+      className={cn(
+        "inline-flex shrink-0 items-center rounded-full border border-accent/60 bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none tracking-wide text-accent",
+        className,
+      )}
+    >
+      Next
+    </span>
+  );
+}
+
 export function BranchExpandToggle({
   testId,
   anchorNodeId,
@@ -211,6 +238,7 @@ export function BranchExpandToggle({
   hasInternalStudyPath,
   subtopicCount,
   compact = false,
+  iconOnly = false,
   onToggle,
 }: {
   testId: string;
@@ -220,6 +248,7 @@ export function BranchExpandToggle({
   hasInternalStudyPath: boolean;
   subtopicCount: number;
   compact?: boolean;
+  iconOnly?: boolean;
   onToggle: () => void;
 }) {
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
@@ -232,6 +261,33 @@ export function BranchExpandToggle({
       event.stopPropagation();
     }
   };
+
+  if (iconOnly) {
+    return (
+      <button
+        type="button"
+        data-testid={testId}
+        data-expand-toggle-for={anchorNodeId}
+        aria-expanded={isExpanded}
+        aria-label={ariaLabel}
+        title={isExpanded ? "Collapse subtopics" : `Expand ${subtopicCount} ${subtopicCount === 1 ? "subtopic" : "subtopics"}`}
+        onClick={handleClick}
+        onKeyDown={handleKeyDown}
+        className={cn(
+          "nodrag nopan flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-control border transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.96] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
+          isExpanded
+            ? "border-accent/60 bg-accent/15 text-ink-primary hover:border-accent"
+            : "border-transparent text-ink-secondary hover:border-border hover:bg-surface-elevated hover:text-ink-primary",
+        )}
+      >
+        {isExpanded ? (
+          <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+        ) : (
+          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+        )}
+      </button>
+    );
+  }
 
   return (
     <button
@@ -451,6 +507,7 @@ export function RoadmapProgressBars({
   totalCount,
   visualState,
   compact = false,
+  variant = "detailed",
 }: {
   testId: string;
   attemptedCount: number;
@@ -458,9 +515,56 @@ export function RoadmapProgressBars({
   totalCount: number;
   visualState: NodeVisualState;
   compact?: boolean;
+  variant?: "detailed" | "topic";
 }) {
   const coveragePct = visualState.coverageRatio * 100;
   const independentPct = visualState.independentRatio * 100;
+  const isCompleted = visualState.status === "covered" || visualState.status === "mastered";
+
+  if (variant === "topic") {
+    const percent = formatCoveragePercent(attemptedCount, totalCount);
+
+    return (
+      <div data-testid={testId} className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2 font-mono text-[11px] leading-none">
+          <span className="text-ink-secondary">
+            {attemptedCount}/{totalCount}
+          </span>
+          <span
+            className={cn(
+              "inline-flex items-center gap-1",
+              isCompleted ? "text-success" : "text-ink-secondary",
+            )}
+          >
+            {isCompleted && <Check className="h-3 w-3 shrink-0" aria-hidden="true" />}
+            <span>{percent}%</span>
+          </span>
+        </div>
+        <div
+          role="progressbar"
+          aria-label={`Progress: ${attemptedCount} of ${totalCount} covered, ${independentCount} of ${totalCount} independent`}
+          aria-valuemin={0}
+          aria-valuemax={totalCount}
+          aria-valuenow={attemptedCount}
+          className="relative h-1 w-full overflow-hidden rounded-full bg-border"
+        >
+          <div
+            className={cn(
+              "absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-200 ease-out motion-reduce:transition-none",
+              isCompleted ? "bg-success" : "bg-accent",
+            )}
+            style={{ width: `${coveragePct}%` }}
+          />
+          {!isCompleted && independentCount > 0 && (
+            <div
+              className="absolute inset-y-0 left-0 rounded-full bg-success transition-[width] duration-200 ease-out motion-reduce:transition-none"
+              style={{ width: `${independentPct}%` }}
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div data-testid={testId} className="space-y-1">

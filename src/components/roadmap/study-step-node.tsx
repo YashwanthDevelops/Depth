@@ -1,9 +1,8 @@
 "use client";
 
 import { Position, type NodeProps } from "@xyflow/react";
-import { CornerUpLeft, GitBranch } from "lucide-react";
-import { formatCount, formatTopicNumber } from "@/components/curriculum/curriculum-badges";
-import { Badge } from "@/components/ui/badge";
+import { CornerUpLeft } from "lucide-react";
+import { formatTopicNumber } from "@/components/curriculum/curriculum-badges";
 import {
   STUDY_STEP_NODE_HEIGHT,
   STUDY_STEP_NODE_WIDTH,
@@ -15,15 +14,12 @@ import {
   BranchExpandToggle,
   BranchOutHandle,
   buildRoadmapNodeProgress,
-  DueReviewsIndicator,
   formatProgressRingAriaLabel,
-  NodeStatusBadge,
-  PriorSolvesBadge,
-  RecommendedNextCue,
   RoadmapNodeHalo,
   RoadmapNodeHandles,
   RoadmapProgressBars,
   RoadmapProgressRing,
+  TopicNextBadge,
   useSemanticZoomScale,
 } from "./roadmap-node-primitives";
 
@@ -59,7 +55,6 @@ export function StudyStepNode({
   );
 
   const formattedStep = formatTopicNumber(step.stepNumber);
-  const formattedTopic = formatTopicNumber(step.topic.number);
   const rangeLabel =
     step.startPracticeNumber === step.endPracticeNumber
       ? `#${step.startPracticeNumber}`
@@ -112,106 +107,108 @@ export function StudyStepNode({
         data-zoom-scale={zoomScale}
         data-visual-status={visualState.status}
         data-completion-pulse={data.pulseComplete ? "true" : undefined}
-        style={{ width: STUDY_STEP_NODE_WIDTH, height: STUDY_STEP_NODE_HEIGHT }}
+        style={{ width: STUDY_STEP_NODE_WIDTH, minHeight: STUDY_STEP_NODE_HEIGHT }}
         className={cn(
-          "relative flex cursor-pointer flex-col justify-between rounded-card border bg-surface text-left transition-[background-color,border-color,opacity,box-shadow] duration-200 ease-out motion-reduce:transition-none",
-          isDetailScale ? "p-3" : "p-4",
-          isActiveHighlight
-            ? "border-accent shadow-[0_0_0_1px_rgba(127,162,214,0.45),0_12px_28px_rgba(0,0,0,0.5)]"
-            : isNeighbor
-              ? "border-accent/65 shadow-[0_0_0_1px_rgba(127,162,214,0.24),0_10px_24px_rgba(0,0,0,0.45)]"
-              : isDimmed
-                ? selected
-                  ? "border-dashed border-accent/45 opacity-45"
-                  : "border-border/70 opacity-40"
-                : isRecommended
-                  ? "border-accent/55 shadow-[0_0_0_1px_rgba(127,162,214,0.22),0_0_24px_rgba(127,162,214,0.1),0_10px_24px_rgba(0,0,0,0.45)] hover:border-accent hover:bg-surface-elevated"
-                  : step.isReturnVisit
-                    ? "border-dashed border-[#3A4556] hover:border-accent/60 hover:bg-surface-elevated"
-                    : "border-border hover:border-[#3A4556] hover:bg-surface-elevated",
+          "relative flex cursor-pointer flex-col justify-between rounded-card border bg-surface px-3 py-2 text-left transition-[background-color,border-color,opacity,box-shadow] duration-200 ease-out motion-reduce:transition-none",
+          selected && !isDimmed
+            ? "border-accent shadow-[0_0_0_1px_#7FA2D6,0_10px_24px_rgba(0,0,0,0.48)]"
+            : isTraceActive
+              ? "border-accent shadow-[0_0_0_1px_rgba(127,162,214,0.45),0_10px_24px_rgba(0,0,0,0.48)]"
+              : isNeighbor
+                ? "border-accent/65 shadow-[0_0_0_1px_rgba(127,162,214,0.24),0_8px_20px_rgba(0,0,0,0.42)]"
+                : isDimmed
+                  ? selected
+                    ? "border-dashed border-accent/45 opacity-45"
+                    : "border-border/70 opacity-40"
+                  : isRecommended
+                    ? "border-accent/45 shadow-[0_0_18px_rgba(127,162,214,0.08)] hover:border-accent hover:bg-surface-elevated"
+                    : step.isReturnVisit
+                      ? "border-dashed border-[#3A4556] hover:border-accent/60 hover:bg-surface-elevated"
+                      : "border-border hover:border-[#3A4556] hover:bg-surface-elevated",
         )}
       >
+        <div className="absolute top-2 right-2 z-10">
+          <BranchExpandToggle
+            testId={`study-step-expand-toggle-${step.stepNumber}`}
+            anchorNodeId={step.id}
+            ariaLabel={`${isExpanded ? "Collapse" : "Expand"} ${stepDescriptor} subtopics`}
+            isExpanded={isExpanded}
+            hasInternalStudyPath={hasInternalStudyPath}
+            subtopicCount={subtopicCount}
+            iconOnly
+            onToggle={() => onToggleExpandTopic(step.topicId, step.id)}
+          />
+        </div>
+
         {isDetailScale ? (
-          <div className="flex items-start justify-between gap-2.5">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-ink-secondary">
-                <span className="font-mono text-ink-primary/90">Step {formattedStep}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono text-ink-primary/80">{rangeLabel}</span>
+          <>
+            <div className="pr-6">
+              <div className="flex items-center gap-1.5">
+                <div className="flex min-w-0 items-center gap-1 font-mono text-[10px] text-ink-secondary">
+                  <span className="shrink-0 text-ink-primary/85">Step {formattedStep}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate">{rangeLabel}</span>
+                </div>
+                {isRecommended && (
+                  <TopicNextBadge testId={`study-step-next-badge-${step.stepNumber}`} />
+                )}
               </div>
 
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                <h2 className="text-[15px] leading-snug font-semibold tracking-tight text-ink-primary">
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <h2 className="min-w-0 flex-1 text-[13px] leading-[1.25] font-semibold tracking-tight text-ink-primary">
                   {step.topic.title}
                 </h2>
                 {step.isReturnVisit && (
-                  <Badge
-                    variant="dashed"
-                    className="shrink-0 font-mono text-[10px]"
+                  <span
+                    className="inline-flex shrink-0 items-center gap-0.5 rounded border border-dashed border-border px-1 py-0.5 font-mono text-[9px] leading-none text-ink-secondary"
                     title="Return visit in curated study order"
                   >
-                    <CornerUpLeft className="h-2.5 w-2.5 text-ink-secondary" />
+                    <CornerUpLeft className="h-2.5 w-2.5" aria-hidden="true" />
                     Return
-                  </Badge>
+                  </span>
                 )}
               </div>
 
-              <p className="mt-0.5 truncate text-[11px] text-ink-secondary">
-                <span className="font-mono">Topic {formattedTopic}</span> · {step.topic.region}
-              </p>
-
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                <NodeStatusBadge
-                  testId={`study-step-status-badge-${step.stepNumber}`}
-                  visualState={visualState}
-                />
-                <DueReviewsIndicator visualState={visualState} />
-              </div>
-
-              {isRecommended && (
-                <RecommendedNextCue practiceNumber={data.nextPracticeNumber} />
-              )}
-
               {step.isReturnVisit && step.returnRecommendation && (
-                <div className="mt-1">
-                  <Badge
-                    variant="dashed"
-                    title={step.returnRecommendation.studyNote}
-                    className="font-mono text-[10px]"
-                  >
-                    <GitBranch className="h-2.5 w-2.5 text-ink-secondary" />
-                    After #{step.returnRecommendation.recommendedAfterPracticeNumber}
-                    {dependencySuffix}
-                  </Badge>
-                </div>
+                <p
+                  title={step.returnRecommendation.studyNote}
+                  className="mt-0.5 truncate font-mono text-[10px] text-ink-secondary"
+                >
+                  After #{step.returnRecommendation.recommendedAfterPracticeNumber}
+                  {dependencySuffix}
+                </p>
               )}
             </div>
 
-            <RoadmapProgressRing
-              completedCount={attemptedCount}
-              totalCount={step.questionCount}
-              visualState={visualState}
-              size="detail"
-              showCount
-              animateEntry={data.animateRingEntry}
-              ariaLabel={ringAriaLabel}
-            />
-          </div>
+            <div className="mt-2">
+              <RoadmapProgressBars
+                variant="topic"
+                testId={`study-step-progress-bars-${step.stepNumber}`}
+                attemptedCount={attemptedCount}
+                independentCount={independentCount}
+                totalCount={step.questionCount}
+                visualState={visualState}
+              />
+            </div>
+          </>
         ) : (
-          <div className="flex flex-1 items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-ink-secondary">
-                <span className="font-mono text-ink-primary/85">Step {formattedStep}</span>
+          <div className="flex flex-1 items-center justify-between gap-2 pt-3">
+            <div className="flex min-w-0 flex-1 flex-col justify-center">
+              <div className="flex items-center gap-1.5">
+                <span className="font-mono text-[10px] text-ink-secondary">
+                  Step {formattedStep}
+                </span>
                 {step.isReturnVisit && (
                   <CornerUpLeft
-                    className="h-3.5 w-3.5 text-ink-secondary"
+                    className="h-3 w-3 shrink-0 text-ink-secondary"
                     aria-hidden="true"
                   />
                 )}
-                <DueReviewsIndicator visualState={visualState} compact />
+                {isRecommended && (
+                  <TopicNextBadge testId={`study-step-next-badge-${step.stepNumber}`} />
+                )}
               </div>
-
-              <h2 className="mt-1.5 text-lg leading-tight font-semibold tracking-tight text-ink-primary">
+              <h2 className="mt-1 text-[13px] leading-[1.25] font-semibold tracking-tight text-ink-primary">
                 {step.topic.title}
               </h2>
             </div>
@@ -227,43 +224,6 @@ export function StudyStepNode({
             />
           </div>
         )}
-
-        <div
-          className={cn(
-            isDetailScale ? "space-y-1.5 border-t border-border pt-1.5" : "pt-2",
-          )}
-        >
-          {isDetailScale && (
-            <>
-              <RoadmapProgressBars
-                testId={`study-step-progress-bars-${step.stepNumber}`}
-                attemptedCount={attemptedCount}
-                independentCount={independentCount}
-                totalCount={step.questionCount}
-                visualState={visualState}
-              />
-
-              <div
-                data-testid={`study-step-detail-counts-${step.stepNumber}`}
-                className="flex items-center justify-between text-xs text-ink-secondary"
-              >
-                <span className="font-mono">{formatCount(step.questionCount, "problem")}</span>
-                <PriorSolvesBadge count={step.priorReviewCount} />
-              </div>
-            </>
-          )}
-
-          <BranchExpandToggle
-            testId={`study-step-expand-toggle-${step.stepNumber}`}
-            anchorNodeId={step.id}
-            ariaLabel={`${isExpanded ? "Collapse" : "Expand"} ${stepDescriptor} subtopics`}
-            isExpanded={isExpanded}
-            hasInternalStudyPath={hasInternalStudyPath}
-            subtopicCount={subtopicCount}
-            compact={!isDetailScale}
-            onToggle={() => onToggleExpandTopic(step.topicId, step.id)}
-          />
-        </div>
       </div>
     </div>
   );

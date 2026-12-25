@@ -103,7 +103,7 @@ test.describe("Dependency roadmap exploration", () => {
       await expect(regionBox).toContainText(region.count);
     }
 
-    // Verify all 25 topic nodes render and show accurate singular/plural grammar at detail scale
+    // Verify all 25 topic nodes render and show fraction + percentage at detail scale
     const topicNodes = canvas.locator('[data-testid^="topic-node-"]');
     await expect(topicNodes).toHaveCount(25);
     await canvas.getByTestId("topic-node-topic-4").click();
@@ -112,8 +112,8 @@ test.describe("Dependency roadmap exploration", () => {
       "data-zoom-scale",
       "detail",
     );
-    await expect(canvas.getByTestId("topic-node-topic-4")).toContainText("6 problems · 1 subtopic");
-    await expect(canvas.getByTestId("topic-node-topic-4")).not.toContainText("1 subtopics");
+    await expect(canvas.getByTestId("topic-node-topic-4")).toContainText("0/6");
+    await expect(canvas.getByTestId("topic-node-topic-4")).toContainText("0%");
     await page.getByRole("button", { name: "Close topic details" }).click();
     await canvas.getByRole("button", { name: "Fit view" }).click();
     await expect(canvas).toHaveAttribute("data-zoom-scale", "overview");
@@ -122,22 +122,27 @@ test.describe("Dependency roadmap exploration", () => {
     const edgeGroups = canvas.locator('[data-testid^="roadmap-edge-"]');
     await expect(edgeGroups).toHaveCount(28);
 
-    const connectorAudit = await edgeGroups.evaluateAll((groups) => {
-      return groups.map((group) => {
-        const path = group.querySelector<SVGPathElement>("path.react-flow__edge-path");
-        const d = path?.getAttribute("d") ?? "";
-        const stroke = path ? getComputedStyle(path).stroke : "";
-        return { d, stroke };
-      });
-    });
-
-    for (const connector of connectorAudit) {
-      expect(connector.d.length).toBeGreaterThan(0);
-      expect(connector.d).toContain("L");
-      expect(connector.stroke).toBe("rgb(54, 64, 80)");
-    }
-    // At least one multi-bend connector uses rounded quadratic Q corners
-    expect(connectorAudit.some((connector) => connector.d.includes("Q"))).toBe(true);
+    await expect
+      .poll(async () => {
+        const audit = await edgeGroups.evaluateAll((groups) =>
+          groups.map((group) => {
+            const path = group.querySelector<SVGPathElement>("path.react-flow__edge-path");
+            const d = path?.getAttribute("d") ?? "";
+            const stroke = path ? getComputedStyle(path).stroke : "";
+            return { d, stroke };
+          }),
+        );
+        return {
+          allMatch: audit.every(
+            (connector) =>
+              connector.d.length > 0 &&
+              connector.d.includes("L") &&
+              connector.stroke === "rgb(54, 64, 80)",
+          ),
+          hasRoundedCorner: audit.some((connector) => connector.d.includes("Q")),
+        };
+      })
+      .toEqual({ allMatch: true, hasRoundedCorner: true });
 
     // 2. Trace prerequisites on hover for Binary search trees (topic-21)
     const bstNode = canvas.getByTestId("topic-node-topic-21");

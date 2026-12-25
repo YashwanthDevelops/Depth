@@ -69,7 +69,7 @@ import {
   RoadmapCameraController,
   type BranchCameraRequest,
 } from "./roadmap-camera-controller";
-import { styleRoadmapEdge } from "./roadmap-edge-styles";
+import { deriveEdgeProgressState, styleRoadmapEdge } from "./roadmap-edge-styles";
 import { RoadmapInteractionProvider } from "./roadmap-interaction-context";
 import {
   getRoadmapTabId,
@@ -577,6 +577,80 @@ export function RoadmapCanvas({
     ],
   );
 
+  const selectedPathEdgeIds = useMemo<ReadonlySet<string>>(() => {
+    if (!selectedTopicId) {
+      return new Set<string>();
+    }
+
+    const highlighted = new Set<string>();
+
+    if (viewMode === "dependency") {
+      const trace = traceTopicPrerequisites(selectedTopicId, prerequisiteEdges);
+      for (const id of trace.tracedEdgeIds) {
+        highlighted.add(id);
+      }
+      for (const edge of activeLayout.edges) {
+        const edgeKind = edge.data?.edgeKind;
+        if (edgeKind === "subtopic-branch" && edge.source === selectedTopicId) {
+          if (!selectedSubtopicId || edge.target === selectedSubtopicNodeId) {
+            highlighted.add(edge.id);
+          }
+        } else if (
+          edgeKind === "internal-study-path" &&
+          subtopicParentById.get(edge.source) === selectedTopicId
+        ) {
+          highlighted.add(edge.id);
+        }
+      }
+      return highlighted;
+    }
+
+    const activeStepIds = new Set<string>();
+    if (selectedStepId) {
+      activeStepIds.add(selectedStepId);
+    } else {
+      for (const node of activeLayout.nodes) {
+        if (isStudyStepFlowNode(node) && node.data.step.topicId === selectedTopicId) {
+          activeStepIds.add(node.id);
+        }
+      }
+    }
+
+    for (const stepId of activeStepIds) {
+      const trace = traceStudyPathStep(stepId, studyPath.edges);
+      for (const id of trace.tracedEdgeIds) {
+        highlighted.add(id);
+      }
+    }
+
+    for (const edge of activeLayout.edges) {
+      const edgeKind = edge.data?.edgeKind;
+      if (edgeKind === "subtopic-branch" && activeStepIds.has(edge.source)) {
+        if (!selectedSubtopicId || edge.target === selectedSubtopicNodeId) {
+          highlighted.add(edge.id);
+        }
+      } else if (
+        edgeKind === "internal-study-path" &&
+        activeStepIds.has(subtopicParentById.get(edge.source) ?? "")
+      ) {
+        highlighted.add(edge.id);
+      }
+    }
+
+    return highlighted;
+  }, [
+    activeLayout.edges,
+    activeLayout.nodes,
+    prerequisiteEdges,
+    selectedStepId,
+    selectedSubtopicId,
+    selectedSubtopicNodeId,
+    selectedTopicId,
+    studyPath.edges,
+    subtopicParentById,
+    viewMode,
+  ]);
+
   const edges = useMemo<RoadmapFlowEdge[]>(
     () =>
       activeLayout.edges.map((edge) => {
@@ -599,9 +673,28 @@ export function RoadmapCanvas({
           }
         }
 
-        return styleRoadmapEdge(edge, edgeKind, traceState);
+        const progressState = deriveEdgeProgressState(
+          edgeKind,
+          progress.byNode.get(edge.source),
+          progress.byNode.get(edge.target),
+        );
+        const isSelectedPath = selectedPathEdgeIds.has(edge.id);
+
+        return styleRoadmapEdge(
+          edge,
+          edgeKind,
+          traceState,
+          progressState,
+          isSelectedPath,
+        );
       }),
-    [activeLayout.edges, activeTrace, subtopicParentById],
+    [
+      activeLayout.edges,
+      activeTrace,
+      progress.byNode,
+      selectedPathEdgeIds,
+      subtopicParentById,
+    ],
   );
 
   const handleToggleExpandBranch = useCallback(

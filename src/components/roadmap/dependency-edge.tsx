@@ -58,6 +58,8 @@ export function DependencyEdge({
   })[0];
 
   const traceState = data?.traceState ?? "idle";
+  const progressState = data?.progressState ?? "unvisited";
+  const isSelectedPath = data?.isSelectedPath ?? false;
   const edgeKind = data?.edgeKind ?? "prerequisite";
 
   return (
@@ -66,6 +68,8 @@ export function DependencyEdge({
       data-source={source}
       data-target={target}
       data-trace-state={traceState}
+      data-progress-state={progressState}
+      data-selected-path={isSelectedPath ? "true" : "false"}
       data-edge-kind={edgeKind}
     >
       <BaseEdge

@@ -80,19 +80,28 @@ test.describe("Roadmap dependency and study path view switching", () => {
       stepEdges.first().locator("path.react-flow__edge-path"),
     ).toHaveCSS("stroke", "rgb(54, 64, 80)");
 
-    const connectorAudit = await stepEdges.evaluateAll((groups) =>
-      groups.map((group) => {
-        const path = group.querySelector<SVGPathElement>("path.react-flow__edge-path");
-        const d = path?.getAttribute("d") ?? "";
-        const stroke = path ? getComputedStyle(path).stroke : "";
-        return { d, stroke };
-      }),
-    );
-    for (const connector of connectorAudit) {
-      expect(connector.d.length).toBeGreaterThan(0);
-      expect(connector.d).toContain("L");
-      expect(connector.stroke).toBe("rgb(54, 64, 80)");
-    }
+    await expect
+      .poll(async () => {
+        const audit = await stepEdges.evaluateAll((groups) =>
+          groups.map((group) => {
+            const path = group.querySelector<SVGPathElement>("path.react-flow__edge-path");
+            const d = path?.getAttribute("d") ?? "";
+            const stroke = path ? getComputedStyle(path).stroke : "";
+            const selectedPath = group.getAttribute("data-selected-path") === "true";
+            return { d, stroke, selectedPath };
+          }),
+        );
+        return {
+          selectedCount: audit.filter((c) => c.selectedPath).length,
+          allMatch: audit.every(
+            (c) =>
+              c.d.length > 0 &&
+              c.d.includes("L") &&
+              c.stroke === (c.selectedPath ? "rgb(127, 162, 214)" : "rgb(54, 64, 80)"),
+          ),
+        };
+      })
+      .toEqual({ selectedCount: 2, allMatch: true });
 
     const stepAudit = await stepNodes.evaluateAll((nodes) =>
       nodes
@@ -138,7 +147,7 @@ test.describe("Roadmap dependency and study path view switching", () => {
     await expect(arraysStudyStep).toContainText("Step 01");
     await expect(arraysStudyStep).toContainText("#1–#12");
     await expect(arraysStudyStep).toContainText("Arrays");
-    await expect(arraysStudyStep).toContainText("Recommended next");
+    await expect(arraysStudyStep.getByTestId("study-step-next-badge-1")).toHaveText("Next");
     await expect(page.locator('.react-flow__node[data-id="study-step-1"]')).toHaveAttribute(
       "aria-label",
       /recommended next/i,
@@ -173,8 +182,7 @@ test.describe("Roadmap dependency and study path view switching", () => {
     await expect(stringsReturnStep).toContainText("Return");
     await expect(stringsReturnStep).toContainText("After #100 · Binary search");
     await expect(stringsReturnStep).toContainText("0/1");
-    await expect(stringsReturnStep).toContainText("1 problem");
-    await expect(stringsReturnStep).not.toContainText("1 problems");
+    await expect(stringsReturnStep).toContainText("0%");
 
     const matricesStep = canvas.getByTestId("study-step-node-10");
     await expect(matricesStep).toContainText("Step 10");

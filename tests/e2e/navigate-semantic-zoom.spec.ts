@@ -159,18 +159,14 @@ test.describe("Canvas navigation with semantic zoom", () => {
 
     await expect(zoomIndicator).toContainText("Detail");
     await expect(arraysNode).toHaveAttribute("data-zoom-scale", "detail");
-    await expect(arraysNode.getByTestId("topic-status-badge-topic-1")).toContainText("Recommended");
+    await expect(arraysNode.getByTestId("topic-next-badge-topic-1")).toHaveText("Next");
     await expect(arraysNode.getByTestId("topic-progress-bars-topic-1")).toBeVisible();
-    await expect(arraysNode.getByTestId("topic-progress-bars-topic-1")).toContainText("Cov 0/12");
-    await expect(arraysNode.getByTestId("topic-progress-bars-topic-1")).toContainText("Ind 0/12");
+    await expect(arraysNode.getByTestId("topic-progress-bars-topic-1")).toContainText("0/12");
+    await expect(arraysNode.getByTestId("topic-progress-bars-topic-1")).toContainText("0%");
     await expect(
       arraysNode.getByTestId("topic-progress-bars-topic-1").getByRole("progressbar"),
     ).toBeVisible();
-    await expect(arraysNode.getByTestId("topic-detail-counts-topic-1")).toContainText(
-      "12 problems · 3 subtopics",
-    );
-    await expect(arraysNode.getByTestId("topic-detail-counts-topic-1")).toContainText("5 prior");
-    await expect(canvas.getByTestId("topic-status-badge-topic-2")).toContainText("Unvisited");
+    await expect(canvas.getByTestId("topic-next-badge-topic-2")).toHaveCount(0);
     await expectNoVerticalOverflow(page, [
       "topic-node-topic-1",
       "topic-node-topic-7",
@@ -268,14 +264,11 @@ test.describe("Canvas navigation with semantic zoom", () => {
     const canvasCenterX = canvasBox!.x + canvasBox!.width / 2;
     expect(Math.abs(step9CenterX - canvasCenterX)).toBeLessThan(40);
 
-    await expect(stringsReturnStep.getByTestId("study-step-status-badge-9")).toContainText(
-      "Unvisited",
+    await expect(stringsReturnStep.getByTestId("study-step-progress-bars-9")).toContainText(
+      "0/1",
     );
     await expect(stringsReturnStep.getByTestId("study-step-progress-bars-9")).toContainText(
-      "Cov 0/1",
-    );
-    await expect(stringsReturnStep.getByTestId("study-step-detail-counts-9")).toContainText(
-      "1 problem",
+      "0%",
     );
     await expectNoVerticalOverflow(page, [
       "study-step-node-1",
