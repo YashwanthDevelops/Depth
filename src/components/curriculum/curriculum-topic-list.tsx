@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowUpRight, ExternalLink, Layers, RotateCcw } from "lucide-react";
+import { ArrowUpRight, ChevronRight, ExternalLink, Layers, RotateCcw } from "lucide-react";
 import type { TopicDetail } from "@/lib/curriculum/types";
+import type { FocusReturnTarget } from "@/lib/shell/context-panel";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
@@ -16,14 +17,22 @@ interface CurriculumTopicListProps {
   topics: TopicDetail[];
   topicById: ReadonlyMap<string, TopicDetail>;
   selectedTopicId: string | null;
-  onSelectTopic: (topicId: string) => void;
+  selectedSubtopicId: string | null;
+  onSelectTopic: (topicId: string, returnFocusTo?: FocusReturnTarget) => void;
+  onSelectSubtopic: (
+    topicId: string,
+    subtopicId: string,
+    returnFocusTo?: FocusReturnTarget,
+  ) => void;
 }
 
 export function CurriculumTopicList({
   topics,
   topicById,
   selectedTopicId,
+  selectedSubtopicId,
   onSelectTopic,
+  onSelectSubtopic,
 }: CurriculumTopicListProps) {
   return (
     <div data-testid="curriculum-topics-view" className="space-y-4">
@@ -49,7 +58,13 @@ export function CurriculumTopicList({
                 </div>
                 <button
                   type="button"
-                  onClick={() => onSelectTopic(topic.id)}
+                  data-curriculum-topic-trigger={topic.id}
+                  onClick={() =>
+                    onSelectTopic(topic.id, {
+                      kind: "curriculum-topic",
+                      topicId: topic.id,
+                    })
+                  }
                   className="mt-0.5 inline-flex items-center gap-1.5 text-left text-sm font-semibold tracking-tight text-ink-primary hover:underline"
                 >
                   <span>{topic.title}</span>
@@ -85,12 +100,33 @@ export function CurriculumTopicList({
                   className="px-4 py-3"
                 >
                   <div className="mb-2 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Layers className="h-3.5 w-3.5 text-ink-secondary" />
-                      <h2 className="text-xs font-medium uppercase tracking-wider text-ink-primary">
+                    <button
+                      type="button"
+                      data-curriculum-subtopic-trigger={subtopic.id}
+                      data-selected={selectedSubtopicId === subtopic.id ? "true" : "false"}
+                      onClick={() =>
+                        onSelectSubtopic(topic.id, subtopic.id, {
+                          kind: "curriculum-subtopic",
+                          subtopicId: subtopic.id,
+                        })
+                      }
+                      className={cn(
+                        "group/subtopic inline-flex cursor-pointer items-center gap-2 rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400",
+                        selectedSubtopicId === subtopic.id && "text-ink-primary",
+                      )}
+                    >
+                      <Layers
+                        className="h-3.5 w-3.5 text-ink-secondary group-hover/subtopic:text-ink-primary"
+                        aria-hidden="true"
+                      />
+                      <h2 className="text-xs font-medium uppercase tracking-wider text-ink-primary group-hover/subtopic:underline">
                         {subtopic.title}
                       </h2>
-                    </div>
+                      <ChevronRight
+                        className="h-3.5 w-3.5 text-ink-secondary opacity-70 transition-transform motion-reduce:transition-none group-hover/subtopic:translate-x-0.5 group-hover/subtopic:text-ink-primary"
+                        aria-hidden="true"
+                      />
+                    </button>
                     <span className="font-mono text-xs text-ink-secondary">
                       {subtopic.questions.length}
                     </span>

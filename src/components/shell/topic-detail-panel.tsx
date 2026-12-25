@@ -1,7 +1,9 @@
 "use client";
 
-import { ExternalLink, Layers, X } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { ChevronRight, ExternalLink, Layers, X } from "lucide-react";
 import type { TopicDetail } from "@/lib/curriculum/types";
+import type { FocusReturnTarget } from "@/lib/shell/context-panel";
 import {
   DifficultyBadge,
   formatTopicNumber,
@@ -14,6 +16,13 @@ interface TopicDetailPanelProps {
   topic: TopicDetail;
   prerequisiteTopics: TopicDetail[];
   topicById: ReadonlyMap<string, TopicDetail>;
+  focusSubtopicTriggerId?: string | null;
+  onFocusSubtopicTriggerRestored?: () => void;
+  onSelectSubtopic: (
+    topicId: string,
+    subtopicId: string,
+    returnFocusTo?: FocusReturnTarget,
+  ) => void;
   onClose: () => void;
 }
 
@@ -21,12 +30,30 @@ export function TopicDetailPanel({
   topic,
   prerequisiteTopics,
   topicById,
+  focusSubtopicTriggerId,
+  onFocusSubtopicTriggerRestored,
+  onSelectSubtopic,
   onClose,
 }: TopicDetailPanelProps) {
   const formattedNumber = formatTopicNumber(topic.number);
+  const panelRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!focusSubtopicTriggerId || !panelRef.current) {
+      return;
+    }
+    const trigger = panelRef.current.querySelector<HTMLButtonElement>(
+      `[data-topic-panel-subtopic-trigger="${focusSubtopicTriggerId}"]`,
+    );
+    if (trigger) {
+      trigger.focus({ preventScroll: true });
+      onFocusSubtopicTriggerRestored?.();
+    }
+  }, [focusSubtopicTriggerId, onFocusSubtopicTriggerRestored, topic.id]);
 
   return (
     <section
+      ref={panelRef}
       data-testid="topic-detail-panel"
       aria-label={`${topic.title} curriculum details`}
       className="flex h-full flex-col bg-surface"
@@ -103,12 +130,29 @@ export function TopicDetailPanel({
               className="space-y-2"
             >
               <div className="flex items-center justify-between border-b border-neutral-800/70 pb-1.5">
-                <div className="flex items-center gap-2">
-                  <Layers className="h-3.5 w-3.5 text-ink-secondary" />
-                  <h3 className="text-xs font-medium uppercase tracking-wider text-ink-primary">
+                <button
+                  type="button"
+                  data-topic-panel-subtopic-trigger={subtopic.id}
+                  onClick={() =>
+                    onSelectSubtopic(topic.id, subtopic.id, {
+                      kind: "topic-panel-subtopic",
+                      subtopicId: subtopic.id,
+                    })
+                  }
+                  className="group/subtopic flex min-w-0 cursor-pointer items-center gap-2 rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400"
+                >
+                  <Layers
+                    className="h-3.5 w-3.5 shrink-0 text-ink-secondary group-hover/subtopic:text-ink-primary"
+                    aria-hidden="true"
+                  />
+                  <h3 className="truncate text-xs font-medium uppercase tracking-wider text-ink-primary group-hover/subtopic:underline">
                     {subtopic.title}
                   </h3>
-                </div>
+                  <ChevronRight
+                    className="h-3.5 w-3.5 shrink-0 text-ink-secondary opacity-70 transition-transform motion-reduce:transition-none group-hover/subtopic:translate-x-0.5 group-hover/subtopic:text-ink-primary"
+                    aria-hidden="true"
+                  />
+                </button>
                 <span className="font-mono text-xs text-ink-secondary">
                   {subtopic.questions.length}
                 </span>

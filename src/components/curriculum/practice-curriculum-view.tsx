@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Layers, ListOrdered } from "lucide-react";
 import type { PracticeCurriculum, TopicDetail } from "@/lib/curriculum/types";
+import type { FocusReturnTarget } from "@/lib/shell/context-panel";
 import { cn } from "@/lib/utils";
 import { CurriculumSequenceTable } from "./curriculum-sequence-table";
 import { CurriculumTopicList } from "./curriculum-topic-list";
@@ -11,7 +12,13 @@ interface PracticeCurriculumViewProps {
   curriculum: PracticeCurriculum;
   topicById: ReadonlyMap<string, TopicDetail>;
   selectedTopicId: string | null;
-  onSelectTopic: (topicId: string) => void;
+  selectedSubtopicId: string | null;
+  onSelectTopic: (topicId: string, returnFocusTo?: FocusReturnTarget) => void;
+  onSelectSubtopic: (
+    topicId: string,
+    subtopicId: string,
+    returnFocusTo?: FocusReturnTarget,
+  ) => void;
 }
 
 type BrowseMode = "sequence" | "topics";
@@ -20,7 +27,9 @@ export function PracticeCurriculumView({
   curriculum,
   topicById,
   selectedTopicId,
+  selectedSubtopicId,
   onSelectTopic,
+  onSelectSubtopic,
 }: PracticeCurriculumViewProps) {
   const [browseMode, setBrowseMode] = useState<BrowseMode>("sequence");
   const completedThisPassCount = 0;
@@ -148,7 +157,9 @@ export function PracticeCurriculumView({
             topics={curriculum.topics}
             topicById={topicById}
             selectedTopicId={selectedTopicId}
+            selectedSubtopicId={selectedSubtopicId}
             onSelectTopic={onSelectTopic}
+            onSelectSubtopic={onSelectSubtopic}
           />
         )}
       </div>

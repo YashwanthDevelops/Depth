@@ -29,6 +29,7 @@ import {
   type StudyPathTrace,
 } from "@/lib/curriculum/study-path";
 import type { PrerequisiteEdge, TopicDetail } from "@/lib/curriculum/types";
+import type { FocusReturnTarget } from "@/lib/shell/context-panel";
 import {
   isStudyStepFlowNode,
   isSubtopicFlowNode,
@@ -84,10 +85,17 @@ interface RoadmapCanvasProps {
   recommendedTopicId: string | null;
   recommendedStepId: string | null;
   selectedTopicId: string | null;
+  selectedSubtopicId: string | null;
   expandedTopicIds: ReadonlySet<string>;
   viewportPersistence: RoadmapViewportPersistence;
-  onSelectTopic: (topicId: string | null) => void;
-  onToggleExpandTopic: (topicId: string) => void;
+  onSelectTopic: (topicId: string, returnFocusTo?: FocusReturnTarget) => void;
+  onSelectSubtopic: (
+    topicId: string,
+    subtopicId: string,
+    returnFocusTo?: FocusReturnTarget,
+  ) => void;
+  onClearSelection: () => void;
+  onToggleExpandTopic: (topicId: string, anchorNodeId: string) => void;
 }
 
 const DEFAULT_OVERVIEW_VIEWPORT: CanvasViewport = {
@@ -158,6 +166,9 @@ function projectFlowNode(
   node: RoadmapFlowNode,
   activeTrace: ActiveTrace,
   selectedTopicId: string | null,
+  selectedSubtopicId: string | null,
+  selectedSubtopicNodeId: string | null,
+  hasExactSelectedSubtopicNode: boolean,
   measured?: { width?: number; height?: number },
 ): RoadmapFlowNode {
   if (isTopicFlowNode(node) && activeTrace.mode === "dependency") {
@@ -181,7 +192,7 @@ function projectFlowNode(
     return {
       ...node,
       ...(measured ? { measured } : {}),
-      selected: node.data.topic.id === selectedTopicId,
+      selected: selectedSubtopicId === null && node.data.topic.id === selectedTopicId,
       data: {
         ...node.data,
         traceState,
@@ -207,7 +218,7 @@ function projectFlowNode(
     return {
       ...node,
       ...(measured ? { measured } : {}),
-      selected: node.data.step.topicId === selectedTopicId,
+      selected: selectedSubtopicId === null && node.data.step.topicId === selectedTopicId,
       data: {
         ...node.data,
         traceState,
@@ -228,10 +239,15 @@ function projectFlowNode(
       }
     }
 
+    const isSelected =
+      selectedSubtopicId !== null &&
+      node.data.step.subtopicId === selectedSubtopicId &&
+      (!hasExactSelectedSubtopicNode || node.id === selectedSubtopicNodeId);
+
     return {
       ...node,
       ...(measured ? { measured } : {}),
-      selected: false,
+      selected: isSelected,
       data: {
         ...node.data,
         traceState,
@@ -253,14 +269,18 @@ export function RoadmapCanvas({
   recommendedTopicId,
   recommendedStepId,
   selectedTopicId,
+  selectedSubtopicId,
   expandedTopicIds,
   viewportPersistence,
   onSelectTopic,
+  onSelectSubtopic,
+  onClearSelection,
   onToggleExpandTopic,
 }: RoadmapCanvasProps) {
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
+  const [selectedSubtopicNodeId, setSelectedSubtopicNodeId] = useState<string | null>(null);
   const [zoomScale, setZoomScale] = useState<SemanticZoomScale>("overview");
   const [initialViewportReady, setInitialViewportReady] = useState(false);
   const [measuredById, setMeasuredById] = useState<
@@ -351,31 +371,44 @@ export function RoadmapCanvas({
     ],
   );
 
-  const { nodeTopicIdById, nodeStepIdById, subtopicParentById } = useMemo(() => {
-    const topicMap = new Map<string, string>();
-    const stepMap = new Map<string, string>();
-    const parentMap = new Map<string, string>();
+  const { nodeTopicIdById, nodeStepIdById, subtopicParentById, subtopicMetaById } =
+    useMemo(() => {
+      const topicMap = new Map<string, string>();
+      const stepMap = new Map<string, string>();
+      const parentMap = new Map<string, string>();
+      const subtopicMap = new Map<string, { topicId: string; subtopicId: string }>();
 
-    for (const node of activeLayout.nodes) {
-      const topicId = getFlowNodeTopicId(node);
-      if (topicId) {
-        topicMap.set(node.id, topicId);
+      for (const node of activeLayout.nodes) {
+        const topicId = getFlowNodeTopicId(node);
+        if (topicId) {
+          topicMap.set(node.id, topicId);
+        }
+        const stepId = getFlowNodeStudyStepId(node);
+        if (stepId) {
+          stepMap.set(node.id, stepId);
+        }
+        if (isSubtopicFlowNode(node)) {
+          parentMap.set(node.id, node.data.parentNodeId);
+          subtopicMap.set(node.id, {
+            topicId: node.data.step.topicId,
+            subtopicId: node.data.step.subtopicId,
+          });
+        }
       }
-      const stepId = getFlowNodeStudyStepId(node);
-      if (stepId) {
-        stepMap.set(node.id, stepId);
-      }
-      if (isSubtopicFlowNode(node)) {
-        parentMap.set(node.id, node.data.parentNodeId);
-      }
-    }
 
-    return {
-      nodeTopicIdById: topicMap,
-      nodeStepIdById: stepMap,
-      subtopicParentById: parentMap,
-    };
-  }, [activeLayout.nodes]);
+      return {
+        nodeTopicIdById: topicMap,
+        nodeStepIdById: stepMap,
+        subtopicParentById: parentMap,
+        subtopicMetaById: subtopicMap,
+      };
+    }, [activeLayout.nodes]);
+
+  const hasExactSelectedSubtopicNode = Boolean(
+    selectedSubtopicId &&
+      selectedSubtopicNodeId &&
+      subtopicMetaById.get(selectedSubtopicNodeId)?.subtopicId === selectedSubtopicId,
+  );
 
   const activeHoveredNodeId =
     hoveredNodeId && nodeTopicIdById.has(hoveredNodeId) ? hoveredNodeId : null;
@@ -412,9 +445,25 @@ export function RoadmapCanvas({
   const nodes = useMemo<RoadmapFlowNode[]>(
     () =>
       activeLayout.nodes.map((node) =>
-        projectFlowNode(node, activeTrace, selectedTopicId, measuredById.get(node.id)),
+        projectFlowNode(
+          node,
+          activeTrace,
+          selectedTopicId,
+          selectedSubtopicId,
+          selectedSubtopicNodeId,
+          hasExactSelectedSubtopicNode,
+          measuredById.get(node.id),
+        ),
       ),
-    [activeLayout.nodes, activeTrace, measuredById, selectedTopicId],
+    [
+      activeLayout.nodes,
+      activeTrace,
+      hasExactSelectedSubtopicNode,
+      measuredById,
+      selectedSubtopicId,
+      selectedSubtopicNodeId,
+      selectedTopicId,
+    ],
   );
 
   const edges = useMemo<RoadmapFlowEdge[]>(
@@ -459,7 +508,7 @@ export function RoadmapCanvas({
       if (willExpand && anchorNodeId.startsWith("study-step-")) {
         setSelectedStepId(anchorNodeId);
       }
-      onToggleExpandTopic(topicId);
+      onToggleExpandTopic(topicId, anchorNodeId);
 
       const seq = ++cameraSeqRef.current;
       setBranchCameraRequest({
@@ -507,8 +556,9 @@ export function RoadmapCanvas({
   const handleClearSelection = useCallback(() => {
     setFocusedNodeId(null);
     setSelectedStepId(null);
-    onSelectTopic(null);
-  }, [onSelectTopic]);
+    setSelectedSubtopicNodeId(null);
+    onClearSelection();
+  }, [onClearSelection]);
 
   const handleInitialViewportReady = useCallback(() => {
     setInitialViewportReady(true);
@@ -516,7 +566,10 @@ export function RoadmapCanvas({
 
   const handleNodesChange: OnNodesChange<RoadmapFlowNode> = useCallback(
     (changes) => {
-      let nextSelectedTopicId: string | undefined;
+      let nextSelectedSubtopic:
+        | { nodeId: string; topicId: string; subtopicId: string }
+        | undefined;
+      let nextSelectedTopic: { nodeId: string; topicId: string } | undefined;
       let nextSelectedStepId: string | null | undefined;
       const deselectedNodeIds = new Set<string>();
       const dimensionUpdates: Array<[string, { width?: number; height?: number }]> = [];
@@ -529,14 +582,29 @@ export function RoadmapCanvas({
         if (change.type !== "select") {
           continue;
         }
+        const subtopicMeta = subtopicMetaById.get(change.id);
+        if (subtopicMeta) {
+          if (change.selected) {
+            nextSelectedSubtopic = {
+              nodeId: change.id,
+              topicId: subtopicMeta.topicId,
+              subtopicId: subtopicMeta.subtopicId,
+            };
+            nextSelectedStepId = nodeStepIdById.get(change.id) ?? null;
+          } else if (subtopicMeta.subtopicId === selectedSubtopicId) {
+            deselectedNodeIds.add(change.id);
+          }
+          continue;
+        }
+
         const topicId = nodeTopicIdById.get(change.id);
         if (!topicId) {
           continue;
         }
         if (change.selected) {
-          nextSelectedTopicId = topicId;
+          nextSelectedTopic = { nodeId: change.id, topicId };
           nextSelectedStepId = nodeStepIdById.get(change.id) ?? null;
-        } else if (topicId === selectedTopicId) {
+        } else if (selectedSubtopicId === null && topicId === selectedTopicId) {
           deselectedNodeIds.add(change.id);
         }
       }
@@ -556,13 +624,53 @@ export function RoadmapCanvas({
         });
       }
 
-      if (nextSelectedTopicId !== undefined) {
+      if (nextSelectedSubtopic) {
+        setSelectedSubtopicNodeId(nextSelectedSubtopic.nodeId);
         setSelectedStepId(nextSelectedStepId ?? null);
-        onSelectTopic(nextSelectedTopicId);
+        onSelectSubtopic(
+          nextSelectedSubtopic.topicId,
+          nextSelectedSubtopic.subtopicId,
+          {
+            kind: "roadmap-node",
+            nodeId: nextSelectedSubtopic.nodeId,
+            fallbackTopicId: nextSelectedSubtopic.topicId,
+          },
+        );
         return;
       }
 
-      if (selectedTopicId && deselectedNodeIds.size > 0) {
+      if (nextSelectedTopic) {
+        setSelectedSubtopicNodeId(null);
+        setSelectedStepId(nextSelectedStepId ?? null);
+        onSelectTopic(nextSelectedTopic.topicId, {
+          kind: "roadmap-node",
+          nodeId: nextSelectedTopic.nodeId,
+        });
+        return;
+      }
+
+      if (selectedSubtopicId && deselectedNodeIds.size > 0) {
+        const selectedSubtopicNodeIds = activeLayout.nodes
+          .filter(
+            (node) =>
+              isSubtopicFlowNode(node) &&
+              node.data.step.subtopicId === selectedSubtopicId &&
+              (!hasExactSelectedSubtopicNode || node.id === selectedSubtopicNodeId),
+          )
+          .map((node) => node.id);
+
+        if (
+          selectedSubtopicNodeIds.length > 0 &&
+          selectedSubtopicNodeIds.every((nodeId) => deselectedNodeIds.has(nodeId))
+        ) {
+          setSelectedSubtopicNodeId(null);
+          setSelectedStepId(null);
+          onClearSelection();
+        }
+        return;
+      }
+
+      if (selectedTopicId && selectedSubtopicId === null && deselectedNodeIds.size > 0) {
         const selectedParentNodeIds = activeLayout.nodes
           .filter(
             (node) =>
@@ -576,22 +684,49 @@ export function RoadmapCanvas({
           selectedParentNodeIds.every((nodeId) => deselectedNodeIds.has(nodeId))
         ) {
           setSelectedStepId(null);
-          onSelectTopic(null);
+          onClearSelection();
         }
       }
     },
-    [activeLayout.nodes, nodeStepIdById, nodeTopicIdById, onSelectTopic, selectedTopicId],
+    [
+      activeLayout.nodes,
+      hasExactSelectedSubtopicNode,
+      nodeStepIdById,
+      nodeTopicIdById,
+      onClearSelection,
+      onSelectSubtopic,
+      onSelectTopic,
+      selectedSubtopicId,
+      selectedSubtopicNodeId,
+      selectedTopicId,
+      subtopicMetaById,
+    ],
   );
 
   const handleNodeClick: NodeMouseHandler<RoadmapFlowNode> = useCallback(
     (_event, node) => {
+      if (isSubtopicFlowNode(node)) {
+        setSelectedSubtopicNodeId(node.id);
+        setSelectedStepId(getFlowNodeStudyStepId(node));
+        onSelectSubtopic(node.data.step.topicId, node.data.step.subtopicId, {
+          kind: "roadmap-node",
+          nodeId: node.id,
+          fallbackTopicId: node.data.step.topicId,
+        });
+        return;
+      }
+
       const topicId = getFlowNodeTopicId(node);
       if (topicId) {
+        setSelectedSubtopicNodeId(null);
         setSelectedStepId(getFlowNodeStudyStepId(node));
-        onSelectTopic(topicId);
+        onSelectTopic(topicId, {
+          kind: "roadmap-node",
+          nodeId: node.id,
+        });
       }
     },
-    [onSelectTopic],
+    [onSelectSubtopic, onSelectTopic],
   );
 
   const handleNodeMouseEnter: NodeMouseHandler<RoadmapFlowNode> = useCallback(
@@ -703,12 +838,10 @@ export function RoadmapCanvas({
               viewMode={viewMode}
               activeLayout={activeLayout}
               currentTopicTarget={currentTopicTarget}
-              selectedTopicId={selectedTopicId}
               branchCameraRequest={branchCameraRequest}
               viewportPersistence={viewportPersistence}
               canPersistViewportRef={canPersistViewportRef}
               getViewportRef={getViewportRef}
-              onClearSelection={handleClearSelection}
               onScaleChange={setZoomScale}
               onInitialViewportReady={handleInitialViewportReady}
             />

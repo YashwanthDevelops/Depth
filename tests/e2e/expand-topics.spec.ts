@@ -61,6 +61,7 @@ test.describe("Expand topics and explore internal learning paths", () => {
 
     const canvas = page.getByTestId("roadmap-canvas");
     await expect(canvas).toBeVisible();
+    await expect(canvas).toHaveAttribute("data-viewport-hydrated", "true");
     await expect(canvas.locator('[data-testid^="subtopic-node-"]')).toHaveCount(0);
 
     // 1. Expand a single-subtopic topic (Sorting, topic-4): shows its 1 subtopic with 0 internal sibling edges
@@ -319,6 +320,7 @@ test.describe("Expand topics and explore internal learning paths", () => {
     await page.goto("/");
 
     const canvas = page.getByTestId("roadmap-canvas");
+    await expect(canvas).toHaveAttribute("data-viewport-hydrated", "true");
     const dpFlowNode = page.locator('.react-flow__node-topic[data-id="topic-25"]');
     await expect(dpFlowNode).toHaveCSS("transition-duration", "0s");
 

@@ -44,6 +44,11 @@ body {
   font-size: 10px;
 }
 
+[data-viewport-hydrated="false"] .react-flow__node {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
 .react-flow__node-topic:focus-visible,
 .react-flow__node-studyStep:focus-visible,
 .react-flow__node-subtopic:focus-visible {

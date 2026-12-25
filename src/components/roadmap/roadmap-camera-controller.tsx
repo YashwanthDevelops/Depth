@@ -71,12 +71,10 @@ interface RoadmapCameraControllerProps {
   viewMode: RoadmapViewMode;
   activeLayout: RoadmapLayoutResult;
   currentTopicTarget: CurrentTopicTarget | null;
-  selectedTopicId: string | null;
   branchCameraRequest: BranchCameraRequest | null;
   viewportPersistence: RoadmapViewportPersistence;
   canPersistViewportRef: RefObject<boolean>;
   getViewportRef: RefObject<(() => CanvasViewport) | null>;
-  onClearSelection: () => void;
   onScaleChange: (scale: SemanticZoomScale) => void;
   onInitialViewportReady: () => void;
 }
@@ -86,12 +84,10 @@ export function RoadmapCameraController({
   viewMode,
   activeLayout,
   currentTopicTarget,
-  selectedTopicId,
   branchCameraRequest,
   viewportPersistence,
   canPersistViewportRef,
   getViewportRef,
-  onClearSelection,
   onScaleChange,
   onInitialViewportReady,
 }: RoadmapCameraControllerProps) {
@@ -395,10 +391,6 @@ export function RoadmapCameraController({
         handleCenterCurrent();
         return;
       }
-
-      if (event.key === "Escape" && selectedTopicId) {
-        onClearSelection();
-      }
     };
 
     window.addEventListener("keydown", handleKeyDown);
@@ -410,8 +402,6 @@ export function RoadmapCameraController({
     handlePan,
     handleZoomIn,
     handleZoomOut,
-    onClearSelection,
-    selectedTopicId,
   ]);
 
   return (

@@ -9,6 +9,7 @@ Depth is a personal desktop DSA roadmap and spaced-practice companion. It helps 
 - **Curated study sequence (`Study path` view)** — Accessible `tablist`/`tabpanel` view switcher between `Dependency` and `Study path` views. Follows contiguous numeric practice order (`#1–#288`) across 26 steps (including the delayed return to `Strings` at `#101` after `Binary search`), highlights the next recommended topic/step, and retains the selected topic across view switches.
 - **In-place topic expansion & internal learning paths** — Expand and collapse any of the 25 topics in either view into its ordered library subtopics (**46 subtopics** total). Exposes non-blocking dashed internal study paths for all 13 multi-step topics — including all **7 Dynamic Programming groups** (`Linear states` through `Tree, graph and subset states`) — with zero-overlap ELK and serpentine reflow, automatic branch centering, interleaved keyboard `Tab` order, and focus retention across expand/collapse.
 - **Semantic zoom, accessible navigation & viewport persistence** — Navigate between the full map and a detailed topic using accessible toolbar controls (`Pan`, `Zoom in/out`, `Fit view`, `Center current topic`) and keyboard shortcuts (`Arrow` keys, `+`/`-`, `0`, `C`, `Escape`) with full `prefers-reduced-motion` support. Overview scale shows compact titles and progress rings; zooming into detail scale reveals counts, coverage/independent progress bars, and visual states across topics, study steps, and subtopics. Autosaves and restores the active view and viewport position across browser refreshes through an IndexedDB-backed repository interface.
+- **Subtopic question drawer** — Select any curriculum subtopic from the Dependency roadmap, Study path roadmap, topic detail panel, or `All Problems` view to inspect only that subtopic's questions with practice numbers, LeetCode IDs, titles, difficulty badges, and uncredited prior-experience indicators. Open the matching LeetCode URL in a new tab (`noopener, noreferrer`) without losing the current selection or camera position, and dismiss by Close button or `Escape` to restore the previous panel (`Today` or topic details) and keyboard focus.
 - **Complete practice curriculum browser (`All Problems`)** —
   - Reconciles **25 topics**, **46 subtopics**, and **288 unique practice questions** across 6 regions in both **Original sequence (`#1–#288`)** and **By topic** views.
   - Flags **30 prior solves** with `Review` badges without crediting this pass (`0 / 288`).
@@ -58,17 +59,18 @@ src/
 ├── components/
 │   ├── curriculum/              # Practice curriculum browser, sequence table, topic list, badges
 │   ├── roadmap/                 # React Flow canvas, semantic zoom nodes, camera/navigation controls, view switcher, edges
-│   ├── shell/                   # Desktop shell, Today panel, and topic detail panel
+│   ├── shell/                   # Desktop shell, Today panel, topic detail panel, and subtopic question drawer
 │   └── ui/                      # Shared UI primitives (Badge, Button)
 └── lib/
     ├── curriculum/              # Practice-only allowlist, parser, loader, roadmap graph, study path, internal paths
     ├── roadmap/                 # ELK.js dependency layout, serpentine study path layout, branch reflow, semantic zoom math
+    ├── shell/                   # Context panel state machine and subtopic drawer data resolver
     ├── storage/                 # DepthRepository interface, IndexedDB implementation, and viewport persistence hook
     ├── use-prefers-reduced-motion.ts
     └── utils.ts
 tests/
-├── unit/                        # Vitest unit tests for parser, tracing, study path, internal paths, layout, semantic zoom, and storage
-└── e2e/                         # Playwright E2E specs for launch, curriculum, roadmap, view switching, expansion, and semantic zoom navigation
+├── unit/                        # Vitest unit tests for parser, tracing, study path, internal paths, layout, semantic zoom, context panel, and storage
+└── e2e/                         # Playwright E2E specs for launch, curriculum, roadmap, view switching, expansion, semantic zoom, and subtopic question drawer
 ```
 
 ## Roadmap & Tracking

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   BarChart3,
@@ -24,16 +24,50 @@ import type {
   RoadmapLayoutResult,
   RoadmapViewMode,
 } from "@/lib/roadmap/layout";
+import {
+  clearContextPanel,
+  closeTopContextPanel,
+  getActiveSubtopicId,
+  getActiveTopicId,
+  INITIAL_CONTEXT_PANEL_STATE,
+  openSubtopicDrawer,
+  openTopicPanel,
+  resolveSubtopicDrawerData,
+  type ContextPanel,
+  type ContextPanelState,
+  type FocusReturnTarget,
+} from "@/lib/shell/context-panel";
 import { useRoadmapViewportPersistence } from "@/lib/storage/use-roadmap-viewport-persistence";
 import { PracticeCurriculumView } from "@/components/curriculum/practice-curriculum-view";
 import { RoadmapCanvas } from "@/components/roadmap/roadmap-canvas";
 import { Button } from "@/components/ui/button";
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 import { cn } from "@/lib/utils";
+import { SubtopicQuestionDrawer } from "./subtopic-question-drawer";
 import { TodayPanel } from "./today-panel";
 import { TopicDetailPanel } from "./topic-detail-panel";
 
 type ShellViewId = "roadmap" | "problems";
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  const tagName = target.tagName;
+  if (tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT") {
+    return true;
+  }
+  return target.isContentEditable || Boolean(target.closest('[contenteditable="true"]'));
+}
+
+function focusElementBySelector(selector: string): boolean {
+  const target = document.querySelector<HTMLElement>(selector);
+  if (!target) {
+    return false;
+  }
+  target.focus({ preventScroll: true });
+  return true;
+}
 
 interface DepthShellProps {
   curriculum: PracticeCurriculum;
@@ -68,12 +102,17 @@ export function DepthShell({
   const [activeView, setActiveView] = useState<ShellViewId>("roadmap");
   const [roadmapViewMode, setRoadmapViewMode] = useState<RoadmapViewMode>("dependency");
   const [railCollapsed, setRailCollapsed] = useState(false);
-  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
+  const [panelState, setPanelState] = useState<ContextPanelState>(
+    INITIAL_CONTEXT_PANEL_STATE,
+  );
+  const [pendingTopicPanelFocusSubtopicId, setPendingTopicPanelFocusSubtopicId] =
+    useState<string | null>(null);
   const [expandedTopicIds, setExpandedTopicIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
   const prefersReducedMotion = usePrefersReducedMotion();
   const expandedTopicIdsRef = useRef<ReadonlySet<string>>(expandedTopicIds);
+  const panelStateRef = useRef<ContextPanelState>(panelState);
 
   const viewportPersistence = useRoadmapViewportPersistence(setRoadmapViewMode);
 
@@ -82,7 +121,32 @@ export function DepthShell({
     [curriculum.topics],
   );
 
-  const selectedTopic = selectedTopicId ? (topicById.get(selectedTopicId) ?? null) : null;
+  const selectedTopicId = getActiveTopicId(panelState.current);
+  const selectedSubtopicId = getActiveSubtopicId(panelState.current);
+
+  const selectedTopic =
+    panelState.current.kind === "topic"
+      ? (topicById.get(panelState.current.topicId) ?? null)
+      : null;
+
+  const selectedSubtopicDrawer = useMemo(() => {
+    if (panelState.current.kind !== "subtopic") {
+      return null;
+    }
+    return resolveSubtopicDrawerData(
+      curriculum,
+      panelState.current.topicId,
+      panelState.current.subtopicId,
+    );
+  }, [curriculum, panelState.current]);
+
+  const subtopicReturnLabel = useMemo(() => {
+    if (panelState.previous?.kind === "topic") {
+      return topicById.get(panelState.previous.topicId)?.title ?? "Topic details";
+    }
+    return "Today";
+  }, [panelState.previous, topicById]);
+
   const recommendedTopic =
     (recommendedTopicId ? topicById.get(recommendedTopicId) : undefined) ??
     curriculum.topics[0];
@@ -96,20 +160,136 @@ export function DepthShell({
       .filter((topic): topic is NonNullable<typeof topic> => Boolean(topic));
   }, [prerequisiteEdges, selectedTopic, topicById]);
 
-  const handleToggleExpandTopic = useCallback((topicId: string) => {
-    const willExpand = !expandedTopicIdsRef.current.has(topicId);
-    const next = new Set(expandedTopicIdsRef.current);
-    if (willExpand) {
-      next.add(topicId);
-    } else {
-      next.delete(topicId);
-    }
-    expandedTopicIdsRef.current = next;
-    setExpandedTopicIds(next);
-    if (willExpand) {
-      setSelectedTopicId(topicId);
-    }
+  const commitPanelState = useCallback((nextState: ContextPanelState) => {
+    panelStateRef.current = nextState;
+    setPanelState(nextState);
   }, []);
+
+  const scheduleFocusRestoration = useCallback(
+    (target: FocusReturnTarget | null, nextPanel: ContextPanel) => {
+      if (!target) {
+        return;
+      }
+
+      if (target.kind === "topic-panel-subtopic" && nextPanel.kind === "topic") {
+        setPendingTopicPanelFocusSubtopicId(target.subtopicId);
+        return;
+      }
+
+      requestAnimationFrame(() => {
+        if (target.kind === "roadmap-node") {
+          const escapedNodeId = CSS.escape(target.nodeId);
+          if (focusElementBySelector(`.react-flow__node[data-id="${escapedNodeId}"]`)) {
+            return;
+          }
+          if (target.fallbackTopicId) {
+            const escapedFallback = CSS.escape(target.fallbackTopicId);
+            focusElementBySelector(`.react-flow__node[data-id="${escapedFallback}"]`);
+          }
+          return;
+        }
+
+        if (target.kind === "curriculum-subtopic") {
+          const escapedSubtopicId = CSS.escape(target.subtopicId);
+          focusElementBySelector(
+            `[data-curriculum-subtopic-trigger="${escapedSubtopicId}"]`,
+          );
+          return;
+        }
+
+        if (target.kind === "curriculum-topic") {
+          const escapedTopicId = CSS.escape(target.topicId);
+          focusElementBySelector(`[data-curriculum-topic-trigger="${escapedTopicId}"]`);
+          return;
+        }
+
+        if (target.kind === "element" && target.element.isConnected) {
+          target.element.focus({ preventScroll: true });
+        }
+      });
+    },
+    [],
+  );
+
+  const handleSelectTopic = useCallback(
+    (topicId: string, returnFocusTo?: FocusReturnTarget) => {
+      setPendingTopicPanelFocusSubtopicId(null);
+      commitPanelState(openTopicPanel(panelStateRef.current, topicId, returnFocusTo));
+    },
+    [commitPanelState],
+  );
+
+  const handleSelectSubtopic = useCallback(
+    (topicId: string, subtopicId: string, returnFocusTo?: FocusReturnTarget) => {
+      setPendingTopicPanelFocusSubtopicId(null);
+      commitPanelState(
+        openSubtopicDrawer(panelStateRef.current, topicId, subtopicId, returnFocusTo),
+      );
+    },
+    [commitPanelState],
+  );
+
+  const handleCloseContextPanel = useCallback(() => {
+    const { nextState, restoredFocus } = closeTopContextPanel(panelStateRef.current);
+    commitPanelState(nextState);
+    scheduleFocusRestoration(restoredFocus, nextState.current);
+  }, [commitPanelState, scheduleFocusRestoration]);
+
+  const handleClearSelection = useCallback(() => {
+    setPendingTopicPanelFocusSubtopicId(null);
+    commitPanelState(clearContextPanel());
+  }, [commitPanelState]);
+
+  const handleToggleExpandTopic = useCallback(
+    (topicId: string, anchorNodeId: string) => {
+      const willExpand = !expandedTopicIdsRef.current.has(topicId);
+      const next = new Set(expandedTopicIdsRef.current);
+      if (willExpand) {
+        next.add(topicId);
+      } else {
+        next.delete(topicId);
+      }
+      expandedTopicIdsRef.current = next;
+      setExpandedTopicIds(next);
+      if (willExpand) {
+        handleSelectTopic(topicId, {
+          kind: "roadmap-node",
+          nodeId: anchorNodeId,
+        });
+      }
+    },
+    [handleSelectTopic],
+  );
+
+  const handleFocusSubtopicTriggerRestored = useCallback(() => {
+    setPendingTopicPanelFocusSubtopicId(null);
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        isEditableElement(event.target)
+      ) {
+        return;
+      }
+
+      if (panelStateRef.current.current.kind === "today") {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      handleCloseContextPanel();
+    };
+
+    window.addEventListener("keydown", handleKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
+  }, [handleCloseContextPanel]);
 
   const panelTransition = prefersReducedMotion
     ? { duration: 0 }
@@ -243,9 +423,12 @@ export function DepthShell({
               recommendedTopicId={recommendedTopicId}
               recommendedStepId={recommendedStepId}
               selectedTopicId={selectedTopicId}
+              selectedSubtopicId={selectedSubtopicId}
               expandedTopicIds={expandedTopicIds}
               viewportPersistence={viewportPersistence}
-              onSelectTopic={setSelectedTopicId}
+              onSelectTopic={handleSelectTopic}
+              onSelectSubtopic={handleSelectSubtopic}
+              onClearSelection={handleClearSelection}
               onToggleExpandTopic={handleToggleExpandTopic}
             />
           ) : (
@@ -253,7 +436,9 @@ export function DepthShell({
               curriculum={curriculum}
               topicById={topicById}
               selectedTopicId={selectedTopicId}
-              onSelectTopic={setSelectedTopicId}
+              selectedSubtopicId={selectedSubtopicId}
+              onSelectTopic={handleSelectTopic}
+              onSelectSubtopic={handleSelectSubtopic}
             />
           )}
         </main>
@@ -263,9 +448,25 @@ export function DepthShell({
           className="w-[420px] shrink-0 overflow-hidden border-l border-neutral-800/80 bg-surface"
         >
           <AnimatePresence mode="wait" initial={false}>
-            {selectedTopic ? (
+            {selectedSubtopicDrawer ? (
               <motion.div
-                key={selectedTopic.id}
+                key={`subtopic-${selectedSubtopicDrawer.subtopic.id}`}
+                initial={{ opacity: 0, x: prefersReducedMotion ? 0 : 12 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: prefersReducedMotion ? 0 : 12 }}
+                transition={panelTransition}
+                className="h-full"
+              >
+                <SubtopicQuestionDrawer
+                  drawerData={selectedSubtopicDrawer}
+                  topicById={topicById}
+                  returnLabel={subtopicReturnLabel}
+                  onClose={handleCloseContextPanel}
+                />
+              </motion.div>
+            ) : selectedTopic ? (
+              <motion.div
+                key={`topic-${selectedTopic.id}`}
                 initial={{ opacity: 0, x: prefersReducedMotion ? 0 : 12 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: prefersReducedMotion ? 0 : 12 }}
@@ -276,7 +477,10 @@ export function DepthShell({
                   topic={selectedTopic}
                   prerequisiteTopics={selectedPrerequisiteTopics}
                   topicById={topicById}
-                  onClose={() => setSelectedTopicId(null)}
+                  focusSubtopicTriggerId={pendingTopicPanelFocusSubtopicId}
+                  onFocusSubtopicTriggerRestored={handleFocusSubtopicTriggerRestored}
+                  onSelectSubtopic={handleSelectSubtopic}
+                  onClose={handleCloseContextPanel}
                 />
               </motion.div>
             ) : (
