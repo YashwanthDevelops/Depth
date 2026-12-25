@@ -5,10 +5,10 @@ import { Button } from "@/components/ui/button";
 import type { PracticeQuestion } from "@/lib/curriculum/types";
 
 interface TodayPanelProps {
-  next: PracticeQuestion | null;
+  recommendedQuestion: PracticeQuestion | null;
 }
 
-export function TodayPanel({ next }: TodayPanelProps) {
+export function TodayPanel({ recommendedQuestion }: TodayPanelProps) {
   return (
     <section
       data-testid="today-panel"
@@ -39,14 +39,21 @@ export function TodayPanel({ next }: TodayPanelProps) {
 
           <div className="rounded-xl border border-dashed border-neutral-800 bg-[#0D0D0D] p-4">
             <p className="text-xs font-medium uppercase tracking-wider text-ink-secondary">
-              {next ? "Recommended next" : "Practice complete"}
+              {recommendedQuestion ? "Recommended next" : "Practice complete"}
             </p>
             <p className="mt-1.5 text-sm font-medium text-ink-primary">
-              {next ? `${next.topicTitle} · #${next.practiceNumber}` : "All questions covered"}
+              {recommendedQuestion ? (
+                <>
+                  {recommendedQuestion.topicTitle} ·{" "}
+                  <span className="font-mono">#{recommendedQuestion.practiceNumber}</span>
+                </>
+              ) : (
+                "All questions covered"
+              )}
             </p>
-            {next && (
+            {recommendedQuestion && (
               <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
-                {next.subtopicTitle} · {next.title}
+                {recommendedQuestion.subtopicTitle} · {recommendedQuestion.title}
               </p>
             )}
           </div>

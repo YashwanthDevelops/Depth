@@ -1,4 +1,3 @@
-import type { NodeCounts } from "./progress";
 import ELK from "elkjs/lib/elk.bundled.js";
 import {
   Position,
@@ -21,6 +20,7 @@ import type {
   RegionName,
   TopicDetail,
 } from "@/lib/curriculum/types";
+import type { NodeCounts } from "./progress";
 
 export const TOPIC_NODE_WIDTH = 280;
 export const TOPIC_NODE_HEIGHT = 220;
@@ -70,12 +70,17 @@ export interface RegionNodeData extends Record<string, unknown> {
   height: number;
 }
 
-interface ProgressData extends Record<string, unknown> {
+interface NodeProgressOverlayData extends Record<string, unknown> {
   counts?: NodeCounts;
+  animateRingEntry?: boolean;
+  pulseComplete?: boolean;
+}
+
+interface RecommendedNodeData extends NodeProgressOverlayData {
   nextPracticeNumber?: number;
 }
 
-export interface TopicNodeData extends ProgressData {
+export interface TopicNodeData extends RecommendedNodeData {
   topic: TopicDetail;
   isRecommended: boolean;
   isExpanded: boolean;
@@ -84,7 +89,7 @@ export interface TopicNodeData extends ProgressData {
   prerequisiteDepth: PrerequisiteDepth;
 }
 
-export interface StudyStepNodeData extends ProgressData {
+export interface StudyStepNodeData extends RecommendedNodeData {
   step: StudyPathStep;
   isRecommended: boolean;
   isExpanded: boolean;
@@ -94,7 +99,7 @@ export interface StudyStepNodeData extends ProgressData {
   dependencyLabels: string[];
 }
 
-export interface SubtopicNodeData extends ProgressData {
+export interface SubtopicNodeData extends NodeProgressOverlayData {
   step: InternalPathStep;
   parentNodeId: string;
   isMultiStep: boolean;

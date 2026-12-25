@@ -75,12 +75,12 @@ body {
 
 @media (prefers-reduced-motion: no-preference) {
   @starting-style {
-    .roadmap-coverage {
+    .roadmap-coverage-enter {
       stroke-dashoffset: 100;
     }
   }
 
-  .react-flow__node [data-visual-status="covered"]::after {
+  .react-flow__node [data-completion-pulse="true"]::after {
     content: "";
     position: absolute;
     inset: 0;

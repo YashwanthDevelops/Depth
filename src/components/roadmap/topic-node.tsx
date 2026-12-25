@@ -14,6 +14,7 @@ import {
   BranchOutHandle,
   buildRoadmapNodeProgress,
   DueReviewsIndicator,
+  formatProgressRingAriaLabel,
   NodeStatusBadge,
   PriorSolvesBadge,
   RecommendedNextCue,
@@ -41,6 +42,11 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
     topic.questionCount,
     isRecommended,
     data.counts,
+  );
+  const ringAriaLabel = formatProgressRingAriaLabel(
+    attemptedCount,
+    topic.questionCount,
+    independentCount,
   );
 
   const formattedNumber = formatTopicNumber(topic.number);
@@ -75,10 +81,11 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
         data-region={topic.region}
         data-zoom-scale={zoomScale}
         data-visual-status={visualState.status}
+        data-completion-pulse={data.pulseComplete ? "true" : undefined}
         style={{ width: TOPIC_NODE_WIDTH, height: TOPIC_NODE_HEIGHT }}
         className={cn(
           "relative flex cursor-pointer flex-col justify-between rounded-xl border bg-surface text-left transition-[border-color,opacity,box-shadow] duration-150 motion-reduce:transition-none",
-          isDetailScale ? "p-3.5" : "p-4",
+          isDetailScale ? "p-3" : "p-4",
           isActiveHighlight
             ? "border-ink-primary/85 shadow-[0_0_0_1px_rgba(250,250,250,0.45),0_12px_32px_rgba(0,0,0,0.65)]"
             : isPrerequisite
@@ -102,7 +109,7 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
                 <span aria-hidden="true">·</span>
                 <span className="truncate">{topic.region}</span>
               </div>
-              <h2 className="mt-1 line-clamp-2 text-[15px] leading-snug font-semibold tracking-tight text-ink-primary">
+              <h2 className="mt-0.5 line-clamp-2 text-[15px] leading-tight font-semibold tracking-tight text-ink-primary">
                 {topic.title}
               </h2>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -112,7 +119,7 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
                 />
                 <DueReviewsIndicator visualState={visualState} />
               </div>
-              {data.nextPracticeNumber !== undefined && (
+              {isRecommended && (
                 <RecommendedNextCue practiceNumber={data.nextPracticeNumber} />
               )}
             </div>
@@ -123,7 +130,8 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
               visualState={visualState}
               size="detail"
               showCount
-              ariaLabel={`${attemptedCount} of ${topic.questionCount} covered, ${independentCount} independent`}
+              animateEntry={data.animateRingEntry}
+              ariaLabel={ringAriaLabel}
             />
           </div>
         ) : (
@@ -146,14 +154,15 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
               visualState={visualState}
               size="overview"
               showCount={false}
-              ariaLabel={`${attemptedCount} of ${topic.questionCount} covered, ${independentCount} independent`}
+              animateEntry={data.animateRingEntry}
+              ariaLabel={ringAriaLabel}
             />
           </div>
         )}
 
         <div
           className={cn(
-            isDetailScale ? "space-y-1.5 border-t border-neutral-800/80 pt-2" : "pt-2",
+            isDetailScale ? "space-y-1.5 border-t border-neutral-800/80 pt-1.5" : "pt-2",
           )}
         >
           {isDetailScale && (

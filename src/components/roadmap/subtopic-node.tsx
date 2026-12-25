@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import {
   buildRoadmapNodeProgress,
   DueReviewsIndicator,
+  formatProgressRingAriaLabel,
   getRoadmapHandleClassName,
   NodeStatusBadge,
   PriorSolvesBadge,
@@ -30,6 +31,11 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
     step.questionCount,
     false,
     data.counts,
+  );
+  const ringAriaLabel = formatProgressRingAriaLabel(
+    attemptedCount,
+    step.questionCount,
+    independentCount,
   );
 
   const formattedOrder = formatTopicNumber(step.order);
@@ -119,6 +125,7 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
         data-trace-state={traceState}
         data-zoom-scale={zoomScale}
         data-visual-status={visualState.status}
+        data-completion-pulse={data.pulseComplete ? "true" : undefined}
         style={{ width: SUBTOPIC_NODE_WIDTH, height: SUBTOPIC_NODE_HEIGHT }}
         className={cn(
           "relative flex cursor-pointer flex-col justify-between rounded-lg border bg-[#0E0E0E] px-3 py-2.5 text-left transition-[border-color,opacity,box-shadow] duration-150 motion-reduce:transition-none",
@@ -166,14 +173,14 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
                 compact
               />
 
-              <div className="flex items-center justify-between gap-2 text-[11px] text-ink-secondary">
-                <span className="font-mono text-[10px]">
+              <div className="flex items-center justify-between gap-1.5 text-[11px] text-ink-secondary">
+                <span className="min-w-0 truncate whitespace-nowrap font-mono text-[10px]">
                   {formatCount(step.questionCount, "problem")} · Cov {attemptedCount} · Ind {independentCount}
                 </span>
                 {step.priorReviewCount > 0 ? (
                   <PriorSolvesBadge count={step.priorReviewCount} />
                 ) : isMultiStep ? (
-                  <span className="font-mono text-[10px] text-neutral-500">
+                  <span className="shrink-0 font-mono text-[10px] text-neutral-500">
                     {step.order}/{step.totalSteps}
                   </span>
                 ) : null}
@@ -200,7 +207,8 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
               visualState={visualState}
               size="mini"
               showCount={false}
-              ariaLabel={`${attemptedCount} of ${step.questionCount} covered, ${independentCount} independent`}
+              animateEntry={data.animateRingEntry}
+              ariaLabel={ringAriaLabel}
             />
           </div>
         )}

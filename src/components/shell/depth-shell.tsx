@@ -18,7 +18,6 @@ import {
   User,
 } from "lucide-react";
 import { getPrerequisiteTopicIds } from "@/lib/curriculum/roadmap-graph";
-import { deriveRoadmapProgress } from "@/lib/roadmap/progress";
 import type { StudyPath } from "@/lib/curriculum/study-path";
 import type { PracticeCurriculum, PrerequisiteEdge } from "@/lib/curriculum/types";
 import {
@@ -29,6 +28,7 @@ import type {
   RoadmapLayoutResult,
   RoadmapViewMode,
 } from "@/lib/roadmap/layout";
+import { deriveRoadmapProgress } from "@/lib/roadmap/progress";
 import {
   clearContextPanel,
   closeTopContextPanel,
@@ -438,6 +438,7 @@ export function DepthShell({
               studyPathLayout={studyPathLayout}
               prerequisiteEdges={prerequisiteEdges}
               progress={roadmapProgress}
+              attemptsHydrated={attemptPersistence.attemptsHydrated}
               selectedTopicId={selectedTopicId}
               selectedSubtopicId={selectedSubtopicId}
               expandedTopicIds={expandedTopicIds}
@@ -521,7 +522,7 @@ export function DepthShell({
                 transition={panelTransition}
                 className="h-full"
               >
-                <TodayPanel next={roadmapProgress.next?.question ?? null} />
+                <TodayPanel recommendedQuestion={roadmapProgress.next?.question ?? null} />
               </motion.div>
             )}
           </AnimatePresence>

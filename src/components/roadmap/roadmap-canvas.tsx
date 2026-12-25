@@ -29,7 +29,12 @@ import {
   type StudyPathTrace,
 } from "@/lib/curriculum/study-path";
 import type { PrerequisiteEdge, TopicDetail } from "@/lib/curriculum/types";
-import type { RoadmapProgress } from "@/lib/roadmap/progress";
+import {
+  diffRoadmapProgressTransitions,
+  EMPTY_ROADMAP_PROGRESS_TRANSITIONS,
+  type RoadmapProgress,
+  type RoadmapProgressTransitions,
+} from "@/lib/roadmap/progress";
 import type { FocusReturnTarget } from "@/lib/shell/context-panel";
 import {
   isStudyStepFlowNode,
@@ -84,6 +89,7 @@ interface RoadmapCanvasProps {
   studyPathLayout: RoadmapLayoutResult;
   prerequisiteEdges: readonly PrerequisiteEdge[];
   progress: RoadmapProgress;
+  attemptsHydrated: boolean;
   selectedTopicId: string | null;
   selectedSubtopicId: string | null;
   expandedTopicIds: ReadonlySet<string>;
@@ -165,6 +171,7 @@ function getFlowNodeStudyStepId(node: RoadmapFlowNode): string | null {
 function projectFlowNode(
   node: RoadmapFlowNode,
   progress: RoadmapProgress,
+  progressTransitions: RoadmapProgressTransitions,
   activeTrace: ActiveTrace,
   selectedTopicId: string | null,
   selectedSubtopicId: string | null,
@@ -176,9 +183,14 @@ function projectFlowNode(
   const next = progress.next;
   const isRecommended = node.id === next?.topicId || node.id === next?.stepId;
   const nextPracticeNumber = isRecommended ? next?.question.practiceNumber : undefined;
+  const animateRingEntry = progressTransitions.enteredCoverageNodeIds.has(node.id);
+  const pulseComplete = progressTransitions.completedNodeIds.has(node.id);
+  const baseAriaLabel = node.ariaLabel?.replace(/, recommended next(?:\s+#\d+)?/i, "") ?? "";
   const ariaLabel = counts
-    ? `${node.ariaLabel}, ${counts.coveredCount} covered, ${counts.independentCount} independent` +
-      (isRecommended ? `, recommended next #${nextPracticeNumber}` : "")
+    ? `${baseAriaLabel}, ${counts.coveredCount} covered, ${counts.independentCount} independent` +
+      (isRecommended && nextPracticeNumber !== undefined
+        ? `, recommended next #${nextPracticeNumber}`
+        : "")
     : node.ariaLabel;
 
   if (isTopicFlowNode(node) && activeTrace.mode === "dependency") {
@@ -209,6 +221,8 @@ function projectFlowNode(
         isRecommended,
         nextPracticeNumber,
         counts,
+        animateRingEntry,
+        pulseComplete,
         traceState,
         prerequisiteDepth,
       },
@@ -239,6 +253,8 @@ function projectFlowNode(
         isRecommended,
         nextPracticeNumber,
         counts,
+        animateRingEntry,
+        pulseComplete,
         traceState,
       },
     };
@@ -270,6 +286,8 @@ function projectFlowNode(
       data: {
         ...node.data,
         counts,
+        animateRingEntry,
+        pulseComplete,
         traceState,
       },
     };
@@ -287,6 +305,7 @@ export function RoadmapCanvas({
   studyPathLayout,
   prerequisiteEdges,
   progress,
+  attemptsHydrated,
   selectedTopicId,
   selectedSubtopicId,
   expandedTopicIds,
@@ -326,6 +345,71 @@ export function RoadmapCanvas({
     () => [...expandedTopicIds].sort().join(","),
     [expandedTopicIds],
   );
+
+  // Track real live progress transitions synchronously on render so ring-entry and
+  // completion animations fire only when an attempt crosses a threshold — never on
+  // reload hydration, view switching, branch expansion, or semantic-zoom remounts.
+  const [transitionState, setTransitionState] = useState<{
+    hydrated: boolean;
+    progress: RoadmapProgress;
+    viewMode: RoadmapViewMode;
+    zoomScale: SemanticZoomScale;
+    expandedKey: string;
+    transitions: RoadmapProgressTransitions;
+  }>({
+    hydrated: attemptsHydrated,
+    progress,
+    viewMode,
+    zoomScale,
+    expandedKey,
+    transitions: EMPTY_ROADMAP_PROGRESS_TRANSITIONS,
+  });
+
+  if (
+    transitionState.hydrated !== attemptsHydrated ||
+    transitionState.progress !== progress ||
+    transitionState.viewMode !== viewMode ||
+    transitionState.zoomScale !== zoomScale ||
+    transitionState.expandedKey !== expandedKey
+  ) {
+    const isLiveProgressUpdate =
+      transitionState.hydrated &&
+      attemptsHydrated &&
+      transitionState.progress !== progress &&
+      transitionState.viewMode === viewMode &&
+      transitionState.zoomScale === zoomScale &&
+      transitionState.expandedKey === expandedKey;
+
+    setTransitionState({
+      hydrated: attemptsHydrated,
+      progress,
+      viewMode,
+      zoomScale,
+      expandedKey,
+      transitions: isLiveProgressUpdate
+        ? diffRoadmapProgressTransitions(transitionState.progress, progress)
+        : EMPTY_ROADMAP_PROGRESS_TRANSITIONS,
+    });
+  }
+
+  const progressTransitions = transitionState.transitions;
+
+  useEffect(() => {
+    if (
+      progressTransitions.enteredCoverageNodeIds.size === 0 &&
+      progressTransitions.completedNodeIds.size === 0
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setTransitionState((current) =>
+        current.transitions === EMPTY_ROADMAP_PROGRESS_TRANSITIONS
+          ? current
+          : { ...current, transitions: EMPTY_ROADMAP_PROGRESS_TRANSITIONS },
+      );
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [progressTransitions]);
 
   useEffect(() => {
     const requestId = ++layoutRequestIdRef.current;
@@ -469,6 +553,7 @@ export function RoadmapCanvas({
         projectFlowNode(
           node,
           progress,
+          progressTransitions,
           activeTrace,
           selectedTopicId,
           selectedSubtopicId,
@@ -480,6 +565,7 @@ export function RoadmapCanvas({
     [
       activeLayout.nodes,
       progress,
+      progressTransitions,
       activeTrace,
       hasExactSelectedSubtopicNode,
       measuredById,

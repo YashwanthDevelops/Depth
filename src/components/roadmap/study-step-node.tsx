@@ -16,6 +16,7 @@ import {
   BranchOutHandle,
   buildRoadmapNodeProgress,
   DueReviewsIndicator,
+  formatProgressRingAriaLabel,
   NodeStatusBadge,
   PriorSolvesBadge,
   RecommendedNextCue,
@@ -49,6 +50,12 @@ export function StudyStepNode({
     step.questionCount,
     isRecommended,
     data.counts,
+  );
+  const ringAriaLabel = formatProgressRingAriaLabel(
+    attemptedCount,
+    step.questionCount,
+    independentCount,
+    `in step ${step.stepNumber}`,
   );
 
   const formattedStep = formatTopicNumber(step.stepNumber);
@@ -104,10 +111,11 @@ export function StudyStepNode({
         data-region={step.topic.region}
         data-zoom-scale={zoomScale}
         data-visual-status={visualState.status}
+        data-completion-pulse={data.pulseComplete ? "true" : undefined}
         style={{ width: STUDY_STEP_NODE_WIDTH, height: STUDY_STEP_NODE_HEIGHT }}
         className={cn(
           "relative flex cursor-pointer flex-col justify-between rounded-xl border bg-surface text-left transition-[border-color,opacity,box-shadow] duration-150 motion-reduce:transition-none",
-          isDetailScale ? "p-3.5" : "p-4",
+          isDetailScale ? "p-3" : "p-4",
           isActiveHighlight
             ? "border-ink-primary/85 shadow-[0_0_0_1px_rgba(250,250,250,0.45),0_12px_32px_rgba(0,0,0,0.65)]"
             : isNeighbor
@@ -160,7 +168,7 @@ export function StudyStepNode({
                 <DueReviewsIndicator visualState={visualState} />
               </div>
 
-              {data.nextPracticeNumber !== undefined && (
+              {isRecommended && (
                 <RecommendedNextCue practiceNumber={data.nextPracticeNumber} />
               )}
 
@@ -185,7 +193,8 @@ export function StudyStepNode({
               visualState={visualState}
               size="detail"
               showCount
-              ariaLabel={`${attemptedCount} of ${step.questionCount} covered, ${independentCount} independent in step ${step.stepNumber}`}
+              animateEntry={data.animateRingEntry}
+              ariaLabel={ringAriaLabel}
             />
           </div>
         ) : (
@@ -213,14 +222,15 @@ export function StudyStepNode({
               visualState={visualState}
               size="overview"
               showCount={false}
-              ariaLabel={`${attemptedCount} of ${step.questionCount} covered, ${independentCount} independent in step ${step.stepNumber}`}
+              animateEntry={data.animateRingEntry}
+              ariaLabel={ringAriaLabel}
             />
           </div>
         )}
 
         <div
           className={cn(
-            isDetailScale ? "space-y-1.5 border-t border-neutral-800/80 pt-2" : "pt-2",
+            isDetailScale ? "space-y-1.5 border-t border-neutral-800/80 pt-1.5" : "pt-2",
           )}
         >
           {isDetailScale && (

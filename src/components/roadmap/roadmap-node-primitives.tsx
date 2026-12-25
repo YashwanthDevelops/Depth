@@ -99,6 +99,16 @@ export interface RoadmapNodeProgressSnapshot {
   visualState: NodeVisualState;
 }
 
+export function formatProgressRingAriaLabel(
+  attemptedCount: number,
+  totalCount: number,
+  independentCount: number,
+  suffix?: string,
+): string {
+  const base = `${attemptedCount} of ${totalCount} covered, ${independentCount} independent`;
+  return suffix ? `${base} ${suffix}` : base;
+}
+
 export function buildRoadmapNodeProgress(
   totalCount: number,
   isRecommended: boolean,
@@ -310,6 +320,7 @@ export function RoadmapProgressRing({
   ariaLabel,
   size = "detail",
   showCount = true,
+  animateEntry = false,
 }: {
   completedCount: number;
   totalCount: number;
@@ -317,6 +328,7 @@ export function RoadmapProgressRing({
   ariaLabel: string;
   size?: RingSize;
   showCount?: boolean;
+  animateEntry?: boolean;
 }) {
   const dimensions = RING_DIMENSIONS[size];
   const strokeDashoffset = 100 * (1 - visualState.coverageRatio);
@@ -326,6 +338,7 @@ export function RoadmapProgressRing({
   return (
     <div
       data-testid="progress-ring"
+      role="img"
       className={cn(
         "relative flex shrink-0 items-center justify-center",
         dimensions.boxClass,
@@ -357,7 +370,10 @@ export function RoadmapProgressRing({
             pathLength={100}
             strokeDasharray={100}
             strokeDashoffset={strokeDashoffset}
-            className="roadmap-coverage transition-[stroke-dashoffset] duration-200 motion-reduce:transition-none"
+            className={cn(
+              "roadmap-coverage transition-[stroke-dashoffset] duration-200 motion-reduce:transition-none",
+              animateEntry && "roadmap-coverage-enter",
+            )}
           />
         )}
       </svg>
@@ -479,11 +495,19 @@ export function RoadmapProgressBars({
   );
 }
 
-export function RecommendedNextCue({ practiceNumber }: { practiceNumber: number }) {
+export function RecommendedNextCue({ practiceNumber }: { practiceNumber?: number }) {
   return (
-    <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-ink-primary">
-      <ArrowRight className="h-3 w-3 text-ink-primary" aria-hidden="true" />
-      <span>Recommended next · #{practiceNumber}</span>
+    <p className="mt-0.5 inline-flex max-w-full items-center gap-1 text-[11px] font-medium text-ink-primary">
+      <ArrowRight className="h-3 w-3 shrink-0 text-ink-primary" aria-hidden="true" />
+      <span className="truncate">
+        Recommended next
+        {practiceNumber !== undefined && (
+          <>
+            {" "}
+            · <span className="font-mono">#{practiceNumber}</span>
+          </>
+        )}
+      </span>
     </p>
   );
 }
@@ -498,7 +522,7 @@ export function PriorSolvesBadge({ count }: { count: number }) {
       variant="dashed"
       title="Prior solves awaiting assessment"
       aria-label={`${count} prior solves awaiting assessment`}
-      className="font-mono"
+      className="shrink-0 whitespace-nowrap font-mono"
     >
       <RotateCcw className="h-3 w-3 text-ink-secondary" />
       {count} prior
