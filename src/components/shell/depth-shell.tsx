@@ -557,12 +557,28 @@ export function DepthShell({
   const panelTransition = prefersReducedMotion
     ? { duration: 0 }
     : { duration: 0.16, ease: "easeOut" as const };
+  const storageNotice = !attemptPersistence.attemptsHydrated
+    ? null
+    : attemptPersistence.storageStatus === "memory-only"
+      ? "Session only: reloading loses progress. Enable browser storage before reloading."
+      : attemptPersistence.storageStatus === "read-failed"
+        ? "Saved progress unreadable: keep this tab open; reload when browser storage is available."
+        : attemptPersistence.storageStatus === "write-failed"
+          ? "Progress save failed: keep this tab open and make another attempt to retry."
+          : viewportPersistence.storageStatus === "read-failed"
+            ? "Roadmap preference unreadable: keep this tab open and move the map to retry."
+            : viewportPersistence.storageStatus === "write-failed"
+              ? "Roadmap preference save failed: keep this tab open and refit the map to retry."
+              : attemptPersistence.storageStatus === "empty"
+                ? "No attempts saved yet: record an outcome to start your history."
+                : null;
 
   return (
     <div
       data-testid="depth-shell"
       data-attempts-hydrated={attemptPersistence.attemptsHydrated ? "true" : "false"}
       data-attempts-persisted={attemptPersistence.isAttemptsPersisted ? "true" : "false"}
+      data-storage-status={attemptPersistence.storageStatus}
       className="flex h-screen w-screen flex-col overflow-hidden bg-canvas text-ink-primary"
     >
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-neutral-800/80 bg-surface px-4">
@@ -582,6 +598,18 @@ export function DepthShell({
             {activeView === "roadmap" ? "Roadmap" : "All Problems"}
           </span>
         </div>
+
+        {storageNotice && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="storage-recovery-notice"
+            title={storageNotice}
+            className="min-w-0 flex-1 truncate px-4 text-center text-xs text-amber-100"
+          >
+            {storageNotice}
+          </div>
+        )}
 
         <div className="flex items-center gap-3">
           <button

@@ -13,6 +13,7 @@ export interface RoadmapViewportPersistence {
   savedViewportState: RoadmapViewportState | null;
   viewportHydrated: boolean;
   isViewportPersisted: boolean;
+  storageStatus: "loading" | "ready" | "memory-only" | "read-failed" | "write-failed";
   commitViewport: (mode: RoadmapViewMode, viewport: CanvasViewport) => void;
 }
 
@@ -24,7 +25,11 @@ export function useRoadmapViewportPersistence(
     useState<RoadmapViewportState | null>(null);
   const [viewportHydrated, setViewportHydrated] = useState(false);
   const [pendingViewportSaves, setPendingViewportSaves] = useState(0);
+  const [storageStatus, setStorageStatus] =
+    useState<RoadmapViewportPersistence["storageStatus"]>("loading");
+  const [durable, setDurable] = useState(false);
   const savedViewportStateRef = useRef<RoadmapViewportState | null>(null);
+  const saveFailedRef = useRef(false);
   const onRestoreRef = useRef(onRestore);
 
   useEffect(() => {
@@ -46,9 +51,11 @@ export function useRoadmapViewportPersistence(
           setSavedViewportState(restored);
           onRestoreRef.current(restored);
         }
+        setDurable(repository.durable);
+        setStorageStatus(repository.durable ? "ready" : "memory-only");
       })
       .catch(() => {
-        // Non-fatal: fall back to default fitted view if storage read fails
+        setStorageStatus(repository.durable ? "read-failed" : "memory-only");
       })
       .finally(() => {
         if (!cancelled) {
@@ -71,7 +78,8 @@ export function useRoadmapViewportPersistence(
         current &&
         sameLayout &&
         current.viewMode === mode &&
-        areViewportsEqual(current.viewports[mode], viewport)
+        areViewportsEqual(current.viewports[mode], viewport) &&
+        !saveFailedRef.current
       ) {
         return;
       }
@@ -86,8 +94,13 @@ export function useRoadmapViewportPersistence(
       const repository = getDepthRepository();
       void repository
         .saveViewportState(nextState)
+        .then(() => {
+          saveFailedRef.current = false;
+          setStorageStatus(repository.durable ? "ready" : "memory-only");
+        })
         .catch(() => {
-          // Non-fatal: keep in-memory state if storage write fails
+          saveFailedRef.current = true;
+          setStorageStatus((status) => status === "read-failed" ? status : "write-failed");
         })
         .finally(() => {
           setPendingViewportSaves((count) => Math.max(0, count - 1));
@@ -99,7 +112,12 @@ export function useRoadmapViewportPersistence(
   return {
     savedViewportState,
     viewportHydrated,
-    isViewportPersisted: pendingViewportSaves === 0,
+    isViewportPersisted:
+      durable &&
+      pendingViewportSaves === 0 &&
+      storageStatus !== "read-failed" &&
+      storageStatus !== "write-failed",
+    storageStatus,
     commitViewport,
   };
 }

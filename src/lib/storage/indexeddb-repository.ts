@@ -31,7 +31,6 @@ function openDepthDatabase(): Promise<IDBDatabase> {
 
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("Failed to open IndexedDB"));
-    request.onblocked = () => reject(new Error("IndexedDB open blocked"));
   });
 }
 
@@ -41,10 +40,22 @@ export class IndexedDbDepthRepository implements DepthRepository {
 
   private getDatabase(): Promise<IDBDatabase> {
     if (!this.dbPromise) {
-      this.dbPromise = openDepthDatabase().catch((error) => {
+      const dbPromise = openDepthDatabase().catch((error) => {
         this.dbPromise = null;
         throw error;
       });
+      this.dbPromise = dbPromise;
+      void dbPromise.then(
+        (db) => {
+          db.onversionchange = () => {
+            db.close();
+            if (this.dbPromise === dbPromise) {
+              this.dbPromise = null;
+            }
+          };
+        },
+        () => undefined,
+      );
     }
     return this.dbPromise;
   }
@@ -83,14 +94,10 @@ export class IndexedDbDepthRepository implements DepthRepository {
   }
 
   async getViewportState(): Promise<RoadmapViewportState | null> {
-    try {
-      const raw = await this.readFromStore<unknown>(PREFERENCES_STORE, (store) =>
-        store.get(VIEWPORT_RECORD_KEY),
-      );
-      return sanitizeRoadmapViewportState(raw);
-    } catch {
-      return null;
-    }
+    const raw = await this.readFromStore<unknown>(PREFERENCES_STORE, (store) =>
+      store.get(VIEWPORT_RECORD_KEY),
+    );
+    return sanitizeRoadmapViewportState(raw);
   }
 
   async saveViewportState(state: RoadmapViewportState): Promise<void> {
@@ -99,24 +106,16 @@ export class IndexedDbDepthRepository implements DepthRepository {
       return;
     }
 
-    try {
-      await this.writeToStore(PREFERENCES_STORE, (store) => {
-        store.put(sanitized, VIEWPORT_RECORD_KEY);
-      });
-    } catch {
-      // Non-fatal in private browsing or storage-restricted contexts
-    }
+    await this.writeToStore(PREFERENCES_STORE, (store) => {
+      store.put(sanitized, VIEWPORT_RECORD_KEY);
+    });
   }
 
   async getAttempts(): Promise<AttemptRecord[]> {
-    try {
-      const raw = await this.readFromStore<unknown[]>(ATTEMPTS_STORE, (store) =>
-        store.getAll(),
-      );
-      return sanitizeAttemptRecords(Array.isArray(raw) ? raw : []);
-    } catch {
-      return [];
-    }
+    const raw = await this.readFromStore<unknown[]>(ATTEMPTS_STORE, (store) =>
+      store.getAll(),
+    );
+    return sanitizeAttemptRecords(Array.isArray(raw) ? raw : []);
   }
 
   async saveAttempt(attempt: AttemptRecord): Promise<void> {

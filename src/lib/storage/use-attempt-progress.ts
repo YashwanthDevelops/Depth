@@ -14,11 +14,20 @@ export interface AttemptProgressPersistence {
   attempts: readonly AttemptRecord[];
   attemptsHydrated: boolean;
   isAttemptsPersisted: boolean;
+  storageStatus: AttemptStorageStatus;
   recordAttempt: (
     question: Pick<PracticeQuestion, "id" | "leetcodeId">,
     outcome: AttemptOutcome,
   ) => AttemptRecord;
 }
+
+export type AttemptStorageStatus =
+  | "loading"
+  | "empty"
+  | "ready"
+  | "memory-only"
+  | "read-failed"
+  | "write-failed";
 
 function createAttemptId(sequence: number): string {
   const seqPrefix = String(sequence).padStart(6, "0");
@@ -32,6 +41,7 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
   const [attempts, setAttempts] = useState<AttemptRecord[]>([]);
   const [attemptsHydrated, setAttemptsHydrated] = useState(false);
   const [durable, setDurable] = useState(false);
+  const [storageStatus, setStorageStatus] = useState<AttemptStorageStatus>("loading");
   const [pendingAttemptSaves, setPendingAttemptSaves] = useState(0);
   const failedAttempts = useRef<AttemptRecord[]>([]);
   const saveQueue = useRef(Promise.resolve());
@@ -56,9 +66,16 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
           }
           setAttempts((current) => sanitizeAttemptRecords([...restored, ...current]));
         }
+        setStorageStatus(
+          repository.durable
+            ? restored.length > 0 ? "ready" : "empty"
+            : "memory-only",
+        );
       })
       .catch(() => {
-        // Non-fatal: fall back to empty in-memory progress if storage read fails
+        if (!cancelled) {
+          setStorageStatus(repository.durable ? "read-failed" : "memory-only");
+        }
       })
       .finally(() => {
         if (!cancelled) {
@@ -98,8 +115,14 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
           try {
             await repository.saveAttempt(attempt);
             setPendingAttemptSaves((count) => count - 1);
+            setStorageStatus((status) =>
+              status === "empty" || status === "write-failed" ? "ready" : status,
+            );
           } catch {
             failedAttempts.current.push(attempt);
+            setStorageStatus((status) =>
+              status === "read-failed" || status === "memory-only" ? status : "write-failed",
+            );
           }
         }
       });
@@ -112,7 +135,9 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
   return {
     attempts,
     attemptsHydrated,
-    isAttemptsPersisted: durable && pendingAttemptSaves === 0,
+    isAttemptsPersisted:
+      durable && storageStatus !== "read-failed" && pendingAttemptSaves === 0,
+    storageStatus,
     recordAttempt,
   };
 }

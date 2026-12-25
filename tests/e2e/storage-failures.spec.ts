@@ -15,6 +15,7 @@ async function openAttempts(page: Page, restored = false) {
 
 async function expectSessionOnlyAttempt(page: Page) {
   await page.goto("/");
+  await expect(page.getByTestId("storage-recovery-notice")).toContainText("Session only");
   const row = await openAttempts(page);
   await row.getByRole("button", { name: "Solved with help" }).click();
   await expect(row).toHaveAttribute("data-attempt-count", "1");
@@ -23,6 +24,25 @@ async function expectSessionOnlyAttempt(page: Page) {
   await openAttempts(page);
   await expect(row).toHaveAttribute("data-attempt-count", "0");
 }
+
+test("clearly distinguishes a new history from unavailable history", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("storage-recovery-notice")).toContainText("No attempts saved yet");
+
+  await page.addInitScript(() => {
+    const transaction = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function (storeNames, mode, ...options) {
+      const names = typeof storeNames === "string" ? [storeNames] : Array.from(storeNames);
+      if (names.includes("attempts") && mode === "readonly") {
+        throw new DOMException("Storage read failed", "UnknownError");
+      }
+      return transaction.call(this, storeNames, mode, ...options);
+    };
+  });
+  await page.reload();
+  await expect(page.getByTestId("storage-recovery-notice")).toContainText("reload when browser storage is available");
+  await expect(page.getByTestId("depth-shell")).toHaveAttribute("data-attempts-persisted", "false");
+});
 
 test("missing IndexedDB keeps attempts usable without claiming durability", async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(window, "indexedDB", { value: undefined }));
@@ -66,4 +86,64 @@ test("a later save recovers an aborted attempt before reporting persistence", as
   await expect(row).toHaveAttribute("data-attempt-count", "2");
   await expect(row).toHaveAttribute("data-independent", "true");
   await expect(row).toHaveAttribute("data-latest-outcome", "solved_with_help");
+});
+
+test("retries a failed viewport write when the viewport has not moved", async ({ page }) => {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    let failedFirstViewportWrite = false;
+    IDBObjectStore.prototype.put = function (...args) {
+      const request = put.apply(this, args);
+      if (this.name === "preferences" && !failedFirstViewportWrite) {
+        failedFirstViewportWrite = true;
+        IDBObjectStore.prototype.put = put;
+        this.transaction.abort();
+      }
+      return request;
+    };
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("roadmap-canvas")).toHaveAttribute("data-viewport-hydrated", "true");
+
+  const fitView = page.getByRole("button", { name: "Fit view" });
+  await fitView.click();
+  await expect(page.getByTestId("roadmap-canvas")).toHaveAttribute("data-viewport-persisted", "false");
+  await fitView.click();
+  await expect(page.getByTestId("roadmap-canvas")).toHaveAttribute("data-viewport-persisted", "true");
+  await page.reload();
+  await expect(page.getByTestId("roadmap-canvas")).toHaveAttribute("data-viewport-hydrated", "true");
+});
+
+test("lets another tab upgrade IndexedDB without losing saved attempts or preferences", async ({ page, context }) => {
+  await page.goto("/");
+  const row = await openAttempts(page);
+  await row.getByRole("button", { name: "Solved with help" }).click();
+  await expect(page.getByTestId("depth-shell")).toHaveAttribute("data-attempts-persisted", "true");
+  await page.getByRole("button", { name: "Fit view" }).click();
+  await expect(page.getByTestId("roadmap-canvas")).toHaveAttribute("data-viewport-persisted", "true");
+
+  const upgradeTab = await context.newPage();
+  await upgradeTab.goto("/");
+  const preserved = await upgradeTab.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("depth-prototype-db", 3);
+      request.onupgradeneeded = () => request.result.createObjectStore("upgrade-marker");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const transaction = db.transaction(["attempts", "preferences"], "readonly");
+    const attempts = await new Promise<unknown[]>((resolve, reject) => {
+      const request = transaction.objectStore("attempts").getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const viewport = await new Promise<unknown>((resolve, reject) => {
+      const request = transaction.objectStore("preferences").get("roadmap-viewport");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return { attemptCount: attempts.length, hasViewport: viewport !== undefined };
+  });
+  expect(preserved).toEqual({ attemptCount: 1, hasViewport: true });
 });
