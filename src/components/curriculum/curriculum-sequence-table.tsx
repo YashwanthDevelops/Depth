@@ -30,19 +30,19 @@ export function CurriculumSequenceTable({
   return (
     <div
       data-testid="curriculum-sequence-view"
-      className="overflow-hidden rounded-xl border border-neutral-800/80 bg-surface"
+      className="overflow-hidden rounded-card border border-border bg-surface"
     >
       <table className="w-full border-collapse text-left text-xs">
         <thead>
-          <tr className="border-b border-neutral-800/80 bg-[#0D0D0D] text-[11px] uppercase tracking-wider text-ink-secondary">
-            <th className="w-16 px-3 py-2.5 font-medium">#</th>
-            <th className="px-3 py-2.5 font-medium">Question</th>
-            <th className="w-64 px-3 py-2.5 font-medium">Topic · Subtopic</th>
-            <th className="w-24 px-3 py-2.5 font-medium">Difficulty</th>
-            <th className="w-40 px-3 py-2.5 font-medium">Pass status</th>
+          <tr className="h-11 border-b border-border bg-sidebar text-[11px] uppercase tracking-wider text-ink-secondary">
+            <th className="w-16 px-3 py-2 font-medium">#</th>
+            <th className="px-3 py-2 font-medium">Question</th>
+            <th className="w-64 px-3 py-2 font-medium">Topic · Subtopic</th>
+            <th className="w-24 px-3 py-2 font-medium">Difficulty</th>
+            <th className="w-40 px-3 py-2 font-medium">Pass status</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-neutral-800/60">
+        <tbody className="divide-y divide-border/70">
           {questions.map((question) => {
             const questionProgress =
               questionProgressById.get(question.id) ?? EMPTY_QUESTION_PROGRESS;
@@ -55,7 +55,7 @@ export function CurriculumSequenceTable({
                 data-practice-number={question.practiceNumber}
                 data-prior-review={question.priorReview ? "true" : "false"}
                 data-latest-outcome={latestOutcome ?? "none"}
-                className="group transition-colors motion-reduce:transition-none hover:bg-[#171717]"
+                className="group h-11 transition-colors duration-[180ms] ease-out motion-reduce:transition-none hover:bg-surface-elevated"
               >
                 <td className="px-3 py-2 font-mono text-ink-secondary">
                   #{question.practiceNumber}
@@ -70,7 +70,7 @@ export function CurriculumSequenceTable({
                       href={question.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-sm text-ink-primary hover:underline"
+                      className="inline-flex items-center gap-1 rounded-control text-sm text-ink-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
                     >
                       <span>{question.title}</span>
                       <ExternalLink className="h-3 w-3 shrink-0 text-ink-secondary opacity-65 group-hover:opacity-100" />
@@ -86,7 +86,7 @@ export function CurriculumSequenceTable({
                   <button
                     type="button"
                     onClick={() => onSelectTopic(question.topicId)}
-                    className="inline-flex max-w-full items-center gap-1 text-left text-xs text-ink-secondary hover:text-ink-primary"
+                    className="inline-flex max-w-full cursor-pointer items-center gap-1 rounded-control text-left text-xs text-ink-secondary transition-colors duration-[180ms] hover:text-ink-primary motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
                   >
                     <span className="font-mono text-ink-primary/80">
                       {formatTopicNumber(question.topicNumber)}

@@ -114,21 +114,21 @@ export function StudyStepNode({
         data-completion-pulse={data.pulseComplete ? "true" : undefined}
         style={{ width: STUDY_STEP_NODE_WIDTH, height: STUDY_STEP_NODE_HEIGHT }}
         className={cn(
-          "relative flex cursor-pointer flex-col justify-between rounded-xl border bg-surface text-left transition-[border-color,opacity,box-shadow] duration-150 motion-reduce:transition-none",
+          "relative flex cursor-pointer flex-col justify-between rounded-card border bg-surface text-left transition-[background-color,border-color,opacity,box-shadow] duration-200 ease-out motion-reduce:transition-none",
           isDetailScale ? "p-3" : "p-4",
           isActiveHighlight
-            ? "border-ink-primary/85 shadow-[0_0_0_1px_rgba(250,250,250,0.45),0_12px_32px_rgba(0,0,0,0.65)]"
+            ? "border-accent shadow-[0_0_0_1px_rgba(127,162,214,0.45),0_12px_28px_rgba(0,0,0,0.5)]"
             : isNeighbor
-              ? "border-ink-primary/65 shadow-[0_0_0_1px_rgba(250,250,250,0.24),0_10px_28px_rgba(0,0,0,0.6)]"
+              ? "border-accent/65 shadow-[0_0_0_1px_rgba(127,162,214,0.24),0_10px_24px_rgba(0,0,0,0.45)]"
               : isDimmed
                 ? selected
-                  ? "border-dashed border-neutral-600 opacity-45"
-                  : "border-neutral-800/70 opacity-40"
+                  ? "border-dashed border-accent/45 opacity-45"
+                  : "border-border/70 opacity-40"
                 : isRecommended
-                  ? "border-ink-primary/65 shadow-[0_0_0_1px_rgba(250,250,250,0.28),0_0_28px_rgba(250,250,250,0.1),0_10px_28px_rgba(0,0,0,0.55)] hover:border-ink-primary/85"
+                  ? "border-accent/55 shadow-[0_0_0_1px_rgba(127,162,214,0.22),0_0_24px_rgba(127,162,214,0.1),0_10px_24px_rgba(0,0,0,0.45)] hover:border-accent hover:bg-surface-elevated"
                   : step.isReturnVisit
-                    ? "border-dashed border-neutral-600 hover:border-neutral-400"
-                    : "border-neutral-800 hover:border-neutral-600",
+                    ? "border-dashed border-[#3A4556] hover:border-accent/60 hover:bg-surface-elevated"
+                    : "border-border hover:border-[#3A4556] hover:bg-surface-elevated",
         )}
       >
         {isDetailScale ? (
@@ -230,7 +230,7 @@ export function StudyStepNode({
 
         <div
           className={cn(
-            isDetailScale ? "space-y-1.5 border-t border-neutral-800/80 pt-1.5" : "pt-2",
+            isDetailScale ? "space-y-1.5 border-t border-border pt-1.5" : "pt-2",
           )}
         >
           {isDetailScale && (

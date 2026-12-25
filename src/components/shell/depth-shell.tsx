@@ -556,7 +556,7 @@ export function DepthShell({
 
   const panelTransition = prefersReducedMotion
     ? { duration: 0 }
-    : { duration: 0.16, ease: "easeOut" as const };
+    : { duration: 0.2, ease: "easeOut" as const };
   const storageNotice = !attemptPersistence.attemptsHydrated
     ? null
     : attemptPersistence.storageStatus === "memory-only"
@@ -581,12 +581,12 @@ export function DepthShell({
       data-storage-status={attemptPersistence.storageStatus}
       className="flex h-screen w-screen flex-col overflow-hidden bg-canvas text-ink-primary"
     >
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-neutral-800/80 bg-surface px-4">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
+      <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-border bg-sidebar px-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex shrink-0 items-center gap-2">
             <span
               aria-hidden="true"
-              className="flex h-6 w-6 items-center justify-center rounded-md border border-neutral-700 bg-canvas font-mono text-xs font-semibold text-ink-primary"
+              className="flex h-6 w-6 items-center justify-center rounded-control border border-border bg-surface font-mono text-xs font-semibold text-ink-primary"
             >
               D
             </span>
@@ -594,7 +594,7 @@ export function DepthShell({
               Depth
             </span>
           </div>
-          <span className="text-xs text-ink-secondary">
+          <span className="truncate text-xs text-ink-secondary">
             {activeView === "roadmap" ? "Roadmap" : "All Problems"}
           </span>
         </div>
@@ -611,24 +611,24 @@ export function DepthShell({
           </div>
         )}
 
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             data-testid="command-palette-trigger"
             aria-label="Search practice questions or open command palette"
             aria-keyshortcuts="Control+K /"
             onClick={() => openCommandPalette("search")}
-            className="flex h-8 w-56 cursor-pointer items-center justify-between rounded-md border border-neutral-800 bg-[#0B0B0B] px-2.5 text-xs text-ink-secondary transition-colors motion-reduce:transition-none hover:border-neutral-700 hover:text-ink-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400"
+            className="flex h-9 w-56 cursor-pointer items-center justify-between rounded-control border border-border bg-surface px-3 text-xs text-ink-secondary transition-[background-color,border-color,color,transform] duration-[180ms] ease-out hover:border-[#364152] hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
           >
             <span className="inline-flex items-center gap-2">
               <Search className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Search</span>
             </span>
             <span className="inline-flex items-center gap-1">
-              <kbd className="rounded border border-neutral-800 px-1 py-0.5 font-mono text-[10px] text-ink-secondary">
+              <kbd className="rounded-[4px] border border-border bg-sidebar px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
                 Ctrl K
               </kbd>
-              <kbd className="rounded border border-neutral-800 px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
+              <kbd className="rounded-[4px] border border-border bg-sidebar px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
                 /
               </kbd>
             </span>
@@ -642,7 +642,7 @@ export function DepthShell({
             aria-keyshortcuts="F"
             title={focusMode.active ? "Exit focus mode (Esc)" : "Focus mode (F)"}
             onClick={handleToggleFocus}
-            className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border border-neutral-800 px-2 text-xs text-ink-secondary hover:text-ink-primary focus-visible:outline-2 aria-pressed:bg-neutral-100 aria-pressed:text-neutral-950"
+            className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-control border border-border bg-surface px-3 text-xs font-medium text-ink-secondary transition-[background-color,border-color,color,transform] duration-[180ms] ease-out hover:border-[#364152] hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary aria-pressed:border-accent aria-pressed:bg-accent/15 aria-pressed:text-ink-primary"
           >
             <Focus className="size-4" aria-hidden="true" />
             {focusMode.active ? "Exit focus" : "Focus"}
@@ -650,7 +650,7 @@ export function DepthShell({
 
           <div
             aria-label="Current streak"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-neutral-800 bg-[#0B0B0B] px-2.5 font-mono text-xs text-ink-primary"
+            className="inline-flex h-9 items-center gap-2 rounded-control border border-border bg-surface px-3 font-mono text-xs text-ink-primary"
           >
             <Flame className="h-3.5 w-3.5 text-ink-secondary" />
             <span>0d</span>
@@ -658,7 +658,7 @@ export function DepthShell({
 
           <div
             aria-label="Account"
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-neutral-800 bg-[#0B0B0B] text-ink-secondary"
+            className="flex h-9 w-9 items-center justify-center rounded-control border border-border bg-surface text-ink-secondary"
           >
             <User className="h-3.5 w-3.5" />
           </div>
@@ -672,11 +672,11 @@ export function DepthShell({
           data-collapsed={railCollapsed ? "true" : "false"}
           aria-label="Primary navigation"
           className={cn(
-            "flex shrink-0 flex-col border-r border-neutral-800/80 bg-surface py-2 transition-[width] duration-150 motion-reduce:transition-none",
+            "flex shrink-0 flex-col border-r border-border bg-sidebar py-2 transition-[width] duration-200 ease-out motion-reduce:transition-none",
             railCollapsed ? "w-14" : "w-52",
           )}
         >
-          <div className="mb-2 border-b border-neutral-800/80 px-2 pb-2">
+          <div className="mb-2 border-b border-border px-2 pb-2">
             <Button
               variant="ghost"
               size="sm"
@@ -720,18 +720,23 @@ export function DepthShell({
                         : undefined
                   }
                   className={cn(
-                    "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-xs font-medium transition-colors motion-reduce:transition-none",
+                    "flex h-9 w-full items-center gap-3 rounded-control border px-3 text-xs font-medium transition-[background-color,border-color,color,transform] duration-[180ms] ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary motion-reduce:transition-none",
                     isActive
-                      ? "bg-neutral-800/90 text-ink-primary"
+                      ? "border-accent/60 bg-accent/15 text-ink-primary"
                       : isTodayActive
-                        ? "cursor-pointer bg-neutral-900/70 text-ink-primary hover:bg-neutral-900"
+                        ? "cursor-pointer border-border bg-surface text-ink-primary hover:border-[#364152] hover:bg-surface-elevated active:scale-[0.98] motion-reduce:active:scale-100"
                         : item.enabled
-                          ? "cursor-pointer text-ink-secondary hover:bg-neutral-900 hover:text-ink-primary"
-                          : "cursor-default text-ink-secondary/55",
+                          ? "cursor-pointer border-transparent text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.98] motion-reduce:active:scale-100"
+                          : "cursor-default border-transparent text-ink-secondary/50",
                     railCollapsed && "justify-center px-0",
                   )}
                 >
-                  <Icon className="h-4 w-4 shrink-0" />
+                  <Icon
+                    className={cn(
+                      "h-4 w-4 shrink-0",
+                      isActive && "text-accent",
+                    )}
+                  />
                   {!railCollapsed && <span className="truncate">{item.label}</span>}
                 </button>
               );
@@ -780,8 +785,8 @@ export function DepthShell({
           data-collapsed={rightPanelCollapsed ? "true" : "false"}
           aria-label="Context panel"
           className={cn(
-            "shrink-0 overflow-hidden border-l border-neutral-800/80 bg-surface transition-[width] duration-150 motion-reduce:transition-none",
-            rightPanelCollapsed ? "w-14" : "w-[420px]",
+            "shrink-0 overflow-hidden border-l border-border bg-sidebar transition-[width] duration-200 ease-out motion-reduce:transition-none",
+            rightPanelCollapsed ? "w-14" : "w-[360px]",
           )}
         >
           {rightPanelCollapsed ? (
@@ -789,7 +794,7 @@ export function DepthShell({
               data-testid="collapsed-right-panel"
               className="flex h-full flex-col items-center py-2"
             >
-              <div className="mb-2 w-full border-b border-neutral-800/80 px-2 pb-2">
+              <div className="mb-2 w-full border-b border-border px-2 pb-2">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -821,7 +826,7 @@ export function DepthShell({
                         ? selectedTopic.title
                         : "Today"
                   }
-                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-ink-secondary transition-colors motion-reduce:transition-none hover:bg-neutral-900 hover:text-ink-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400"
+                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-control text-ink-secondary transition-[background-color,color,transform] duration-[180ms] ease-out hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
                 >
                   {selectedSubtopicDrawer ? (
                     <Layers className="h-4 w-4" />

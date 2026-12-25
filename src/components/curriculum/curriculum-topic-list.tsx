@@ -59,14 +59,16 @@ export function CurriculumTopicList({
             key={topic.id}
             data-testid={`curriculum-topic-${topic.id}`}
             className={cn(
-              "overflow-hidden rounded-xl border bg-surface",
-              isSelected ? "border-neutral-500" : "border-neutral-800/80",
+              "overflow-hidden rounded-card border bg-surface transition-[border-color,box-shadow] duration-[180ms] motion-reduce:transition-none",
+              isSelected
+                ? "border-accent ring-1 ring-accent/35"
+                : "border-border",
             )}
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800/80 bg-[#0D0D0D] px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-sidebar px-4 py-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-ink-secondary">
-                  <span className="font-mono text-ink-primary/80">
+                  <span className="font-mono text-ink-primary/85">
                     Topic {formatTopicNumber(topic.number)}
                   </span>
                   <span aria-hidden="true">·</span>
@@ -81,7 +83,7 @@ export function CurriculumTopicList({
                       topicId: topic.id,
                     })
                   }
-                  className="mt-0.5 inline-flex items-center gap-1.5 text-left text-sm font-semibold tracking-tight text-ink-primary hover:underline"
+                  className="mt-1 inline-flex cursor-pointer items-center gap-1.5 rounded-control text-left text-sm font-semibold tracking-tight text-ink-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
                 >
                   <span>{topic.title}</span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-ink-secondary" />
@@ -114,7 +116,7 @@ export function CurriculumTopicList({
               </div>
             </div>
 
-            <div className="divide-y divide-neutral-800/60">
+            <div className="divide-y divide-border/70">
               {topic.subtopics.map((subtopic) => {
                 const subtopicProgress = subtopicProgressById.get(subtopic.id);
                 const subtopicCovered = subtopicProgress?.coveredCount ?? 0;
@@ -137,19 +139,24 @@ export function CurriculumTopicList({
                           })
                         }
                         className={cn(
-                          "group/subtopic inline-flex cursor-pointer items-center gap-2 rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400",
-                          selectedSubtopicId === subtopic.id && "text-ink-primary",
+                          "group/subtopic inline-flex cursor-pointer items-center gap-2 rounded-control text-left transition-colors duration-[180ms] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
+                          selectedSubtopicId === subtopic.id && "text-accent",
                         )}
                       >
                         <Layers
-                          className="h-3.5 w-3.5 text-ink-secondary group-hover/subtopic:text-ink-primary"
+                          className={cn(
+                            "h-3.5 w-3.5 group-hover/subtopic:text-ink-primary",
+                            selectedSubtopicId === subtopic.id
+                              ? "text-accent"
+                              : "text-ink-secondary",
+                          )}
                           aria-hidden="true"
                         />
                         <h2 className="text-xs font-medium uppercase tracking-wider text-ink-primary group-hover/subtopic:underline">
                           {subtopic.title}
                         </h2>
                         <ChevronRight
-                          className="h-3.5 w-3.5 text-ink-secondary opacity-70 transition-transform motion-reduce:transition-none group-hover/subtopic:translate-x-0.5 group-hover/subtopic:text-ink-primary"
+                          className="h-3.5 w-3.5 text-ink-secondary opacity-70 transition-transform duration-[180ms] motion-reduce:transition-none group-hover/subtopic:translate-x-0.5 group-hover/subtopic:text-ink-primary"
                           aria-hidden="true"
                         />
                       </button>
@@ -171,7 +178,7 @@ export function CurriculumTopicList({
                             data-testid={`topic-question-row-${question.id}`}
                             data-practice-number={question.practiceNumber}
                             data-latest-outcome={latestOutcome ?? "none"}
-                            className="group flex items-center justify-between gap-3 rounded-lg border border-neutral-800/60 bg-[#0B0B0B] px-3 py-1.5 text-xs transition-colors motion-reduce:transition-none hover:border-neutral-700"
+                            className="group flex min-h-11 items-center justify-between gap-3 rounded-control border border-border/70 bg-sidebar px-3 py-2 text-xs transition-[background-color,border-color] duration-[180ms] ease-out motion-reduce:transition-none hover:border-[#364152] hover:bg-surface-elevated"
                           >
                             <div className="flex min-w-0 flex-wrap items-center gap-2">
                               <span className="w-10 shrink-0 font-mono text-ink-secondary">

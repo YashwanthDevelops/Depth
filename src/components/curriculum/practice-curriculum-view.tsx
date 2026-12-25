@@ -43,13 +43,13 @@ export function PracticeCurriculumView({
       aria-label="Complete practice curriculum"
       className="flex h-full flex-col overflow-hidden bg-canvas"
     >
-      <div className="shrink-0 border-b border-neutral-800/80 bg-surface px-6 py-4">
+      <div className="shrink-0 border-b border-border bg-sidebar px-6 py-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-base font-semibold tracking-tight text-ink-primary">
               Practice Curriculum
             </h1>
-            <p className="mt-0.5 text-xs text-ink-secondary">
+            <p className="mt-1 text-xs text-ink-secondary">
               Curated practice sequence · Prior solves tracked separately from this pass
             </p>
           </div>
@@ -57,7 +57,7 @@ export function PracticeCurriculumView({
           <div
             role="tablist"
             aria-label="Curriculum view mode"
-            className="inline-flex rounded-lg border border-neutral-800 bg-canvas p-0.5"
+            className="inline-flex rounded-card border border-border bg-canvas p-1"
           >
             <button
               type="button"
@@ -65,10 +65,10 @@ export function PracticeCurriculumView({
               aria-selected={browseMode === "sequence"}
               onClick={() => setBrowseMode("sequence")}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors motion-reduce:transition-none",
+                "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border px-3 text-xs font-medium transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
                 browseMode === "sequence"
-                  ? "bg-neutral-800 text-ink-primary"
-                  : "text-ink-secondary hover:text-ink-primary",
+                  ? "border-accent/55 bg-accent/15 text-ink-primary"
+                  : "border-transparent text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary",
               )}
             >
               <ListOrdered className="h-3.5 w-3.5" />
@@ -80,10 +80,10 @@ export function PracticeCurriculumView({
               aria-selected={browseMode === "topics"}
               onClick={() => setBrowseMode("topics")}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors motion-reduce:transition-none",
+                "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border px-3 text-xs font-medium transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
                 browseMode === "topics"
-                  ? "bg-neutral-800 text-ink-primary"
-                  : "text-ink-secondary hover:text-ink-primary",
+                  ? "border-accent/55 bg-accent/15 text-ink-primary"
+                  : "border-transparent text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary",
               )}
             >
               <Layers className="h-3.5 w-3.5" />
@@ -92,40 +92,40 @@ export function PracticeCurriculumView({
           </div>
         </div>
 
-        <div data-testid="curriculum-summary" className="mt-4 grid grid-cols-5 gap-2.5">
+        <div data-testid="curriculum-summary" className="mt-4 grid grid-cols-5 gap-3">
           <div
             data-testid="summary-topics"
-            className="rounded-lg border border-neutral-800/80 bg-[#0B0B0B] px-3 py-2"
+            className="rounded-card border border-border bg-surface px-3 py-2"
           >
             <div className="text-[11px] text-ink-secondary">Topics</div>
-            <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
+            <div className="mt-1 font-mono text-sm font-medium text-ink-primary">
               {curriculum.topicCount}
             </div>
           </div>
 
           <div
             data-testid="summary-subtopics"
-            className="rounded-lg border border-neutral-800/80 bg-[#0B0B0B] px-3 py-2"
+            className="rounded-card border border-border bg-surface px-3 py-2"
           >
             <div className="text-[11px] text-ink-secondary">Subtopics</div>
-            <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
+            <div className="mt-1 font-mono text-sm font-medium text-ink-primary">
               {curriculum.subtopicCount}
             </div>
           </div>
 
           <div
             data-testid="summary-questions"
-            className="rounded-lg border border-neutral-800/80 bg-[#0B0B0B] px-3 py-2"
+            className="rounded-card border border-border bg-surface px-3 py-2"
           >
             <div className="text-[11px] text-ink-secondary">Practice questions</div>
-            <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
+            <div className="mt-1 font-mono text-sm font-medium text-ink-primary">
               {curriculum.questionCount}
             </div>
           </div>
 
           <div
             data-testid="summary-this-pass"
-            className="rounded-lg border border-neutral-800/80 bg-[#0B0B0B] px-3 py-2"
+            className="rounded-card border border-border bg-surface px-3 py-2"
           >
             <div className="flex items-center justify-between text-[11px] text-ink-secondary">
               <span>This pass</span>
@@ -139,20 +139,20 @@ export function PracticeCurriculumView({
                 {independentCount} independent
               </span>
             </div>
-            <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
+            <div className="mt-1 font-mono text-sm font-medium text-ink-primary">
               {coveredCount} / {curriculum.questionCount}
             </div>
           </div>
 
           <div
             data-testid="summary-prior-solves"
-            className="rounded-lg border border-dashed border-neutral-800 bg-[#0B0B0B] px-3 py-2"
+            className="rounded-card border border-dashed border-border bg-surface px-3 py-2"
           >
             <div className="flex items-center justify-between text-[11px] text-ink-secondary">
               <span>Prior solves</span>
               <span className="text-[10px]">Not credited</span>
             </div>
-            <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
+            <div className="mt-1 font-mono text-sm font-medium text-ink-primary">
               {priorReviewCount}
             </div>
           </div>

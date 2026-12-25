@@ -961,7 +961,7 @@ export function RoadmapCanvas({
               variant={BackgroundVariant.Dots}
               gap={24}
               size={1.25}
-              color="#242424"
+              color="#1F2633"
             />
             <Panel position="top-left" className="m-4">
               <RoadmapViewSwitcher

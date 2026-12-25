@@ -78,12 +78,12 @@ export function TodayPanel({
       data-remaining-count={queue.remainingCount}
       data-covered-count={queue.coveredCount}
       aria-label="Today panel"
-      className="flex h-full flex-col bg-surface outline-none"
+      className="flex h-full flex-col bg-sidebar outline-none"
     >
-      <div className="border-b border-neutral-800/80 px-5 py-4">
+      <div className="border-b border-border px-4 py-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <CalendarCheck className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
+            <CalendarCheck className="h-4 w-4 text-accent" aria-hidden="true" />
             <h2 className="text-sm font-semibold text-ink-primary">Today</h2>
           </div>
 
@@ -95,12 +95,12 @@ export function TodayPanel({
 
             <Button
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               data-testid="collapse-right-panel"
               onClick={onCollapsePanel}
               aria-label="Collapse right panel"
               title="Collapse right panel"
-              className="h-7 w-7 shrink-0"
+              className="shrink-0"
             >
               <PanelRightClose className="h-4 w-4" />
             </Button>
@@ -109,7 +109,7 @@ export function TodayPanel({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="border-b border-neutral-800/70 px-5 py-3">
+        <div className="border-b border-border px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-medium uppercase tracking-wider text-ink-secondary">
               Tasks
@@ -121,15 +121,15 @@ export function TodayPanel({
               {queue.remainingCount} remaining
             </span>
           </div>
-          <div className="mt-1 flex items-center justify-between text-[11px] text-ink-secondary">
-            <span>Curated order · no adaptive schedule</span>
-            <span className="font-mono">
+          <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-ink-secondary">
+            <span className="truncate">Curated order · no adaptive schedule</span>
+            <span className="shrink-0 font-mono">
               {queue.coveredCount}/{queue.totalCount} covered
             </span>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4">
+        <div className="flex-1 overflow-y-auto px-4 py-4">
           {queue.items.length > 0 ? (
             <ol
               data-testid="today-queue-list"
@@ -154,15 +154,15 @@ export function TodayPanel({
                         })
                       }
                       className={cn(
-                        "group w-full cursor-pointer rounded-xl border px-3.5 py-3 text-left transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400",
+                        "group w-full cursor-pointer rounded-card border p-3 text-left transition-[background-color,border-color,transform] duration-[180ms] ease-out active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
                         isNext
-                          ? "border-neutral-500/80 bg-[#0D0D0D] hover:border-neutral-300"
-                          : "border-neutral-800/80 bg-[#0D0D0D] hover:border-neutral-700 hover:bg-neutral-900/40",
+                          ? "border-accent/70 bg-surface hover:border-accent hover:bg-surface-elevated"
+                          : "border-border bg-surface hover:border-[#364152] hover:bg-surface-elevated",
                       )}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-secondary">
-                          <span className="font-mono text-ink-primary/85">
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-ink-secondary">
+                          <span className="font-mono text-ink-primary/90">
                             #{item.question.practiceNumber}
                           </span>
                           <span aria-hidden="true">·</span>
@@ -170,8 +170,8 @@ export function TodayPanel({
                             LC {item.question.leetcodeId}
                           </span>
                           {isNext && (
-                            <span className="rounded border border-neutral-600 bg-neutral-900 px-1.5 py-0.5 text-[10px] font-medium text-ink-primary">
-                              Recommended next
+                            <span className="rounded-[4px] border border-accent/50 bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                              Next
                             </span>
                           )}
                         </div>
@@ -182,18 +182,18 @@ export function TodayPanel({
                         </div>
                       </div>
 
-                      <div className="mt-1.5 flex items-center justify-between gap-2">
-                        <span className="truncate text-sm font-medium text-ink-primary group-hover:underline">
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate text-sm font-medium text-ink-primary group-hover:underline">
                           {item.question.title}
                         </span>
                         <ChevronRight
                           aria-hidden="true"
-                          className="h-3.5 w-3.5 shrink-0 text-ink-secondary opacity-70 transition-transform motion-reduce:transition-none group-hover:translate-x-0.5 group-hover:text-ink-primary"
+                          className="h-3.5 w-3.5 shrink-0 text-ink-secondary opacity-70 transition-transform duration-[180ms] motion-reduce:transition-none group-hover:translate-x-0.5 group-hover:text-ink-primary"
                         />
                       </div>
 
                       <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-xs text-ink-secondary">
-                        <span className="truncate">
+                        <span className="min-w-0 truncate">
                           {item.question.topicTitle} · {item.question.subtopicTitle}
                         </span>
                         <QuestionDependencyCue
@@ -209,13 +209,13 @@ export function TodayPanel({
           ) : (
             <div
               data-testid="today-queue-complete"
-              className="rounded-xl border border-dashed border-neutral-800 bg-[#0D0D0D] p-4"
+              className="rounded-card border border-dashed border-border bg-surface p-4"
             >
               <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-success">
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Practice complete</span>
               </div>
-              <p className="mt-1.5 text-sm font-medium text-ink-primary">
+              <p className="mt-2 text-sm font-medium text-ink-primary">
                 All {queue.totalCount} questions covered
               </p>
               <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
@@ -225,7 +225,7 @@ export function TodayPanel({
           )}
         </div>
 
-        <div className="border-t border-neutral-800/80 px-5 py-4">
+        <div className="border-t border-border px-4 py-4">
           {queue.next && (
             <p className="mb-2 truncate text-[11px] text-ink-secondary">
               Up next ·{" "}

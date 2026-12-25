@@ -228,7 +228,7 @@ function CommandPaletteDialogContent({
 
   const dialogTransition = prefersReducedMotion
     ? { duration: 0 }
-    : { duration: 0.14, ease: "easeOut" as const };
+    : { duration: 0.2, ease: "easeOut" as const };
 
   return (
     <motion.div
@@ -242,7 +242,7 @@ function CommandPaletteDialogContent({
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 px-4 pt-[12vh] backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-canvas/75 px-4 pt-[12vh] backdrop-blur-[2px]"
     >
       <motion.div
         ref={dialogRef}
@@ -258,20 +258,20 @@ function CommandPaletteDialogContent({
         exit={{ opacity: 0, y: prefersReducedMotion ? 0 : -6, scale: prefersReducedMotion ? 1 : 0.99 }}
         transition={dialogTransition}
         onKeyDown={handleDialogKeyDown}
-        className="flex max-h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-neutral-800 bg-surface shadow-2xl"
+        className="flex max-h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-card border border-border bg-surface shadow-[0_20px_50px_rgba(0,0,0,0.65)]"
       >
-        <div className="flex items-center justify-between border-b border-neutral-800/80 bg-[#0D0D0D] px-3.5 py-2">
-          <div className="flex items-center gap-1.5" role="group" aria-label="Palette mode">
+        <div className="flex items-center justify-between border-b border-border bg-sidebar px-4 py-2">
+          <div className="flex items-center gap-2" role="group" aria-label="Palette mode">
             <button
               type="button"
               data-testid="palette-mode-commands"
               aria-pressed={mode === "commands"}
               onClick={() => handleModeSwitch("commands")}
               className={cn(
-                "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400",
+                "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border px-2.5 text-[11px] font-medium transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
                 mode === "commands"
-                  ? "bg-neutral-800 text-ink-primary"
-                  : "text-ink-secondary hover:bg-neutral-900 hover:text-ink-primary",
+                  ? "border-accent/60 bg-accent/15 text-ink-primary"
+                  : "border-transparent text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary",
               )}
             >
               <Command className="h-3 w-3" aria-hidden="true" />
@@ -284,10 +284,10 @@ function CommandPaletteDialogContent({
               aria-pressed={mode === "search"}
               onClick={() => handleModeSwitch("search")}
               className={cn(
-                "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400",
+                "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border px-2.5 text-[11px] font-medium transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
                 mode === "search"
-                  ? "bg-neutral-800 text-ink-primary"
-                  : "text-ink-secondary hover:bg-neutral-900 hover:text-ink-primary",
+                  ? "border-accent/60 bg-accent/15 text-ink-primary"
+                  : "border-transparent text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary",
               )}
             >
               <Search className="h-3 w-3" aria-hidden="true" />
@@ -301,13 +301,13 @@ function CommandPaletteDialogContent({
             data-testid="close-command-palette"
             aria-label="Close command palette"
             onClick={onClose}
-            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-ink-secondary transition-colors motion-reduce:transition-none hover:bg-neutral-900 hover:text-ink-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-control text-ink-secondary transition-[background-color,color,transform] duration-[180ms] ease-out hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="flex items-center gap-2.5 border-b border-neutral-800/80 px-4 py-3">
+        <div className="flex items-center gap-3 border-b border-border px-4 py-3">
           {mode === "search" ? (
             <Search className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden="true" />
           ) : (
@@ -347,7 +347,7 @@ function CommandPaletteDialogContent({
                 inputRef.current?.focus({ preventScroll: true });
               }}
               aria-label="Clear search query"
-              className="rounded px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary hover:bg-neutral-900 hover:text-ink-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400"
+              className="rounded-control px-2 py-1 font-mono text-[10px] text-ink-secondary transition-colors duration-[180ms] hover:bg-surface-elevated hover:text-ink-primary motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
             >
               Clear
             </button>
@@ -369,7 +369,7 @@ function CommandPaletteDialogContent({
           {searchResult.items.length === 0 ? (
             <div
               data-testid="command-palette-empty"
-              className="rounded-lg border border-dashed border-neutral-800 bg-[#0D0D0D] px-4 py-8 text-center"
+              className="rounded-card border border-dashed border-border bg-sidebar px-4 py-8 text-center"
             >
               <p className="text-sm font-medium text-ink-primary">
                 No matching practice questions
@@ -434,22 +434,22 @@ function CommandPaletteDialogContent({
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-neutral-800/80 bg-[#0D0D0D] px-4 py-2 text-[11px] text-ink-secondary">
+        <div className="flex items-center justify-between border-t border-border bg-sidebar px-4 py-2 text-[11px] text-ink-secondary">
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1">
-              <kbd className="rounded border border-neutral-800 bg-canvas px-1 py-0.5 font-mono text-[10px]">
+              <kbd className="rounded-[4px] border border-border bg-surface px-1 py-0.5 font-mono text-[10px]">
                 ↑↓
               </kbd>
               <span>Navigate</span>
             </span>
             <span className="inline-flex items-center gap-1">
-              <kbd className="rounded border border-neutral-800 bg-canvas px-1 py-0.5 font-mono text-[10px]">
+              <kbd className="rounded-[4px] border border-border bg-surface px-1 py-0.5 font-mono text-[10px]">
                 ↵
               </kbd>
               <span>Open</span>
             </span>
             <span className="inline-flex items-center gap-1">
-              <kbd className="rounded border border-neutral-800 bg-canvas px-1 py-0.5 font-mono text-[10px]">
+              <kbd className="rounded-[4px] border border-border bg-surface px-1 py-0.5 font-mono text-[10px]">
                 Esc
               </kbd>
               <span>Close</span>
@@ -503,10 +503,10 @@ function CommandOptionRow({
         onSelect();
       }}
       className={cn(
-        "flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-colors motion-reduce:transition-none",
+        "flex cursor-pointer items-center justify-between gap-3 rounded-control border px-3 py-2 text-left transition-[background-color,border-color,color] duration-[180ms] ease-out motion-reduce:transition-none",
         isActive
-          ? "border-neutral-600 bg-neutral-900 text-ink-primary"
-          : "border-transparent bg-transparent text-ink-secondary hover:bg-neutral-900/60 hover:text-ink-primary",
+          ? "border-accent/70 bg-surface-elevated text-ink-primary"
+          : "border-transparent bg-transparent text-ink-secondary hover:bg-surface-elevated/60 hover:text-ink-primary",
       )}
     >
       <div className="flex min-w-0 items-center gap-2.5">
@@ -523,7 +523,7 @@ function CommandOptionRow({
 
       <div className="flex shrink-0 items-center gap-1.5">
         {command.shortcut && (
-          <kbd className="rounded border border-neutral-800 bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
+          <kbd className="rounded-[4px] border border-border bg-sidebar px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
             {command.shortcut}
           </kbd>
         )}
@@ -578,10 +578,10 @@ function QuestionOptionRow({
         onSelect();
       }}
       className={cn(
-        "cursor-pointer rounded-lg border px-3 py-2.5 text-left transition-colors motion-reduce:transition-none",
+        "cursor-pointer rounded-control border px-3 py-2 text-left transition-[background-color,border-color,color] duration-[180ms] ease-out motion-reduce:transition-none",
         isActive
-          ? "border-neutral-600 bg-neutral-900 text-ink-primary"
-          : "border-transparent bg-transparent text-ink-secondary hover:bg-neutral-900/60 hover:text-ink-primary",
+          ? "border-accent/70 bg-surface-elevated text-ink-primary"
+          : "border-transparent bg-transparent text-ink-secondary hover:bg-surface-elevated/60 hover:text-ink-primary",
       )}
     >
       <div className="flex items-start justify-between gap-2">

@@ -17,7 +17,7 @@ test.describe("Depth launch and Arrays topic interaction", () => {
     const shell = page.getByTestId("depth-shell");
     await expect(shell).toBeVisible();
 
-    // Verify dark desktop palette (#080808 canvas / body, #121212 surface) and distinct Geist Sans / Geist Mono fonts
+    // Verify refined dark desktop palette (#090B0F canvas / body, #0D1015 header/sidebar, #E6EAF0 text) and Geist fonts
     const paletteAndFonts = await page.evaluate(async () => {
       await document.fonts.ready;
       const bodyStyle = getComputedStyle(document.body);
@@ -35,9 +35,9 @@ test.describe("Depth launch and Arrays topic interaction", () => {
       };
     });
 
-    expect(paletteAndFonts.bodyBg).toBe("rgb(8, 8, 8)");
-    expect(paletteAndFonts.bodyColor).toBe("rgb(250, 250, 250)");
-    expect(paletteAndFonts.headerBg).toBe("rgb(18, 18, 18)");
+    expect(paletteAndFonts.bodyBg).toBe("rgb(9, 11, 15)");
+    expect(paletteAndFonts.bodyColor).toBe("rgb(230, 234, 240)");
+    expect(paletteAndFonts.headerBg).toBe("rgb(13, 16, 21)");
     expect(paletteAndFonts.bodyFont.toLowerCase()).toContain("geist");
     expect(paletteAndFonts.bodyFont.toLowerCase()).not.toContain("mono");
     expect(paletteAndFonts.monoFont.toLowerCase()).toContain("geist");

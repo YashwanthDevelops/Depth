@@ -68,13 +68,13 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
           aria-hidden="true"
           style={{ maxWidth: SUBTOPIC_NODE_WIDTH }}
           className={cn(
-            "pointer-events-none absolute -top-6 left-0 flex items-center gap-1.5 truncate text-[10px] font-medium uppercase tracking-[0.11em] transition-opacity duration-150 motion-reduce:transition-none",
-            isDimmed ? "text-neutral-600 opacity-50" : "text-ink-secondary",
+            "pointer-events-none absolute -top-6 left-0 flex items-center gap-1.5 truncate text-[10px] font-medium uppercase tracking-[0.11em] transition-opacity duration-200 motion-reduce:transition-none",
+            isDimmed ? "text-ink-secondary/45 opacity-50" : "text-ink-secondary",
           )}
         >
           <span>Study path</span>
           <span aria-hidden="true">·</span>
-          <span className="truncate normal-case tracking-normal text-neutral-500">
+          <span className="truncate normal-case tracking-normal text-ink-secondary/80">
             Non-blocking order
           </span>
         </div>
@@ -128,21 +128,21 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
         data-completion-pulse={data.pulseComplete ? "true" : undefined}
         style={{ width: SUBTOPIC_NODE_WIDTH, height: SUBTOPIC_NODE_HEIGHT }}
         className={cn(
-          "relative flex cursor-pointer flex-col justify-between rounded-lg border bg-[#0E0E0E] px-3 py-2.5 text-left transition-[border-color,opacity,box-shadow] duration-150 motion-reduce:transition-none",
+          "relative flex cursor-pointer flex-col justify-between rounded-card border bg-surface px-3 py-2 text-left transition-[background-color,border-color,opacity,box-shadow] duration-200 ease-out motion-reduce:transition-none",
           isHighlighted
-            ? "border-ink-primary/85 shadow-[0_0_0_1px_rgba(250,250,250,0.4),0_10px_24px_rgba(0,0,0,0.6)]"
+            ? "border-accent shadow-[0_0_0_1px_rgba(127,162,214,0.42),0_10px_24px_rgba(0,0,0,0.48)]"
             : isSibling
-              ? "border-neutral-500/90 shadow-[0_6px_18px_rgba(0,0,0,0.5)]"
+              ? "border-[#4B586E] shadow-[0_6px_18px_rgba(0,0,0,0.42)]"
               : isDimmed
-                ? "border-neutral-800/60 opacity-35"
-                : "border-neutral-800 hover:border-neutral-600",
+                ? "border-border/60 opacity-35"
+                : "border-border hover:border-[#3A4556] hover:bg-surface-elevated",
         )}
       >
         {isDetailScale ? (
           <>
             <div className="flex items-center justify-between gap-2 text-[11px] text-ink-secondary">
               <div className="flex min-w-0 items-center gap-1.5">
-                <span className="inline-flex h-4 min-w-5 shrink-0 items-center justify-center rounded border border-neutral-700/90 bg-canvas px-1 font-mono text-[10px] text-ink-primary">
+                <span className="inline-flex h-4 min-w-5 shrink-0 items-center justify-center rounded-[4px] border border-border bg-sidebar px-1 font-mono text-[10px] text-ink-primary">
                   {formattedOrder}
                 </span>
                 <span className="truncate font-mono text-ink-secondary">
@@ -180,7 +180,7 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
                 {step.priorReviewCount > 0 ? (
                   <PriorSolvesBadge count={step.priorReviewCount} />
                 ) : isMultiStep ? (
-                  <span className="shrink-0 font-mono text-[10px] text-neutral-500">
+                  <span className="shrink-0 font-mono text-[10px] text-ink-secondary/80">
                     {step.order}/{step.totalSteps}
                   </span>
                 ) : null}
@@ -191,7 +191,7 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
           <div className="flex flex-1 items-center justify-between gap-2.5">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
-                <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded border border-neutral-700/90 bg-canvas px-1 font-mono text-[10px] text-ink-primary">
+                <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[4px] border border-border bg-sidebar px-1 font-mono text-[10px] text-ink-primary">
                   {formattedOrder}
                 </span>
                 <DueReviewsIndicator visualState={visualState} compact />

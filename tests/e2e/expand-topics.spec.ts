@@ -181,10 +181,7 @@ test.describe("Expand topics and explore internal learning paths", () => {
     for (const edge of internalEdgeStyles) {
       expect(edge.dashArray).not.toBe("none");
       expect(edge.dashArray.length).toBeGreaterThan(0);
-      const match = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(edge.stroke);
-      expect(match).not.toBeNull();
-      expect(match![1]).toBe(match![2]);
-      expect(match![2]).toBe(match![3]);
+      expect(edge.stroke).toBe("rgb(72, 84, 104)");
     }
 
     // Hovering a DP subtopic illuminates the DP branch + Recursion prerequisite without dimming siblings

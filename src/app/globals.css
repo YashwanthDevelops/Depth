@@ -4,11 +4,17 @@
 @theme inline {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
-  --color-canvas: #080808;
-  --color-surface: #121212;
-  --color-ink-primary: #fafafa;
-  --color-ink-secondary: #a3a3a3;
-  --color-success: #4ade80;
+  --color-canvas: #090b0f;
+  --color-sidebar: #0d1015;
+  --color-surface: #13171e;
+  --color-surface-elevated: #191e27;
+  --color-border: #262d38;
+  --color-ink-primary: #e6eaf0;
+  --color-ink-secondary: #929cab;
+  --color-accent: #7fa2d6;
+  --color-success: #67b58b;
+  --radius-card: 10px;
+  --radius-control: 6px;
 }
 
 :root {
@@ -17,30 +23,30 @@
 
 html,
 body {
-  background-color: #080808;
-  color: #fafafa;
+  background-color: #090b0f;
+  color: #e6eaf0;
   font-family: var(--font-sans);
 }
 
 .react-flow {
-  --xy-background-color-default: #080808;
-  --xy-controls-button-background-color-default: #121212;
-  --xy-controls-button-background-color-hover-default: #1c1c1c;
-  --xy-controls-button-color-default: #fafafa;
-  --xy-controls-button-color-hover-default: #fafafa;
-  --xy-controls-button-border-color-default: #262626;
+  --xy-background-color-default: #090b0f;
+  --xy-controls-button-background-color-default: #13171e;
+  --xy-controls-button-background-color-hover-default: #191e27;
+  --xy-controls-button-color-default: #e6eaf0;
+  --xy-controls-button-color-hover-default: #e6eaf0;
+  --xy-controls-button-border-color-default: #262d38;
 }
 
 .react-flow__controls {
   box-shadow: none;
-  border: 1px solid #262626;
-  border-radius: 0.5rem;
+  border: 1px solid #262d38;
+  border-radius: 6px;
   overflow: hidden;
 }
 
 .react-flow__attribution {
   background: transparent;
-  color: #525252;
+  color: #6b7485;
   font-size: 10px;
 }
 
@@ -52,25 +58,29 @@ body {
 .react-flow__node-topic:focus-visible,
 .react-flow__node-studyStep:focus-visible,
 .react-flow__node-subtopic:focus-visible {
-  outline: 2px solid #fafafa;
+  outline: 2px solid #e6eaf0;
   outline-offset: 4px;
-  border-radius: 0.75rem;
+  border-radius: 10px;
 }
 
 .react-flow__node-region,
 .react-flow__node-topic,
 .react-flow__node-studyStep,
 .react-flow__node-subtopic {
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .react-flow__edge-path {
-  transition: stroke 150ms ease, stroke-width 150ms ease, opacity 150ms ease;
+  transition: stroke 200ms ease, stroke-width 200ms ease, opacity 200ms ease;
 }
 
 @keyframes roadmap-complete {
-  from { box-shadow: 0 0 0 1px rgb(74 222 128 / 80%); }
-  to { box-shadow: 0 0 0 9px transparent; }
+  from {
+    box-shadow: 0 0 0 1px rgb(103 181 139 / 80%);
+  }
+  to {
+    box-shadow: 0 0 0 9px transparent;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -86,7 +96,7 @@ body {
     inset: 0;
     border-radius: inherit;
     pointer-events: none;
-    animation: roadmap-complete 360ms ease-out;
+    animation: roadmap-complete 240ms ease-out;
   }
 }
 

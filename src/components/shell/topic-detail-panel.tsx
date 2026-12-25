@@ -72,17 +72,17 @@ export function TopicDetailPanel({
       ref={panelRef}
       data-testid="topic-detail-panel"
       aria-label={`${topic.title} curriculum details`}
-      className="flex h-full flex-col bg-surface"
+      className="flex h-full flex-col bg-sidebar"
     >
-      <div className="border-b border-neutral-800/80 px-5 py-4">
+      <div className="border-b border-border px-4 py-4">
         <div className="flex items-start justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2 text-xs text-ink-secondary">
-              <span className="font-mono text-ink-primary/80">Topic {formattedNumber}</span>
+              <span className="font-mono text-ink-primary/85">Topic {formattedNumber}</span>
               <span aria-hidden="true">·</span>
-              <span>{topic.region}</span>
+              <span className="truncate">{topic.region}</span>
             </div>
-            <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink-primary">
+            <h2 className="mt-1 truncate text-lg font-semibold tracking-tight text-ink-primary">
               {topic.title}
             </h2>
           </div>
@@ -90,7 +90,7 @@ export function TopicDetailPanel({
           <div className="flex shrink-0 items-center gap-1">
             <Button
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               data-testid="collapse-right-panel"
               onClick={onCollapsePanel}
               aria-label="Collapse right panel"
@@ -102,7 +102,7 @@ export function TopicDetailPanel({
 
             <Button
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               onClick={onClose}
               aria-label="Close topic details"
               className="shrink-0"
@@ -115,20 +115,20 @@ export function TopicDetailPanel({
         <div className="mt-4 grid grid-cols-2 gap-2">
           <div
             data-testid="topic-coverage-summary"
-            className="rounded-lg border border-neutral-800/80 bg-[#0D0D0D] px-3 py-2"
+            className="rounded-card border border-border bg-surface px-3 py-2"
           >
             <div className="flex items-center justify-between text-[11px] text-ink-secondary">
               <span>Coverage</span>
               <span className="text-[10px]">This pass</span>
             </div>
-            <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
+            <div className="mt-1 font-mono text-sm font-medium text-ink-primary">
               {topicProgress.coveredCount} / {topicProgress.totalCount}
             </div>
           </div>
 
           <div
             data-testid="topic-independent-summary"
-            className="rounded-lg border border-neutral-800/80 bg-[#0D0D0D] px-3 py-2"
+            className="rounded-card border border-border bg-surface px-3 py-2"
           >
             <div className="flex items-center justify-between text-[11px] text-ink-secondary">
               <span>Independent</span>
@@ -136,7 +136,7 @@ export function TopicDetailPanel({
             </div>
             <div
               className={cn(
-                "mt-0.5 font-mono text-sm font-medium",
+                "mt-1 font-mono text-sm font-medium",
                 topicProgress.independentCount > 0
                   ? "text-success"
                   : "text-ink-primary",
@@ -146,22 +146,22 @@ export function TopicDetailPanel({
             </div>
           </div>
 
-          <div className="rounded-lg border border-neutral-800/80 bg-[#0D0D0D] px-3 py-2">
+          <div className="rounded-card border border-border bg-surface px-3 py-2">
             <div className="text-[11px] text-ink-secondary">Subtopics</div>
-            <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
+            <div className="mt-1 font-mono text-sm font-medium text-ink-primary">
               {topic.subtopics.length}
             </div>
           </div>
 
           <div
             data-testid="topic-prior-summary"
-            className="rounded-lg border border-dashed border-neutral-800 bg-[#0D0D0D] px-3 py-2"
+            className="rounded-card border border-dashed border-border bg-surface px-3 py-2"
           >
             <div className="flex items-center justify-between text-[11px] text-ink-secondary">
               <span>Prior solves</span>
               <span className="text-[10px]">Separate</span>
             </div>
-            <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
+            <div className="mt-1 font-mono text-sm font-medium text-ink-primary">
               {topicProgress.priorReviewCount}
             </div>
           </div>
@@ -179,8 +179,8 @@ export function TopicDetailPanel({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-5 py-4">
-        <div className="space-y-5">
+      <div className="flex-1 overflow-y-auto px-4 py-4">
+        <div className="space-y-4">
           {topic.subtopics.map((subtopic) => {
             const subtopicProgress = subtopicProgressById.get(subtopic.id);
             const subtopicCovered = subtopicProgress?.coveredCount ?? 0;
@@ -191,7 +191,7 @@ export function TopicDetailPanel({
                 data-testid={`subtopic-group-${subtopic.id}`}
                 className="space-y-2"
               >
-                <div className="flex items-center justify-between border-b border-neutral-800/70 pb-1.5">
+                <div className="flex items-center justify-between border-b border-border pb-2">
                   <button
                     type="button"
                     data-topic-panel-subtopic-trigger={subtopic.id}
@@ -201,7 +201,7 @@ export function TopicDetailPanel({
                         subtopicId: subtopic.id,
                       })
                     }
-                    className="group/subtopic flex min-w-0 cursor-pointer items-center gap-2 rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400"
+                    className="group/subtopic flex min-w-0 cursor-pointer items-center gap-2 rounded-control text-left transition-colors duration-[180ms] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
                   >
                     <Layers
                       className="h-3.5 w-3.5 shrink-0 text-ink-secondary group-hover/subtopic:text-ink-primary"
@@ -211,16 +211,16 @@ export function TopicDetailPanel({
                       {subtopic.title}
                     </h3>
                     <ChevronRight
-                      className="h-3.5 w-3.5 shrink-0 text-ink-secondary opacity-70 transition-transform motion-reduce:transition-none group-hover/subtopic:translate-x-0.5 group-hover/subtopic:text-ink-primary"
+                      className="h-3.5 w-3.5 shrink-0 text-ink-secondary opacity-70 transition-transform duration-[180ms] motion-reduce:transition-none group-hover/subtopic:translate-x-0.5 group-hover/subtopic:text-ink-primary"
                       aria-hidden="true"
                     />
                   </button>
-                  <span className="font-mono text-xs text-ink-secondary">
+                  <span className="shrink-0 font-mono text-xs text-ink-secondary">
                     {subtopicCovered}/{subtopic.questions.length}
                   </span>
                 </div>
 
-                <ul className="space-y-1.5">
+                <ul className="space-y-2">
                   {subtopic.questions.map((question) => {
                     const questionProgress =
                       questionProgressById.get(question.id) ?? EMPTY_QUESTION_PROGRESS;
@@ -231,11 +231,11 @@ export function TopicDetailPanel({
                         key={question.id}
                         data-testid={`question-row-${question.id}`}
                         data-latest-outcome={latestOutcome ?? "none"}
-                        className="group flex items-start justify-between gap-2 rounded-lg border border-neutral-800/70 bg-[#0D0D0D] px-3 py-2 transition-colors motion-reduce:transition-none hover:border-neutral-700"
+                        className="group flex items-start justify-between gap-2 rounded-card border border-border bg-surface px-3 py-2 transition-[background-color,border-color] duration-[180ms] ease-out motion-reduce:transition-none hover:border-[#364152] hover:bg-surface-elevated"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 text-[11px] text-ink-secondary">
-                            <span className="font-mono text-ink-primary/75">
+                            <span className="font-mono text-ink-primary/85">
                               #{question.practiceNumber}
                             </span>
                             <span aria-hidden="true">·</span>
@@ -245,7 +245,7 @@ export function TopicDetailPanel({
                             href={question.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="mt-0.5 inline-flex items-center gap-1.5 text-sm text-ink-primary hover:underline"
+                            className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-control text-sm text-ink-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
                           >
                             <span className="truncate">{question.title}</span>
                             <ExternalLink className="h-3 w-3 shrink-0 text-ink-secondary opacity-70 group-hover:opacity-100" />

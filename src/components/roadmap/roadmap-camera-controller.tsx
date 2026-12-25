@@ -44,7 +44,7 @@ export interface BranchCameraRequest {
 }
 
 const DEFAULT_FIT_VIEW_OPTIONS = {
-  padding: 0.08,
+  padding: { top: 0.08, right: 0.08, bottom: 0.18, left: 0.08 },
   maxZoom: 1,
 } as const;
 

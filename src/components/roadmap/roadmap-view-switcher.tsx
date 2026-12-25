@@ -72,7 +72,7 @@ export function RoadmapViewSwitcher({
       role="tablist"
       aria-label="Roadmap view mode"
       data-testid="roadmap-view-switcher"
-      className="inline-flex rounded-lg border border-neutral-800 bg-surface/95 p-0.5 shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-sm"
+      className="inline-flex rounded-card border border-border bg-sidebar/95 p-1 shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-sm"
     >
       {ROADMAP_VIEW_TABS.map((tab, index) => {
         const Icon = tab.icon;
@@ -92,10 +92,10 @@ export function RoadmapViewSwitcher({
             onClick={() => onViewModeChange(tab.mode)}
             onKeyDown={(event) => handleKeyDown(index, event)}
             className={cn(
-              "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
+              "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border px-3 text-xs font-medium transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
               isSelected
-                ? "bg-neutral-800 text-ink-primary"
-                : "text-ink-secondary hover:text-ink-primary",
+                ? "border-accent/55 bg-accent/15 text-ink-primary"
+                : "border-transparent text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary",
             )}
           >
             <Icon className="h-3.5 w-3.5" aria-hidden="true" />

@@ -94,21 +94,21 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
         data-completion-pulse={data.pulseComplete ? "true" : undefined}
         style={{ width: TOPIC_NODE_WIDTH, height: TOPIC_NODE_HEIGHT }}
         className={cn(
-          "relative flex cursor-pointer flex-col justify-between rounded-xl border bg-surface text-left transition-[border-color,opacity,box-shadow] duration-150 motion-reduce:transition-none",
+          "relative flex cursor-pointer flex-col justify-between rounded-card border bg-surface text-left transition-[background-color,border-color,opacity,box-shadow] duration-200 ease-out motion-reduce:transition-none",
           isDetailScale ? "p-3" : "p-4",
           isActiveHighlight
-            ? "border-ink-primary/85 shadow-[0_0_0_1px_rgba(250,250,250,0.45),0_12px_32px_rgba(0,0,0,0.65)]"
+            ? "border-accent shadow-[0_0_0_1px_rgba(127,162,214,0.45),0_12px_28px_rgba(0,0,0,0.5)]"
             : isPrerequisite
               ? prerequisiteDepth === "direct"
-                ? "border-ink-primary/75 shadow-[0_0_0_1px_rgba(250,250,250,0.28),0_10px_28px_rgba(0,0,0,0.6)]"
-                : "border-neutral-400/80 shadow-[0_0_0_1px_rgba(212,212,212,0.18),0_8px_24px_rgba(0,0,0,0.55)]"
+                ? "border-accent/70 shadow-[0_0_0_1px_rgba(127,162,214,0.28),0_10px_24px_rgba(0,0,0,0.45)]"
+                : "border-[#4B586E] shadow-[0_0_0_1px_rgba(146,156,171,0.18),0_8px_20px_rgba(0,0,0,0.4)]"
               : isDimmed
                 ? selected
-                  ? "border-dashed border-neutral-600 opacity-45"
-                  : "border-neutral-800/70 opacity-35"
+                  ? "border-dashed border-accent/45 opacity-45"
+                  : "border-border/70 opacity-35"
                 : isRecommended
-                  ? "border-ink-primary/65 shadow-[0_0_0_1px_rgba(250,250,250,0.28),0_0_28px_rgba(250,250,250,0.1),0_10px_28px_rgba(0,0,0,0.55)] hover:border-ink-primary/85"
-                  : "border-neutral-800 hover:border-neutral-600",
+                  ? "border-accent/55 shadow-[0_0_0_1px_rgba(127,162,214,0.22),0_0_24px_rgba(127,162,214,0.1),0_10px_24px_rgba(0,0,0,0.45)] hover:border-accent hover:bg-surface-elevated"
+                  : "border-border hover:border-[#3A4556] hover:bg-surface-elevated",
         )}
       >
         {isDetailScale ? (
@@ -172,7 +172,7 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
 
         <div
           className={cn(
-            isDetailScale ? "space-y-1.5 border-t border-neutral-800/80 pt-1.5" : "pt-2",
+            isDetailScale ? "space-y-1.5 border-t border-border pt-1.5" : "pt-2",
           )}
         >
           {isDetailScale && (

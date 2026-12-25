@@ -68,28 +68,28 @@ const STATUS_BADGE_CONFIG: Record<
 > = {
   unvisited: {
     Icon: CircleDashed,
-    iconClassName: "text-neutral-500",
-    badgeClassName: "border-neutral-800 bg-canvas text-ink-secondary",
+    iconClassName: "text-ink-secondary",
+    badgeClassName: "border-border bg-sidebar text-ink-secondary",
   },
   recommended: {
     Icon: ArrowRight,
-    iconClassName: "text-ink-primary",
-    badgeClassName: "border-ink-primary/60 bg-ink-primary/10 text-ink-primary",
+    iconClassName: "text-accent",
+    badgeClassName: "border-accent/60 bg-accent/15 text-accent",
   },
   active: {
     Icon: CircleDot,
-    iconClassName: "text-ink-primary",
-    badgeClassName: "border-neutral-500 bg-neutral-900 text-ink-primary",
+    iconClassName: "text-accent",
+    badgeClassName: "border-accent/45 bg-surface-elevated text-ink-primary",
   },
   covered: {
     Icon: Check,
     iconClassName: "text-success",
-    badgeClassName: "border-success/50 bg-success/10 text-success",
+    badgeClassName: "border-success/50 bg-success/12 text-success",
   },
   mastered: {
     Icon: Award,
     iconClassName: "text-success",
-    badgeClassName: "border-success/50 bg-success/10 text-success",
+    badgeClassName: "border-success/50 bg-success/12 text-success",
   },
 };
 
@@ -139,12 +139,12 @@ export function getRoadmapHandleClassName(
 ): string {
   return cn(
     size === "sm" ? "!h-1.5 !w-1.5" : "!h-2 !w-2",
-    "!border !transition-colors !duration-150 motion-reduce:!transition-none",
+    "!border !transition-colors !duration-200 motion-reduce:!transition-none",
     isHighlighted
-      ? "!border-ink-primary !bg-ink-primary"
+      ? "!border-accent !bg-accent"
       : isDimmed
-        ? "!border-neutral-800 !bg-neutral-950"
-        : "!border-neutral-600 !bg-neutral-900",
+        ? "!border-border/50 !bg-sidebar"
+        : "!border-[#3A4556] !bg-surface",
   );
 }
 
@@ -243,11 +243,11 @@ export function BranchExpandToggle({
       onClick={handleClick}
       onKeyDown={handleKeyDown}
       className={cn(
-        "nodrag nopan flex w-full cursor-pointer items-center justify-between rounded-md border px-2.5 font-medium transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
-        compact ? "h-8 text-xs" : "h-7 text-[11px]",
+        "nodrag nopan flex w-full cursor-pointer items-center justify-between rounded-control border px-3 font-medium transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
+        compact ? "h-8 text-xs" : "h-8 text-[11px]",
         isExpanded
-          ? "border-neutral-600 bg-neutral-900/90 text-ink-primary hover:border-neutral-400"
-          : "border-neutral-800/90 bg-[#0B0B0B] text-ink-secondary hover:border-neutral-600 hover:text-ink-primary",
+          ? "border-accent/60 bg-accent/15 text-ink-primary hover:border-accent"
+          : "border-border bg-sidebar text-ink-secondary hover:border-[#364152] hover:bg-surface-elevated hover:text-ink-primary",
       )}
     >
       <span className="inline-flex items-center gap-1.5 truncate">
@@ -306,8 +306,8 @@ export function RoadmapNodeHalo({
       className={cn(
         "pointer-events-none absolute -inset-6 rounded-3xl transition-opacity duration-200 motion-reduce:transition-none",
         isActive
-          ? "bg-[radial-gradient(circle_at_center,rgba(250,250,250,0.16),rgba(250,250,250,0.04)_48%,transparent_72%)] opacity-100"
-          : "bg-[radial-gradient(circle_at_center,rgba(250,250,250,0.14),rgba(250,250,250,0.04)_48%,transparent_72%)] opacity-95",
+          ? "bg-[radial-gradient(circle_at_center,rgba(127,162,214,0.18),rgba(127,162,214,0.05)_48%,transparent_72%)] opacity-100"
+          : "bg-[radial-gradient(circle_at_center,rgba(127,162,214,0.14),rgba(127,162,214,0.04)_48%,transparent_72%)] opacity-95",
       )}
     />
   );
@@ -332,7 +332,7 @@ export function RoadmapProgressRing({
 }) {
   const dimensions = RING_DIMENSIONS[size];
   const strokeDashoffset = 100 * (1 - visualState.coverageRatio);
-  const trackStroke = visualState.status === "recommended" ? "#404040" : "#262626";
+  const trackStroke = visualState.status === "recommended" ? "#384354" : "#262D38";
   const iconSizeClass = size === "mini" ? "h-3.5 w-3.5" : "h-4 w-4";
 
   return (
@@ -364,7 +364,7 @@ export function RoadmapProgressRing({
             cy={dimensions.center}
             r={dimensions.radius}
             fill="none"
-            stroke="#4ADE80"
+            stroke="#67B58B"
             strokeWidth={dimensions.strokeWidth}
             strokeLinecap="round"
             pathLength={100}
@@ -480,10 +480,10 @@ export function RoadmapProgressBars({
         aria-valuemin={0}
         aria-valuemax={totalCount}
         aria-valuenow={attemptedCount}
-        className="relative h-1.5 w-full overflow-hidden rounded-full bg-neutral-800/90"
+        className="relative h-1.5 w-full overflow-hidden rounded-full bg-border"
       >
         <div
-          className="absolute inset-y-0 left-0 rounded-full bg-neutral-400 transition-[width] duration-200 motion-reduce:transition-none"
+          className="absolute inset-y-0 left-0 rounded-full bg-accent transition-[width] duration-200 motion-reduce:transition-none"
           style={{ width: `${coveragePct}%` }}
         />
         <div
@@ -497,8 +497,8 @@ export function RoadmapProgressBars({
 
 export function RecommendedNextCue({ practiceNumber }: { practiceNumber?: number }) {
   return (
-    <p className="mt-0.5 inline-flex max-w-full items-center gap-1 text-[11px] font-medium text-ink-primary">
-      <ArrowRight className="h-3 w-3 shrink-0 text-ink-primary" aria-hidden="true" />
+    <p className="mt-0.5 inline-flex max-w-full items-center gap-1 text-[11px] font-medium text-accent">
+      <ArrowRight className="h-3 w-3 shrink-0 text-accent" aria-hidden="true" />
       <span className="truncate">
         Recommended next
         {practiceNumber !== undefined && (

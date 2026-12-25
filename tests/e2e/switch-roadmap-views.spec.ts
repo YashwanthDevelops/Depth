@@ -76,6 +76,9 @@ test.describe("Roadmap dependency and study path view switching", () => {
 
     const stepEdges = canvas.locator('[data-testid^="roadmap-edge-"]');
     await expect(stepEdges).toHaveCount(25);
+    await expect(
+      stepEdges.first().locator("path.react-flow__edge-path"),
+    ).toHaveCSS("stroke", "rgb(54, 64, 80)");
 
     const connectorAudit = await stepEdges.evaluateAll((groups) =>
       groups.map((group) => {
@@ -88,10 +91,7 @@ test.describe("Roadmap dependency and study path view switching", () => {
     for (const connector of connectorAudit) {
       expect(connector.d.length).toBeGreaterThan(0);
       expect(connector.d).toContain("L");
-      const match = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(connector.stroke);
-      expect(match).not.toBeNull();
-      expect(match![1]).toBe(match![2]);
-      expect(match![2]).toBe(match![3]);
+      expect(connector.stroke).toBe("rgb(54, 64, 80)");
     }
 
     const stepAudit = await stepNodes.evaluateAll((nodes) =>

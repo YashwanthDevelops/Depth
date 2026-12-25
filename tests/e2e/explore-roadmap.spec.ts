@@ -134,11 +134,7 @@ test.describe("Dependency roadmap exploration", () => {
     for (const connector of connectorAudit) {
       expect(connector.d.length).toBeGreaterThan(0);
       expect(connector.d).toContain("L");
-      // Check monochrome rgb(r, g, b) where r === g === b
-      const match = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(connector.stroke);
-      expect(match).not.toBeNull();
-      expect(match![1]).toBe(match![2]);
-      expect(match![2]).toBe(match![3]);
+      expect(connector.stroke).toBe("rgb(54, 64, 80)");
     }
     // At least one multi-bend connector uses rounded quadratic Q corners
     expect(connectorAudit.some((connector) => connector.d.includes("Q"))).toBe(true);
@@ -171,12 +167,12 @@ test.describe("Dependency roadmap exploration", () => {
     ]);
     expect(hoverTrace.dimmedEdges).toHaveLength(21);
 
-    // Verify traced connector stroke brightens to monochrome primary ink (#FAFAFA)
+    // Verify traced connector stroke highlights in muted blue (#7FA2D6)
     await expect(
       canvas.locator(
         '[data-testid="roadmap-edge-edge-topic-20-to-topic-21"] path.react-flow__edge-path',
       ),
-    ).toHaveCSS("stroke", "rgb(250, 250, 250)");
+    ).toHaveCSS("stroke", "rgb(127, 162, 214)");
 
     // Leaving hover clears the trace cleanly
     await page.locator("header").hover();
