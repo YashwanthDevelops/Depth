@@ -136,11 +136,10 @@ export function sanitizeAttemptRecord(value: unknown): AttemptRecord | null {
   if (
     typeof id !== "string" ||
     id.trim().length === 0 ||
-    typeof questionId !== "string" ||
-    questionId.trim().length === 0 ||
     typeof leetcodeId !== "number" ||
     !Number.isInteger(leetcodeId) ||
     leetcodeId <= 0 ||
+    questionId !== `lc-${leetcodeId}` ||
     !isAttemptOutcome(outcome) ||
     typeof recordedAt !== "string" ||
     recordedAt.trim().length === 0 ||

@@ -63,6 +63,28 @@ async function expectRestoredViewport(
   expect(Math.abs(restored.zoom - expectedViewport.zoom)).toBeLessThan(0.02);
 }
 
+test("refresh keeps the last expanded Study Path branch in the viewport", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await waitForViewportStable(page);
+  await page.getByRole("tab", { name: "Study path" }).click();
+  for (const step of [1, 4, 10, 13, 18, 21, 23, 24, 26]) {
+    const toggle = page.getByTestId(`study-step-expand-toggle-${step}`);
+    await toggle.dispatchEvent("click");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await waitForViewportStable(page);
+  }
+  await page.keyboard.press("+");
+  const before = await waitForViewportStable(page);
+  const lastStep = page.getByTestId("study-step-node-26");
+  await expect(lastStep).toBeInViewport();
+  await page.reload();
+  const after = await waitForViewportStable(page);
+  await expect(lastStep).toBeInViewport();
+  await expect(page.locator('[data-parent-node-id="study-step-26"]')).toHaveCount(7);
+  expect(Math.abs(after.y - before.y)).toBeLessThan(2);
+});
+
 async function expectNoVerticalOverflow(page: Page, testIds: readonly string[]): Promise<void> {
   for (const testId of testIds) {
     const metrics = await page.getByTestId(testId).evaluate((element) => ({

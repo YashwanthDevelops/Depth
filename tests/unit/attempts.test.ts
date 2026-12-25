@@ -11,6 +11,17 @@ import {
 } from "@/lib/learning/attempts";
 
 describe("attempt outcomes and local progress calculation", () => {
+  it("rejects a duplicate with conflicting question identities before counting credit", () => {
+    const curriculum = loadPracticeCurriculum();
+    const [first, second] = curriculum.orderedQuestions;
+    const valid = createAttemptRecord(first, "confident_and_optimal", "2026-12-25T10:00:00Z", "a");
+    const conflicting = { ...valid, id: "b", questionId: second.id };
+    const progress = deriveCurriculumProgress(curriculum, [valid, conflicting]);
+
+    expect(progress.overall).toMatchObject({ coveredCount: 1, independentCount: 1 });
+    expect(sanitizeAttemptRecord(conflicting)).toBeNull();
+  });
+
   it("defines the four required attempt outcomes and distinguishes unaided successes", () => {
     expect(ATTEMPT_OUTCOMES.map((item) => item.id)).toEqual([
       "could_not_solve",

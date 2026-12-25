@@ -17,18 +17,19 @@ export interface RoadmapViewportPersistence {
 }
 
 export function useRoadmapViewportPersistence(
-  onRestoreViewMode: (viewMode: RoadmapViewMode) => void,
+  expandedTopicIds: ReadonlySet<string>,
+  onRestore: (state: RoadmapViewportState) => void,
 ): RoadmapViewportPersistence {
   const [savedViewportState, setSavedViewportState] =
     useState<RoadmapViewportState | null>(null);
   const [viewportHydrated, setViewportHydrated] = useState(false);
   const [pendingViewportSaves, setPendingViewportSaves] = useState(0);
   const savedViewportStateRef = useRef<RoadmapViewportState | null>(null);
-  const onRestoreViewModeRef = useRef(onRestoreViewMode);
+  const onRestoreRef = useRef(onRestore);
 
   useEffect(() => {
-    onRestoreViewModeRef.current = onRestoreViewMode;
-  }, [onRestoreViewMode]);
+    onRestoreRef.current = onRestore;
+  }, [onRestore]);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,7 +44,7 @@ export function useRoadmapViewportPersistence(
         if (restored) {
           savedViewportStateRef.current = restored;
           setSavedViewportState(restored);
-          onRestoreViewModeRef.current(restored.viewMode);
+          onRestoreRef.current(restored);
         }
       })
       .catch(() => {
@@ -63,15 +64,21 @@ export function useRoadmapViewportPersistence(
   const commitViewport = useCallback(
     (mode: RoadmapViewMode, viewport: CanvasViewport) => {
       const current = savedViewportStateRef.current;
+      const savedIds = current?.expandedTopicIds ?? [];
+      const sameLayout = savedIds.length === expandedTopicIds.size &&
+        savedIds.every((id) => expandedTopicIds.has(id));
       if (
         current &&
+        sameLayout &&
         current.viewMode === mode &&
         areViewportsEqual(current.viewports[mode], viewport)
       ) {
         return;
       }
 
-      const nextState = upsertViewportForMode(current, mode, viewport);
+      // Coordinates from either view are only valid for the layout that produced them.
+      const nextState = upsertViewportForMode(sameLayout ? current : null, mode, viewport);
+      nextState.expandedTopicIds = [...expandedTopicIds];
       savedViewportStateRef.current = nextState;
       setSavedViewportState(nextState);
       setPendingViewportSaves((count) => count + 1);
@@ -86,7 +93,7 @@ export function useRoadmapViewportPersistence(
           setPendingViewportSaves((count) => Math.max(0, count - 1));
         });
     },
-    [],
+    [expandedTopicIds],
   );
 
   return {

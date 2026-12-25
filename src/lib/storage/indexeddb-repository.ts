@@ -36,6 +36,7 @@ function openDepthDatabase(): Promise<IDBDatabase> {
 }
 
 export class IndexedDbDepthRepository implements DepthRepository {
+  readonly durable = true;
   private dbPromise: Promise<IDBDatabase> | null = null;
 
   private getDatabase(): Promise<IDBDatabase> {

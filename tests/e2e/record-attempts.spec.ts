@@ -160,7 +160,7 @@ test.describe("Record attempts and persist local progress", () => {
     await expect(canvas).toHaveAttribute("data-viewport-hydrated", "true");
 
     // Reopen Arrays -> Running state drawer and confirm all restored outcomes, counts, and prior separation
-    await canvas.getByTestId("topic-expand-toggle-topic-1").click();
+    await expect(canvas.getByTestId("topic-expand-toggle-topic-1")).toHaveAttribute("aria-expanded", "true");
     await canvas.getByTestId("subtopic-node-topic-1-running-state").click();
 
     await expect(drawer).toBeVisible();
@@ -286,7 +286,7 @@ test.describe("Record attempts and persist local progress", () => {
     await expect(canvas).toHaveAttribute("data-viewport-hydrated", "true");
     await expect(canvas).toHaveAttribute("data-view-mode", "study-path");
 
-    await canvas.getByTestId("study-step-expand-toggle-1").click();
+    await expect(canvas.getByTestId("study-step-expand-toggle-1")).toHaveAttribute("aria-expanded", "true");
     await canvas.getByTestId("subtopic-node-study-step-1--topic-1-index-placement").click();
     await expect(drawer.getByTestId("drawer-coverage-summary")).toContainText("1 / 3");
     await expect(drawer.getByTestId("drawer-independent-summary")).toContainText("1 / 3");

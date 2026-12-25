@@ -31,8 +31,10 @@ function createAttemptId(sequence: number): string {
 export function useAttemptProgressPersistence(): AttemptProgressPersistence {
   const [attempts, setAttempts] = useState<AttemptRecord[]>([]);
   const [attemptsHydrated, setAttemptsHydrated] = useState(false);
+  const [durable, setDurable] = useState(false);
   const [pendingAttemptSaves, setPendingAttemptSaves] = useState(0);
-  const [lastSaveFailed, setLastSaveFailed] = useState(false);
+  const failedAttempts = useRef<AttemptRecord[]>([]);
+  const saveQueue = useRef(Promise.resolve());
   const lastRecordedMsRef = useRef<number>(0);
   const sequenceRef = useRef<number>(0);
 
@@ -60,6 +62,7 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
       })
       .finally(() => {
         if (!cancelled) {
+          setDurable(repository.durable);
           setAttemptsHydrated(true);
         }
       });
@@ -88,18 +91,18 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
 
       setAttempts((current) => sanitizeAttemptRecords([...current, record]));
       setPendingAttemptSaves((count) => count + 1);
-      setLastSaveFailed(false);
-
       const repository = getDepthRepository();
-      void repository
-        .saveAttempt(record)
-        .catch(() => {
-          // Non-fatal in private browsing or storage-restricted contexts, but never report as persisted
-          setLastSaveFailed(true);
-        })
-        .finally(() => {
-          setPendingAttemptSaves((count) => Math.max(0, count - 1));
-        });
+      // Serialize retries so rapid clicks also pick up failures from the preceding write.
+      saveQueue.current = saveQueue.current.then(async () => {
+        for (const attempt of [...failedAttempts.current.splice(0), record]) {
+          try {
+            await repository.saveAttempt(attempt);
+            setPendingAttemptSaves((count) => count - 1);
+          } catch {
+            failedAttempts.current.push(attempt);
+          }
+        }
+      });
 
       return record;
     },
@@ -109,7 +112,7 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
   return {
     attempts,
     attemptsHydrated,
-    isAttemptsPersisted: pendingAttemptSaves === 0 && !lastSaveFailed,
+    isAttemptsPersisted: durable && pendingAttemptSaves === 0,
     recordAttempt,
   };
 }

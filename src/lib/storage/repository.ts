@@ -10,6 +10,7 @@ import {
 } from "./viewport";
 
 export interface DepthRepository {
+  readonly durable: boolean;
   getViewportState(): Promise<RoadmapViewportState | null>;
   saveViewportState(state: RoadmapViewportState): Promise<void>;
   getAttempts(): Promise<AttemptRecord[]>;
@@ -17,6 +18,7 @@ export interface DepthRepository {
 }
 
 export class MemoryDepthRepository implements DepthRepository {
+  readonly durable = false;
   private viewportState: RoadmapViewportState | null = null;
   private attemptsById = new Map<string, AttemptRecord>();
 
@@ -48,11 +50,14 @@ export function getDepthRepository(): DepthRepository {
     return cachedRepository;
   }
 
-  if (typeof window !== "undefined" && typeof window.indexedDB !== "undefined") {
-    cachedRepository = new IndexedDbDepthRepository();
-  } else {
-    cachedRepository = new MemoryDepthRepository();
+  try {
+    if (typeof window !== "undefined" && window.indexedDB) {
+      cachedRepository = new IndexedDbDepthRepository();
+    }
+  } catch {
+    // Restricted browser contexts can throw SecurityError on property access.
   }
 
+  cachedRepository ??= new MemoryDepthRepository();
   return cachedRepository;
 }

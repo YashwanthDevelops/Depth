@@ -5,6 +5,7 @@ import {
 } from "@/lib/roadmap/semantic-zoom";
 
 export interface RoadmapViewportState {
+  expandedTopicIds?: string[];
   viewMode: RoadmapViewMode;
   viewports: Partial<Record<RoadmapViewMode, CanvasViewport>>;
   updatedAt: string;
@@ -74,6 +75,9 @@ export function sanitizeRoadmapViewportState(value: unknown): RoadmapViewportSta
 
   return {
     viewMode: value.viewMode,
+    ...(Array.isArray(value.expandedTopicIds)
+      ? { expandedTopicIds: value.expandedTopicIds.filter((id): id is string => typeof id === "string") }
+      : {}),
     viewports,
     updatedAt,
   };
@@ -92,6 +96,7 @@ export function upsertViewportForMode(
   };
 
   return {
+    ...current,
     viewMode: mode,
     viewports: {
       ...(current?.viewports ?? {}),

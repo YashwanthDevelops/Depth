@@ -119,7 +119,6 @@ export function DepthShell({
   const expandedTopicIdsRef = useRef<ReadonlySet<string>>(expandedTopicIds);
   const panelStateRef = useRef<ContextPanelState>(panelState);
 
-  const viewportPersistence = useRoadmapViewportPersistence(setRoadmapViewMode);
   const attemptPersistence = useAttemptProgressPersistence();
 
   const curriculumProgress = useMemo(
@@ -131,6 +130,13 @@ export function DepthShell({
     () => new Map(curriculum.topics.map((topic) => [topic.id, topic])),
     [curriculum.topics],
   );
+
+  const viewportPersistence = useRoadmapViewportPersistence(expandedTopicIds, (saved) => {
+    setRoadmapViewMode(saved.viewMode);
+    const restored = new Set(saved.expandedTopicIds?.filter((id) => topicById.has(id)));
+    expandedTopicIdsRef.current = restored;
+    setExpandedTopicIds(restored);
+  });
 
   const selectedTopicId = getActiveTopicId(panelState.current);
   const selectedSubtopicId = getActiveSubtopicId(panelState.current);
