@@ -54,13 +54,24 @@ const ICON_BUTTON_CLASS =
 const TOGGLE_BUTTON_CLASS =
   "peer inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border border-transparent px-2 text-xs font-medium text-ink-secondary transition-[background-color,border-color,color,transform] duration-[180ms] ease-out hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.98] aria-pressed:border-accent/60 aria-pressed:bg-accent/15 aria-pressed:text-ink-primary motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary";
 
-function ToolbarTooltip({ id, label }: { id: string; label: string }) {
+function ToolbarTooltip({
+  id,
+  label,
+  align = "center",
+}: {
+  id: string;
+  label: string;
+  align?: "left" | "center";
+}) {
   return (
     <span
       id={id}
       role="tooltip"
       data-testid={id}
-      className="pointer-events-none invisible absolute bottom-full left-1/2 z-50 mb-2 -translate-x-1/2 whitespace-nowrap rounded-control border border-border bg-surface-elevated px-2 py-1 text-[11px] font-medium text-ink-primary opacity-0 shadow-md transition-[opacity,visibility] duration-[180ms] ease-out peer-hover:visible peer-hover:opacity-100 peer-focus-visible:visible peer-focus-visible:opacity-100 motion-reduce:transition-none"
+      className={cn(
+        "pointer-events-none invisible absolute bottom-full z-50 mb-2 whitespace-nowrap rounded-control border border-border bg-surface-elevated px-2 py-1 text-[11px] font-medium text-ink-primary opacity-0 shadow-md transition-[opacity,visibility] duration-[180ms] ease-out peer-hover:visible peer-hover:opacity-100 peer-focus-visible:visible peer-focus-visible:opacity-100 motion-reduce:transition-none",
+        align === "left" ? "left-0" : "left-1/2 -translate-x-1/2",
+      )}
     >
       {label}
     </span>
@@ -120,7 +131,11 @@ export function RoadmapNavigationControls({
               >
                 <Icon className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
-              <ToolbarTooltip id={tooltipId} label={`${label} (${shortcut})`} />
+              <ToolbarTooltip
+                id={tooltipId}
+                label={`${label} (${shortcut})`}
+                align={direction === "left" ? "left" : "center"}
+              />
             </div>
           );
         })}

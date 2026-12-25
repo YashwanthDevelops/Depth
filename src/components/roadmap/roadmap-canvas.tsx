@@ -838,7 +838,10 @@ export function RoadmapCanvas({
 
   const handleToggleExpandBranch = useCallback(
     (topicId: string, anchorNodeId: string) => {
-      const willExpand = !expandedTopicIds.has(topicId);
+      const isAlreadyExpanded = expandedTopicIds.has(topicId);
+      const isRestoringFromOverview =
+        zoomScale === "overview" && isAlreadyExpanded;
+      const willExpand = isRestoringFromOverview || !isAlreadyExpanded;
       const willCollapseAll = !willExpand;
       const activeEl = document.activeElement;
       const restoreToggleFocus =
@@ -857,7 +860,9 @@ export function RoadmapCanvas({
       if (willExpand && anchorNodeId.startsWith("study-step-")) {
         setSelectedStepId(anchorNodeId);
       }
-      onToggleExpandTopic(topicId);
+      if (!isRestoringFromOverview) {
+        onToggleExpandTopic(topicId);
+      }
 
       const seq = ++cameraSeqRef.current;
       setBranchCameraRequest({
@@ -992,7 +997,7 @@ export function RoadmapCanvas({
       }
 
       if (nextSelectedTopic) {
-        if (expandedTopicIds.has(nextSelectedTopic.topicId)) {
+        if (effectiveExpandedTopicIds.has(nextSelectedTopic.topicId)) {
           // Pointer clicks fold in handleNodeClick; keyboard Enter folds in handleKeyDownCapture.
           return;
         }
@@ -1046,7 +1051,7 @@ export function RoadmapCanvas({
     },
     [
       activeLayout.nodes,
-      expandedTopicIds,
+      effectiveExpandedTopicIds,
       handleToggleExpandBranch,
       hasExactSelectedSubtopicNode,
       nodeStepIdById,
@@ -1076,7 +1081,7 @@ export function RoadmapCanvas({
 
       const topicId = getFlowNodeTopicId(node);
       if (topicId) {
-        if (expandedTopicIds.has(topicId)) {
+        if (effectiveExpandedTopicIds.has(topicId)) {
           if (foldedTopicInTickRef.current === topicId) {
             return;
           }
@@ -1097,7 +1102,7 @@ export function RoadmapCanvas({
         });
       }
     },
-    [expandedTopicIds, handleToggleExpandBranch, onSelectSubtopic, onSelectTopic],
+    [effectiveExpandedTopicIds, handleToggleExpandBranch, onSelectSubtopic, onSelectTopic],
   );
 
   const handleNodeMouseEnter: NodeMouseHandler<RoadmapFlowNode> = useCallback(
@@ -1146,13 +1151,13 @@ export function RoadmapCanvas({
       }
       const nodeId = target.dataset.id;
       const topicId = nodeId ? nodeTopicIdById.get(nodeId) : undefined;
-      if (nodeId && topicId && expandedTopicIds.has(topicId)) {
+      if (nodeId && topicId && effectiveExpandedTopicIds.has(topicId)) {
         event.preventDefault();
         event.stopPropagation();
         handleToggleExpandBranch(topicId, nodeId);
       }
     },
-    [expandedTopicIds, handleToggleExpandBranch, nodeTopicIdById],
+    [effectiveExpandedTopicIds, handleToggleExpandBranch, nodeTopicIdById],
   );
 
   const handleCanvasFocus = useCallback(

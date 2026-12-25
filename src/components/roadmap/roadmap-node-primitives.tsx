@@ -440,6 +440,42 @@ export function RoadmapProgressRing({
   );
 }
 
+export function OverviewProgressRing({
+  completedCount,
+  totalCount,
+  visualState,
+  ariaLabel,
+  labelTestId,
+  animateEntry = false,
+}: {
+  completedCount: number;
+  totalCount: number;
+  visualState: NodeVisualState;
+  ariaLabel: string;
+  labelTestId: string;
+  animateEntry?: boolean;
+}) {
+  return (
+    <div className="flex shrink-0 flex-col items-center gap-1">
+      <RoadmapProgressRing
+        completedCount={completedCount}
+        totalCount={totalCount}
+        visualState={visualState}
+        size="overview"
+        showCount={false}
+        animateEntry={animateEntry}
+        ariaLabel={ariaLabel}
+      />
+      <span
+        data-testid={labelTestId}
+        className="font-mono text-[10px] leading-none text-ink-secondary"
+      >
+        {formatCoveragePercent(completedCount, totalCount)}%
+      </span>
+    </div>
+  );
+}
+
 export function NodeStatusBadge({
   visualState,
   testId,

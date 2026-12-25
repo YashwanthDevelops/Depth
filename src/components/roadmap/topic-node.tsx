@@ -12,13 +12,12 @@ import {
   BranchExpandToggle,
   BranchOutHandle,
   buildRoadmapNodeProgress,
-  formatCoveragePercent,
   formatProgressRingAriaLabel,
   getRoadmapCardStateClassName,
   getRoadmapHandleClassName,
+  OverviewProgressRing,
   RoadmapNodeHalo,
   RoadmapProgressBars,
-  RoadmapProgressRing,
   TopicNextBadge,
   useSemanticZoomScale,
 } from "./roadmap-node-primitives";
@@ -158,23 +157,14 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
               </h2>
             </div>
 
-            <div className="flex shrink-0 flex-col items-center gap-1">
-              <RoadmapProgressRing
-                completedCount={attemptedCount}
-                totalCount={topic.questionCount}
-                visualState={visualState}
-                size="overview"
-                showCount={false}
-                animateEntry={data.animateRingEntry}
-                ariaLabel={ringAriaLabel}
-              />
-              <span
-                data-testid={`topic-overview-progress-${topic.id}`}
-                className="font-mono text-[10px] leading-none text-ink-secondary"
-              >
-                {formatCoveragePercent(attemptedCount, topic.questionCount)}%
-              </span>
-            </div>
+            <OverviewProgressRing
+              completedCount={attemptedCount}
+              totalCount={topic.questionCount}
+              visualState={visualState}
+              animateEntry={data.animateRingEntry}
+              ariaLabel={ringAriaLabel}
+              labelTestId={`topic-overview-progress-${topic.id}`}
+            />
           </div>
         )}
       </div>

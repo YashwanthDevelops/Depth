@@ -14,13 +14,12 @@ import {
   BranchExpandToggle,
   BranchOutHandle,
   buildRoadmapNodeProgress,
-  formatCoveragePercent,
   formatProgressRingAriaLabel,
   getRoadmapCardStateClassName,
+  OverviewProgressRing,
   RoadmapNodeHalo,
   RoadmapNodeHandles,
   RoadmapProgressBars,
-  RoadmapProgressRing,
   TopicNextBadge,
   useSemanticZoomScale,
 } from "./roadmap-node-primitives";
@@ -213,23 +212,14 @@ export function StudyStepNode({
               </h2>
             </div>
 
-            <div className="flex shrink-0 flex-col items-center gap-1">
-              <RoadmapProgressRing
-                completedCount={attemptedCount}
-                totalCount={step.questionCount}
-                visualState={visualState}
-                size="overview"
-                showCount={false}
-                animateEntry={data.animateRingEntry}
-                ariaLabel={ringAriaLabel}
-              />
-              <span
-                data-testid={`study-step-overview-progress-${step.stepNumber}`}
-                className="font-mono text-[10px] leading-none text-ink-secondary"
-              >
-                {formatCoveragePercent(attemptedCount, step.questionCount)}%
-              </span>
-            </div>
+            <OverviewProgressRing
+              completedCount={attemptedCount}
+              totalCount={step.questionCount}
+              visualState={visualState}
+              animateEntry={data.animateRingEntry}
+              ariaLabel={ringAriaLabel}
+              labelTestId={`study-step-overview-progress-${step.stepNumber}`}
+            />
           </div>
         )}
       </div>

@@ -77,6 +77,22 @@ function isEditableElement(target: EventTarget | null): boolean {
   return target.isContentEditable || Boolean(target.closest('[contenteditable="true"]'));
 }
 
+function maybeRestoreToggleFocus(
+  anchorNodeId: string,
+  restoreToggleFocus: boolean,
+): void {
+  if (!restoreToggleFocus) {
+    return;
+  }
+  const activeEl = document.activeElement;
+  if (!activeEl || activeEl === document.body) {
+    const toggleButton = document.querySelector<HTMLButtonElement>(
+      `[data-expand-toggle-for="${anchorNodeId}"]`,
+    );
+    toggleButton?.focus({ preventScroll: true });
+  }
+}
+
 interface RoadmapCameraControllerProps {
   canvasRef: RefObject<HTMLDivElement | null>;
   viewMode: RoadmapViewMode;
@@ -207,6 +223,20 @@ export function RoadmapCameraController({
     );
   }, [commitAfterCameraMove, currentTopicTarget, prefersReducedMotion, setCenter, viewMode]);
 
+  const computeFocusViewport = useCallback((): CanvasViewport | null => {
+    const canvasRect = canvasRef.current?.getBoundingClientRect();
+    return computeInitialFocusViewport({
+      nodes: activeLayout.nodes,
+      edges: activeLayout.edges,
+      target: currentTopicTarget,
+      viewMode,
+      canvasSize: {
+        width: canvasRect?.width ?? 0,
+        height: canvasRect?.height ?? 0,
+      },
+    });
+  }, [activeLayout.edges, activeLayout.nodes, canvasRef, currentTopicTarget, viewMode]);
+
   // Initial viewport setup: restore persisted IndexedDB viewport if present,
   // otherwise frame the recommended topic and its direct neighbors at readable detail scale.
   useEffect(() => {
@@ -230,17 +260,7 @@ export function RoadmapCameraController({
       if (savedViewport) {
         applyPromise = setViewport(savedViewport, { duration: 0 });
       } else {
-        const canvasRect = canvasRef.current?.getBoundingClientRect();
-        const initialFocusViewport = computeInitialFocusViewport({
-          nodes: activeLayout.nodes,
-          edges: activeLayout.edges,
-          target: currentTopicTarget,
-          viewMode,
-          canvasSize: {
-            width: canvasRect?.width ?? 0,
-            height: canvasRect?.height ?? 0,
-          },
-        });
+        const initialFocusViewport = computeFocusViewport();
         applyPromise = initialFocusViewport
           ? setViewport(initialFocusViewport, { duration: 0 })
           : fitView({ ...DEFAULT_FIT_VIEW_OPTIONS, duration: 0 });
@@ -254,11 +274,8 @@ export function RoadmapCameraController({
 
     return () => cancelAnimationFrame(frameId);
   }, [
-    activeLayout.edges,
-    activeLayout.nodes,
     canPersistViewportRef,
-    canvasRef,
-    currentTopicTarget,
+    computeFocusViewport,
     fitView,
     nodesInitialized,
     onInitialViewportReady,
@@ -292,17 +309,7 @@ export function RoadmapCameraController({
         return;
       }
 
-      const canvasRect = canvasRef.current?.getBoundingClientRect();
-      const focusViewport = computeInitialFocusViewport({
-        nodes: activeLayout.nodes,
-        edges: activeLayout.edges,
-        target: currentTopicTarget,
-        viewMode,
-        canvasSize: {
-          width: canvasRect?.width ?? 0,
-          height: canvasRect?.height ?? 0,
-        },
-      });
+      const focusViewport = computeFocusViewport();
       if (focusViewport) {
         commitAfterCameraMove(
           viewMode,
@@ -319,11 +326,8 @@ export function RoadmapCameraController({
 
     return () => cancelAnimationFrame(frameId);
   }, [
-    activeLayout.edges,
-    activeLayout.nodes,
-    canvasRef,
     commitAfterCameraMove,
-    currentTopicTarget,
+    computeFocusViewport,
     fitView,
     prefersReducedMotion,
     savedViewportState,
@@ -370,15 +374,7 @@ export function RoadmapCameraController({
             { zoom: DETAIL_FOCUS_ZOOM, duration },
           ),
         );
-        if (restoreToggleFocus) {
-          const activeEl = document.activeElement;
-          if (!activeEl || activeEl === document.body) {
-            const toggleButton = document.querySelector<HTMLButtonElement>(
-              `[data-expand-toggle-for="${anchorNodeId}"]`,
-            );
-            toggleButton?.focus({ preventScroll: true });
-          }
-        }
+        maybeRestoreToggleFocus(anchorNodeId, restoreToggleFocus);
       });
 
       return () => cancelAnimationFrame(frameId);
@@ -449,15 +445,7 @@ export function RoadmapCameraController({
         );
       }
 
-      if (restoreToggleFocus) {
-        const activeEl = document.activeElement;
-        if (!activeEl || activeEl === document.body) {
-          const toggleButton = document.querySelector<HTMLButtonElement>(
-            `[data-expand-toggle-for="${anchorNodeId}"]`,
-          );
-          toggleButton?.focus({ preventScroll: true });
-        }
-      }
+      maybeRestoreToggleFocus(anchorNodeId, restoreToggleFocus);
     });
 
     return () => cancelAnimationFrame(frameId);
