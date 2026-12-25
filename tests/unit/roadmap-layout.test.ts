@@ -460,5 +460,54 @@ describe("roadmap study path layout", () => {
     expect(step12.data.step.topicId).toBe("topic-11");
     expect(step6.sourcePosition).toBe(Position.Right);
     expect(step12.sourcePosition).toBe(Position.Left);
+    for (const step of [step6, step12]) {
+      const turn = turnExpanded.edges.find(edge =>
+        edge.source === step.id && edge.data?.edgeKind === "study-path")!;
+      const route = turn.data?.route;
+      expect(route).toBeDefined();
+      const children = turnExpanded.nodes.filter(isSubtopicFlowNode)
+        .filter(child => child.data.parentNodeId === step.id);
+      for (const child of children) {
+        const outside = step === step6
+          ? route![1].x - child.position.x - SUBTOPIC_NODE_WIDTH
+          : child.position.x - route![1].x;
+        expect(outside).toBeGreaterThanOrEqual(20);
+        expect(route!.at(-2)!.y).toBeGreaterThan(child.position.y + SUBTOPIC_NODE_HEIGHT);
+      }
+    }
   });
+});
+
+it("keeps prerequisite lanes separate and clear of cards and region headings", async () => {
+  const { topics } = loadPracticeCurriculum();
+  for (const expanded of [[], ["topic-1", "topic-4"], topics.map(t => t.id)]) {
+    const { nodes, edges } = await layoutDependencyRoadmap(
+      topics, PREREQUISITE_EDGES, undefined, new Set(expanded),
+    );
+    const ports = new Set<string>();
+    for (const edge of edges.filter(e => e.data?.edgeKind === "prerequisite")) {
+      const route = edge.data?.route;
+      expect(route?.length).toBeGreaterThanOrEqual(2);
+      for (const point of [route![0], route!.at(-1)!]) {
+        const key = JSON.stringify(point);
+        expect(ports.has(key)).toBe(false);
+        ports.add(key);
+      }
+      for (const [i, end] of route!.entries()) {
+        if (!i) continue;
+        const start = route![i - 1];
+        expect(start.x === end.x || start.y === end.y).toBe(true);
+        for (const node of nodes) {
+          if (node.id === edge.source || node.id === edge.target) continue;
+          const { x, y } = node.position;
+          const height = node.type === "region" ? 34 : node.initialHeight!;
+          const clear = Math.max(start.x, end.x) <= x - 10 ||
+            Math.min(start.x, end.x) >= x + node.initialWidth! + 10 ||
+            Math.max(start.y, end.y) <= y - 10 ||
+            Math.min(start.y, end.y) >= y + height + 10;
+          if (!clear) throw new Error(JSON.stringify({edge:edge.id,start,end,node:node.id,x,y,height}));
+        }
+      }
+    }
+  }
 });

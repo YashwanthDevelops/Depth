@@ -126,6 +126,7 @@ export function styleRoadmapEdge(
           }
         : undefined,
     data: {
+      ...edge.data,
       traceState,
       edgeKind,
     },

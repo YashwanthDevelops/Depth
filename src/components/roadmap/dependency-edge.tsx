@@ -4,12 +4,32 @@ import {
   BaseEdge,
   getSmoothStepPath,
   type EdgeProps,
+  type XYPosition,
 } from "@xyflow/react";
 import {
   CONNECTOR_BORDER_RADIUS,
   CONNECTOR_OFFSET,
   type RoadmapFlowEdge,
 } from "@/lib/roadmap/layout";
+
+function roundedPath(points: XYPosition[]) {
+  let path = `M${points[0].x} ${points[0].y}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const { x, y } = points[i];
+    const before = points[i - 1];
+    const after = points[i + 1];
+    const radius = Math.min(
+      CONNECTOR_BORDER_RADIUS,
+      Math.hypot(before.x - x, before.y - y) / 2,
+      Math.hypot(after.x - x, after.y - y) / 2,
+    );
+    const tangent = (p: XYPosition) =>
+      `${x + Math.sign(p.x - x) * radius} ${y + Math.sign(p.y - y) * radius}`;
+    path += ` L${tangent(before)} Q${x} ${y} ${tangent(after)}`;
+  }
+  const last = points[points.length - 1];
+  return path + ` L${last.x} ${last.y}`;
+}
 
 export function DependencyEdge({
   id,
@@ -26,7 +46,7 @@ export function DependencyEdge({
   pathOptions,
   data,
 }: EdgeProps<RoadmapFlowEdge>) {
-  const [path] = getSmoothStepPath({
+  const path = data?.route ? roundedPath(data.route) : getSmoothStepPath({
     sourceX,
     sourceY,
     sourcePosition,
@@ -35,7 +55,7 @@ export function DependencyEdge({
     targetPosition,
     borderRadius: pathOptions?.borderRadius ?? CONNECTOR_BORDER_RADIUS,
     offset: pathOptions?.offset ?? CONNECTOR_OFFSET,
-  });
+  })[0];
 
   const traceState = data?.traceState ?? "idle";
   const edgeKind = data?.edgeKind ?? "prerequisite";

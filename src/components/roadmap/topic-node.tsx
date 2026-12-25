@@ -1,6 +1,6 @@
 "use client";
 
-import type { NodeProps } from "@xyflow/react";
+import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { formatCount, formatTopicNumber } from "@/components/curriculum/curriculum-badges";
 import {
   TOPIC_NODE_HEIGHT,
@@ -19,7 +19,7 @@ import {
   PriorSolvesBadge,
   RecommendedNextCue,
   RoadmapNodeHalo,
-  RoadmapNodeHandles,
+  getRoadmapHandleClassName,
   RoadmapProgressBars,
   RoadmapProgressRing,
   useSemanticZoomScale,
@@ -59,7 +59,17 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
 
   return (
     <div className="relative">
-      <RoadmapNodeHandles isHighlighted={isHighlightedHandle} isDimmed={isDimmed} />
+      {data.ports.map(port => (
+        <Handle
+          key={port.id}
+          id={port.id}
+          type={port.outgoing ? "source" : "target"}
+          position={port.outgoing ? Position.Right : Position.Left}
+          style={{ top: port.top }}
+          isConnectable={false}
+          className={getRoadmapHandleClassName(isHighlightedHandle, isDimmed)}
+        />
+      ))}
       <BranchOutHandle
         isExpanded={isExpanded}
         isHighlighted={isActiveHighlight}

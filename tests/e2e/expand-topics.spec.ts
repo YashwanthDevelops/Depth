@@ -332,3 +332,54 @@ test.describe("Expand topics and explore internal learning paths", () => {
     await expect(dpToggle).toBeFocused();
   });
 });
+
+test("tracing preserves separate prerequisite ports and expanded row turns", async ({ page }) => {
+  await page.goto("/");
+  const canvas = page.getByTestId("roadmap-canvas");
+  await expect(canvas).toHaveAttribute("data-viewport-hydrated", "true");
+  for (const study of [false, true]) {
+    if (study) await canvas.getByRole("tab", { name: "Study path" }).click();
+    const source = study ? "study-step-6" : "topic-1";
+    const target = study ? "study-step-7" : "topic-2";
+    const toggle = canvas.getByTestId(study ? "study-step-expand-toggle-6" : "topic-expand-toggle-topic-1");
+    const group = canvas.locator(`[data-source="${source}"][data-target="${target}"]`);
+    const path = group.locator("path.react-flow__edge-path");
+    for (const expanded of [true, false]) {
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-expanded", String(expanded));
+      await canvas.getByRole("button", { name: "Fit view" }).click();
+      await waitForReflowToSettle(page);
+      if (!study) {
+        const starts = await canvas.locator('[data-source="topic-1"][data-edge-kind="prerequisite"] path.react-flow__edge-path')
+          .evaluateAll(paths => paths.map(p => (p as SVGPathElement).getPointAtLength(0).y));
+        expect(new Set(starts).size).toBe(starts.length);
+      }
+      const route = await path.getAttribute("d");
+      const destination = page.locator(`.react-flow__node[data-id="${target}"]`);
+      await destination.hover();
+      await expect(group).toHaveAttribute("data-trace-state", "traced");
+      await page.mouse.move(0, 0);
+      await destination.focus();
+      await expect(group).toHaveAttribute("data-trace-state", "traced");
+      await expect(path).toHaveAttribute("d", route!);
+      const attached = await path.evaluate((element, {source, target}) => {
+        const line = element as SVGPathElement;
+        const matrix = line.getScreenCTM()!;
+        const length = line.getTotalLength();
+        const onCard = (id: string, distance: number) => {
+          const rect = document.querySelector(`.react-flow__node[data-id="${id}"]`)!.getBoundingClientRect();
+          const p = line.getPointAtLength(distance).matrixTransform(matrix);
+          const margin = matrix.a * 6 + 1;
+          return p.x >= rect.left - margin && p.x <= rect.right + margin &&
+            p.y >= rect.top - margin && p.y <= rect.bottom + margin;
+        };
+        for (const child of document.querySelectorAll(`[data-parent-node-id="${source}"]`)) {
+          const id = child.closest(".react-flow__node")!.getAttribute("data-id")!;
+          for (let i = 0; i < length; i += 5) if (onCard(id, i)) return false;
+        }
+        return onCard(source, 0) && onCard(target, length);
+      }, {source, target});
+      expect(attached).toBe(true);
+    }
+  }
+});

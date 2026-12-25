@@ -1,7 +1,8 @@
-import ELK from "elkjs/lib/elk.bundled.js";
+import ELK, { type ElkNode } from "elkjs/lib/elk.bundled.js";
 import {
   Position,
   type Edge,
+  type XYPosition,
   type Node,
 } from "@xyflow/react";
 import {
@@ -41,7 +42,6 @@ export const STUDY_PATH_ROW_GAP = 68;
 export const STUDY_PATH_PADDING = 36;
 export const CONNECTOR_BORDER_RADIUS = 12;
 export const CONNECTOR_OFFSET = 20;
-export const EXPANDED_TURN_CONNECTOR_OFFSET = 34;
 
 export const ROADMAP_HANDLE_IDS = {
   branchOut: "branch-out",
@@ -81,6 +81,7 @@ interface RecommendedNodeData extends NodeProgressOverlayData {
 }
 
 export interface TopicNodeData extends RecommendedNodeData {
+  ports: { id: string; top: number; outgoing: boolean }[];
   topic: TopicDetail;
   isRecommended: boolean;
   isExpanded: boolean;
@@ -109,6 +110,7 @@ export interface SubtopicNodeData extends NodeProgressOverlayData {
 export interface RoadmapEdgeData extends Record<string, unknown> {
   traceState: EdgeTraceState;
   edgeKind: RoadmapEdgeKind;
+  route?: XYPosition[];
 }
 
 export type RegionFlowNode = Node<RegionNodeData, "region">;
@@ -289,10 +291,14 @@ export async function layoutDependencyRoadmap(
     (edge) => topicIds.has(edge.prerequisiteTopicId) && topicIds.has(edge.topicId),
   );
 
-  const layoutGraph = await elk.layout({
+  const layoutGraph: ElkNode = await elk.layout({
     id: "depth-roadmap",
     layoutOptions: {
       "elk.algorithm": "layered",
+      "elk.edgeRouting": "ORTHOGONAL",
+      "elk.spacing.edgeEdge": "16",
+      "elk.layered.spacing.edgeEdgeBetweenLayers": "16",
+      "elk.layered.spacing.edgeNodeBetweenLayers": "24",
       "elk.direction": "RIGHT",
       "elk.hierarchyHandling": "INCLUDE_CHILDREN",
       "elk.spacing.nodeNode": "48",
@@ -305,13 +311,33 @@ export async function layoutDependencyRoadmap(
       layoutOptions: {
         "elk.padding": "[top=60,left=28,bottom=28,right=28]",
         "elk.spacing.nodeNode": "36",
+        "elk.spacing.edgeNode": "20",
+        "elk.spacing.edgeEdge": "16",
+        "elk.layered.spacing.edgeEdgeBetweenLayers": "16",
+        "elk.layered.spacing.edgeNodeBetweenLayers": "24",
         "elk.layered.spacing.nodeNodeBetweenLayers": "72",
       },
       children: entry.topics.map((topic) => {
         const expandedPath = expandedPathsByTopicId.get(topic.id);
+        const width = expandedPath ? EXPANDED_BRANCH_WIDTH : TOPIC_NODE_WIDTH;
+        // Keep ports on the topic even when ELK reserves space for its entire branch.
+        const ports = (outgoing: boolean) => {
+          const incident = validEdges.filter(edge =>
+            (outgoing ? edge.prerequisiteTopicId : edge.topicId) === topic.id);
+          return incident.map((edge, index) => ({
+            id: getPrerequisiteEdgeId(edge) + (outgoing ? "-out" : "-in"),
+            x: outgoing ? width : 0,
+            y: TOPIC_NODE_HEIGHT / 2 + (index - (incident.length - 1) / 2) * 20,
+            width: 0,
+            height: 0,
+            layoutOptions: { "elk.port.side": outgoing ? "EAST" : "WEST" },
+          }));
+        };
         return {
+          layoutOptions: { "elk.portConstraints": "FIXED_POS" },
+          ports: [...ports(true), ...ports(false)],
           id: topic.id,
-          width: expandedPath ? EXPANDED_BRANCH_WIDTH : TOPIC_NODE_WIDTH,
+          width,
           height: expandedPath
             ? computeExpandedBranchHeight(TOPIC_NODE_HEIGHT, expandedPath.steps.length)
             : TOPIC_NODE_HEIGHT,
@@ -320,12 +346,13 @@ export async function layoutDependencyRoadmap(
     })),
     edges: validEdges.map((edge) => ({
       id: getPrerequisiteEdgeId(edge),
-      sources: [edge.prerequisiteTopicId],
-      targets: [edge.topicId],
+      sources: [getPrerequisiteEdgeId(edge) + "-out"],
+      targets: [getPrerequisiteEdgeId(edge) + "-in"],
     })),
   });
 
   const regionNodes: RegionFlowNode[] = [];
+  const topicPorts = new Map<string, TopicNodeData["ports"]>();
   const topicPositions = new Map<string, { x: number; y: number }>();
 
   const regionMetaById = new Map(activeRegions.map((entry) => [entry.id, entry]));
@@ -367,6 +394,11 @@ export async function layoutDependencyRoadmap(
     });
 
     for (const topicChild of regionChild.children ?? []) {
+      topicPorts.set(topicChild.id, (topicChild.ports ?? []).map(port => ({
+        id: port.id,
+        top: port.y!,
+        outgoing: port.id.endsWith("-out"),
+      })));
       topicPositions.set(topicChild.id, {
         x: regionX + (topicChild.x ?? 0),
         y: regionY + (topicChild.y ?? 0),
@@ -399,6 +431,7 @@ export async function layoutDependencyRoadmap(
       ariaLabel: `${topic.title} topic in ${topic.region}, ${topic.questionCount} problems${recommendedSuffix}${expandedSuffix}`,
       data: {
         topic,
+        ports: topicPorts.get(topic.id) ?? [],
         isRecommended,
         isExpanded,
         hasInternalStudyPath: topic.subtopics.length > 1,
@@ -419,14 +452,25 @@ export async function layoutDependencyRoadmap(
     }
   }
 
-  const prerequisiteFlowEdges: RoadmapFlowEdge[] = validEdges.map((edge) =>
-    createRoadmapEdge(
-      getPrerequisiteEdgeId(edge),
-      edge.prerequisiteTopicId,
-      edge.topicId,
-      "prerequisite",
-    ),
-  );
+  const prerequisiteFlowEdges = validEdges.map((edge) => {
+    const id = getPrerequisiteEdgeId(edge);
+    const routed = layoutGraph.edges?.find(e => e.id === id);
+    const section = routed?.sections?.[0];
+    const origin = regionNodes.find(node => node.id === routed?.container)?.position ?? { x: 0, y: 0 };
+    if (!section) throw new Error("Missing prerequisite route " + id);
+    const source = topicPositions.get(edge.prerequisiteTopicId)!;
+    const target = topicPositions.get(edge.topicId)!;
+    const route = [section.startPoint, ...(section.bendPoints ?? []), section.endPoint]
+      .map(point => ({ x: point.x + origin.x, y: point.y + origin.y }));
+    route[0].x = source.x + TOPIC_NODE_WIDTH;
+    route[route.length - 1].x = target.x;
+    const flow = createRoadmapEdge(id, edge.prerequisiteTopicId, edge.topicId, "prerequisite", {
+      sourceHandle: id + "-out",
+      targetHandle: id + "-in",
+    });
+    flow.data!.route = route;
+    return flow;
+  });
 
   return {
     nodes: [...regionNodes, ...orderedTopicAndSubtopicNodes],
@@ -488,7 +532,7 @@ export function layoutStudyPathRoadmap(
 
   const orderedStepAndSubtopicNodes: Array<StudyStepFlowNode | SubtopicFlowNode> = [];
   const subtopicEdges: RoadmapFlowEdge[] = [];
-  const expandedTurnStepIds = new Set<string>();
+  const turnRoutes = new Map<string, XYPosition[]>();
 
   studyPath.steps.forEach((step, index) => {
     const row = Math.floor(index / STUDY_PATH_COLUMNS);
@@ -520,7 +564,21 @@ export function layoutStudyPathRoadmap(
       sourcePosition = isLeftToRight ? Position.Right : Position.Left;
     } else if (isRowTurn) {
       if (isExpanded) {
-        expandedTurnStepIds.add(step.id);
+        const startX = isLeftToRight ? x + STUDY_STEP_NODE_WIDTH : x;
+        const startY = y + STUDY_STEP_NODE_HEIGHT / 2;
+        const laneX = isLeftToRight
+          ? x + EXPANDED_BRANCH_WIDTH + CONNECTOR_OFFSET
+          : x - CONNECTOR_OFFSET;
+        const nextY = rowYOffsets[row + 1];
+        const laneY = nextY - STUDY_PATH_ROW_GAP / 2;
+        const targetX = x + STUDY_STEP_NODE_WIDTH / 2;
+        turnRoutes.set(step.id, [
+          { x: startX, y: startY },
+          { x: laneX, y: startY },
+          { x: laneX, y: laneY },
+          { x: targetX, y: laneY },
+          { x: targetX, y: nextY },
+        ]);
         sourcePosition = isLeftToRight ? Position.Right : Position.Left;
       } else {
         sourcePosition = Position.Bottom;
@@ -578,13 +636,11 @@ export function layoutStudyPathRoadmap(
     }
   });
 
-  const studyPathFlowEdges: RoadmapFlowEdge[] = studyPath.edges.map((edge) =>
-    createRoadmapEdge(edge.id, edge.fromStepId, edge.toStepId, "study-path", {
-      offset: expandedTurnStepIds.has(edge.fromStepId)
-        ? EXPANDED_TURN_CONNECTOR_OFFSET
-        : CONNECTOR_OFFSET,
-    }),
-  );
+  const studyPathFlowEdges = studyPath.edges.map((edge) => {
+    const flow = createRoadmapEdge(edge.id, edge.fromStepId, edge.toStepId, "study-path");
+    flow.data!.route = turnRoutes.get(edge.fromStepId);
+    return flow;
+  });
 
   return {
     nodes: orderedStepAndSubtopicNodes,
