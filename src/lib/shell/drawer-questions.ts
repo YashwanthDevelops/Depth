@@ -26,6 +26,31 @@ export interface DrawerFilterCounts {
   independent: number;
 }
 
+export type DrawerAccordionSelection =
+  | { kind: "default" }
+  | { kind: "collapsed" }
+  | { kind: "selected"; questionId: string };
+
+export const DEFAULT_DRAWER_ACCORDION_SELECTION: DrawerAccordionSelection = {
+  kind: "default",
+};
+
+export function matchesDrawerFilter(
+  progress: QuestionProgress | undefined,
+  filter: DrawerQuestionFilter,
+): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "attempted":
+      return Boolean(progress?.covered);
+    case "unattempted":
+      return !progress?.covered;
+    case "independent":
+      return Boolean(progress?.independent);
+  }
+}
+
 export function filterDrawerQuestions(
   questions: readonly PracticeQuestion[],
   questionProgressById: ReadonlyMap<string, QuestionProgress>,
@@ -35,17 +60,9 @@ export function filterDrawerQuestions(
     return questions;
   }
 
-  return questions.filter((question) => {
-    const progress = questionProgressById.get(question.id);
-    switch (filter) {
-      case "attempted":
-        return Boolean(progress?.covered);
-      case "unattempted":
-        return !progress?.covered;
-      case "independent":
-        return Boolean(progress?.independent);
-    }
-  });
+  return questions.filter((question) =>
+    matchesDrawerFilter(questionProgressById.get(question.id), filter),
+  );
 }
 
 export function deriveDrawerFilterCounts(
@@ -58,12 +75,12 @@ export function deriveDrawerFilterCounts(
 
   for (const question of questions) {
     const progress = questionProgressById.get(question.id);
-    if (progress?.covered) {
+    if (matchesDrawerFilter(progress, "attempted")) {
       attempted += 1;
     } else {
       unattempted += 1;
     }
-    if (progress?.independent) {
+    if (matchesDrawerFilter(progress, "independent")) {
       independent += 1;
     }
   }
@@ -79,16 +96,16 @@ export function deriveDrawerFilterCounts(
 export function resolveActiveAccordionQuestionId(params: {
   visibleQuestions: readonly PracticeQuestion[];
   requestedQuestionId: string | null;
-  selectedQuestionId: string | null | undefined;
+  selection: DrawerAccordionSelection;
 }): string | null {
-  const { visibleQuestions, requestedQuestionId, selectedQuestionId } = params;
+  const { visibleQuestions, requestedQuestionId, selection } = params;
 
-  if (selectedQuestionId === null) {
+  if (selection.kind === "collapsed") {
     return null;
   }
 
   const candidateId =
-    selectedQuestionId !== undefined ? selectedQuestionId : requestedQuestionId;
+    selection.kind === "selected" ? selection.questionId : requestedQuestionId;
 
   if (!candidateId) {
     return null;
@@ -99,9 +116,11 @@ export function resolveActiveAccordionQuestionId(params: {
     : null;
 }
 
-export function toggleAccordionQuestion(
+export function toggleAccordionSelection(
   currentExpandedId: string | null,
   questionId: string,
-): string | null {
-  return currentExpandedId === questionId ? null : questionId;
+): DrawerAccordionSelection {
+  return currentExpandedId === questionId
+    ? { kind: "collapsed" }
+    : { kind: "selected", questionId };
 }

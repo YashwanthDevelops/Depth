@@ -5,10 +5,11 @@ import {
   deriveCurriculumProgress,
 } from "@/lib/learning/attempts";
 import {
+  DEFAULT_DRAWER_ACCORDION_SELECTION,
   deriveDrawerFilterCounts,
   filterDrawerQuestions,
   resolveActiveAccordionQuestionId,
-  toggleAccordionQuestion,
+  toggleAccordionSelection,
 } from "@/lib/shell/drawer-questions";
 
 const curriculum = loadPracticeCurriculum();
@@ -85,12 +86,12 @@ describe("drawer question filtering and accordion state", () => {
     const q1 = runningStateQuestions[0]!;
     const q4 = runningStateQuestions[3]!;
 
-    // No requested question & no user selection -> all rows compact
+    // No requested question & default selection -> all rows compact
     expect(
       resolveActiveAccordionQuestionId({
         visibleQuestions: runningStateQuestions,
         requestedQuestionId: null,
-        selectedQuestionId: undefined,
+        selection: DEFAULT_DRAWER_ACCORDION_SELECTION,
       }),
     ).toBeNull();
 
@@ -99,7 +100,7 @@ describe("drawer question filtering and accordion state", () => {
       resolveActiveAccordionQuestionId({
         visibleQuestions: runningStateQuestions,
         requestedQuestionId: q4.id,
-        selectedQuestionId: undefined,
+        selection: DEFAULT_DRAWER_ACCORDION_SELECTION,
       }),
     ).toBe(q4.id);
 
@@ -108,7 +109,7 @@ describe("drawer question filtering and accordion state", () => {
       resolveActiveAccordionQuestionId({
         visibleQuestions: runningStateQuestions,
         requestedQuestionId: q4.id,
-        selectedQuestionId: null,
+        selection: { kind: "collapsed" },
       }),
     ).toBeNull();
 
@@ -117,7 +118,7 @@ describe("drawer question filtering and accordion state", () => {
       resolveActiveAccordionQuestionId({
         visibleQuestions: runningStateQuestions,
         requestedQuestionId: q4.id,
-        selectedQuestionId: q1.id,
+        selection: { kind: "selected", questionId: q1.id },
       }),
     ).toBe(q1.id);
 
@@ -126,13 +127,21 @@ describe("drawer question filtering and accordion state", () => {
       resolveActiveAccordionQuestionId({
         visibleQuestions: [q4],
         requestedQuestionId: q4.id,
-        selectedQuestionId: q1.id,
+        selection: { kind: "selected", questionId: q1.id },
       }),
     ).toBeNull();
 
     // Toggle switches cleanly between single active item and collapsed
-    expect(toggleAccordionQuestion(null, q1.id)).toBe(q1.id);
-    expect(toggleAccordionQuestion(q1.id, q4.id)).toBe(q4.id);
-    expect(toggleAccordionQuestion(q4.id, q4.id)).toBeNull();
+    expect(toggleAccordionSelection(null, q1.id)).toEqual({
+      kind: "selected",
+      questionId: q1.id,
+    });
+    expect(toggleAccordionSelection(q1.id, q4.id)).toEqual({
+      kind: "selected",
+      questionId: q4.id,
+    });
+    expect(toggleAccordionSelection(q4.id, q4.id)).toEqual({
+      kind: "collapsed",
+    });
   });
 });

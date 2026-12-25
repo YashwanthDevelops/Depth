@@ -178,6 +178,7 @@ export function DepthShell({
     useState<string | null>(null);
   const [pendingTodayFocusTarget, setPendingTodayFocusTarget] =
     useState<TodayFocusReturnTarget | null>(null);
+  const [questionFocusRequestId, setQuestionFocusRequestId] = useState(0);
   const [expandedTopicIds, setExpandedTopicIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -372,6 +373,9 @@ export function DepthShell({
     ) => {
       setPendingTopicPanelFocusSubtopicId(null);
       setPendingTodayFocusTarget(null);
+      if (focusQuestionId) {
+        setQuestionFocusRequestId((prev) => prev + 1);
+      }
       commitRightPanelCollapsed(false);
       commitPanelState(
         openSubtopicDrawer(
@@ -1095,6 +1099,7 @@ export function DepthShell({
                     questionProgressById={curriculumProgress.byQuestion}
                     activeQuestionId={selectedQuestionId}
                     activeQuestionSource={selectedQuestionSource}
+                    activeQuestionRequestId={questionFocusRequestId}
                     returnLabel={subtopicReturnLabel}
                     onRecordAttempt={attemptPersistence.recordAttempt}
                     onCollapsePanel={() => commitRightPanelCollapsed(true)}

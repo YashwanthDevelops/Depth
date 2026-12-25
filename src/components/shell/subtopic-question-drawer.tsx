@@ -22,11 +22,13 @@ import type {
   ResolvedSubtopicDrawerData,
 } from "@/lib/shell/context-panel";
 import {
+  DEFAULT_DRAWER_ACCORDION_SELECTION,
   deriveDrawerFilterCounts,
   DRAWER_QUESTION_FILTERS,
   filterDrawerQuestions,
   resolveActiveAccordionQuestionId,
-  toggleAccordionQuestion,
+  toggleAccordionSelection,
+  type DrawerAccordionSelection,
   type DrawerQuestionFilter,
 } from "@/lib/shell/drawer-questions";
 import {
@@ -49,6 +51,7 @@ interface SubtopicQuestionDrawerProps {
   questionProgressById: ReadonlyMap<string, QuestionProgress>;
   activeQuestionId?: string | null;
   activeQuestionSource?: FocusQuestionSource | null;
+  activeQuestionRequestId?: number;
   returnLabel: string;
   onRecordAttempt: (
     question: Pick<PracticeQuestion, "id" | "leetcodeId">,
@@ -65,6 +68,7 @@ export function SubtopicQuestionDrawer({
   questionProgressById,
   activeQuestionId = null,
   activeQuestionSource = null,
+  activeQuestionRequestId = 0,
   returnLabel,
   onRecordAttempt,
   onCollapsePanel,
@@ -78,7 +82,7 @@ export function SubtopicQuestionDrawer({
     practiceRangeLabel,
   } = drawerData;
   const drawerRef = useRef<HTMLElement | null>(null);
-  const scopeKey = `${subtopic.id}::${activeQuestionId ?? ""}`;
+  const scopeKey = `${subtopic.id}::${activeQuestionId ?? ""}::${activeQuestionRequestId}`;
 
   const [filterState, setFilterState] = useState<{
     scopeKey: string;
@@ -89,16 +93,18 @@ export function SubtopicQuestionDrawer({
   });
   const [selectionState, setSelectionState] = useState<{
     scopeKey: string;
-    questionId: string | null | undefined;
+    selection: DrawerAccordionSelection;
   }>({
     scopeKey,
-    questionId: undefined,
+    selection: DEFAULT_DRAWER_ACCORDION_SELECTION,
   });
 
   const activeFilter: DrawerQuestionFilter =
     filterState.scopeKey === scopeKey ? filterState.filter : "all";
-  const userSelectedQuestionId =
-    selectionState.scopeKey === scopeKey ? selectionState.questionId : undefined;
+  const accordionSelection: DrawerAccordionSelection =
+    selectionState.scopeKey === scopeKey
+      ? selectionState.selection
+      : DEFAULT_DRAWER_ACCORDION_SELECTION;
 
   const filterCounts = useMemo(
     () => deriveDrawerFilterCounts(subtopic.questions, questionProgressById),
@@ -120,14 +126,14 @@ export function SubtopicQuestionDrawer({
       resolveActiveAccordionQuestionId({
         visibleQuestions,
         requestedQuestionId: activeQuestionId,
-        selectedQuestionId: userSelectedQuestionId,
+        selection: accordionSelection,
       }),
-    [visibleQuestions, activeQuestionId, userSelectedQuestionId],
+    [visibleQuestions, activeQuestionId, accordionSelection],
   );
 
   useEffect(() => {
     drawerRef.current?.focus({ preventScroll: true });
-  }, [subtopic.id, activeQuestionId]);
+  }, [subtopic.id, activeQuestionId, activeQuestionRequestId]);
 
   useEffect(() => {
     if (!expandedQuestionId || !drawerRef.current) {
@@ -138,7 +144,7 @@ export function SubtopicQuestionDrawer({
       `[data-testid="question-row-${escapedQuestionId}"]`,
     );
     activeRow?.scrollIntoView({ block: "nearest", behavior: "auto" });
-  }, [expandedQuestionId, subtopic.id]);
+  }, [expandedQuestionId, subtopic.id, activeQuestionRequestId]);
 
   const formattedTopicNumber = formatTopicNumber(topic.number);
 
@@ -355,7 +361,7 @@ export function SubtopicQuestionDrawer({
                     onClick={() =>
                       setSelectionState({
                         scopeKey,
-                        questionId: toggleAccordionQuestion(
+                        selection: toggleAccordionSelection(
                           expandedQuestionId,
                           question.id,
                         ),
@@ -374,7 +380,12 @@ export function SubtopicQuestionDrawer({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1.5">
-                      {question.priorReview && <PriorReviewBadge compact />}
+                      {question.priorReview && (
+                        <PriorReviewBadge
+                          compact
+                          attempted={questionProgress.covered}
+                        />
+                      )}
                       <DifficultyBadge
                         difficulty={question.difficulty}
                         className="text-[10px]"
@@ -490,8 +501,6 @@ export function SubtopicQuestionDrawer({
                               }
                               className={cn(
                                 "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-control border px-2.5 py-2 text-left text-[11px] font-medium leading-tight transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
-                                outcome.id === "could_not_solve" &&
-                                  "border-dashed",
                                 isLatest && outcome.independent
                                   ? "border-success/60 bg-success/15 text-success"
                                   : isLatest

@@ -60,7 +60,7 @@ function FilledCheckCircleIcon({ className }: { className?: string }) {
       <circle cx="12" cy="12" r="9.5" fill="currentColor" />
       <path
         d="M8.4 12.2l2.4 2.4 4.8-5"
-        stroke="#090B0F"
+        className="stroke-canvas"
         strokeWidth="2.2"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -229,17 +229,27 @@ export function DifficultyBadge({
   );
 }
 
-export function PriorReviewBadge({ compact = false }: { compact?: boolean }) {
+export function PriorReviewBadge({
+  compact = false,
+  attempted = false,
+}: {
+  compact?: boolean;
+  attempted?: boolean;
+}) {
+  const description = attempted
+    ? "Previously solved — kept separate from this pass"
+    : "Previously solved — awaiting assessment (not credited to this pass)";
+
   return (
     <Badge
       variant="dashed"
       data-prior-experience="true"
-      aria-label="Previously solved — awaiting review"
-      title="Previously solved — awaiting assessment (not credited to this pass)"
+      title={description}
       className={cn(compact && "px-1.5 py-0.5 text-[10px]")}
     >
       <History className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
       <span>Review</span>
+      <span className="sr-only"> ({description})</span>
     </Badge>
   );
 }

@@ -10,6 +10,7 @@ import {
   List,
   PanelRightClose,
 } from "lucide-react";
+import { getQuestionRecommendation } from "@/lib/curriculum/roadmap-graph";
 import type { TopicDetail } from "@/lib/curriculum/types";
 import type { TodayFocusReturnTarget } from "@/lib/shell/context-panel";
 import {
@@ -36,6 +37,17 @@ interface TodayPanelProps {
   onOpenAllProblems: () => void;
   onOpenRoadmap: () => void;
   onCollapsePanel: () => void;
+}
+
+function findPrimaryTodayAction(panel: HTMLElement): HTMLElement | null {
+  return (
+    panel.querySelector<HTMLButtonElement>(
+      '[data-testid="today-open-question"]:not(:disabled)',
+    ) ??
+    panel.querySelector<HTMLButtonElement>(
+      '[data-testid="today-complete-all-problems"]',
+    )
+  );
 }
 
 export function TodayPanel({
@@ -87,22 +99,10 @@ export function TodayPanel({
       }
 
       if (!targetEl) {
-        targetEl =
-          panel.querySelector<HTMLButtonElement>(
-            '[data-testid="today-open-question"]:not(:disabled)',
-          ) ??
-          panel.querySelector<HTMLButtonElement>(
-            '[data-testid="today-complete-all-problems"]',
-          );
+        targetEl = findPrimaryTodayAction(panel);
       }
     } else if (pendingFocusTarget.kind === "today-open-question") {
-      targetEl =
-        panel.querySelector<HTMLButtonElement>(
-          '[data-testid="today-open-question"]:not(:disabled)',
-        ) ??
-        panel.querySelector<HTMLButtonElement>(
-          '[data-testid="today-complete-all-problems"]',
-        );
+      targetEl = findPrimaryTodayAction(panel);
     }
 
     (targetEl ?? panel).focus({ preventScroll: true });
@@ -191,7 +191,9 @@ export function TodayPanel({
               </p>
 
               {(queue.next.question.priorReview ||
-                queue.next.question.leetcodeId === 1044) && (
+                Boolean(
+                  getQuestionRecommendation(queue.next.question.leetcodeId),
+                )) && (
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   {queue.next.question.priorReview && (
                     <PriorReviewBadge compact />
