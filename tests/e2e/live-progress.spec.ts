@@ -46,6 +46,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       });
     });
 
+    await drawer.getByTestId("question-trigger-lc-1044").click();
     await drawer.getByTestId("record-attempt-lc-1044-confident_and_optimal").click();
     await expect(step).toHaveAttribute("data-visual-status", "covered");
     await expect(step.getByRole("progressbar")).toHaveAccessibleName(
@@ -104,6 +105,7 @@ test("expanded branches share unique progress and advance the recommendation acr
   await expect(drawer).toHaveAttribute("data-subtopic-id", "topic-1-running-state");
 
   // Record a failed attempt, then an independent retry on #1: no double counting, advances to #2
+  await drawer.getByTestId("question-trigger-lc-485").click();
   await drawer.getByTestId("record-attempt-lc-485-could_not_solve").click();
   await page.getByTestId("roadmap-center-current").click();
   await expect(arrays.getByRole("progressbar")).toHaveAccessibleName(
@@ -123,10 +125,14 @@ test("expanded branches share unique progress and advance the recommendation acr
       await canvas.getByTestId(`subtopic-node-topic-1-${slug}`).click();
     }
     await expect(drawer).toHaveAttribute("data-subtopic-id", `topic-1-${slug}`);
-    const buttons = drawer.getByRole("button", { name: "Solved with help", exact: true });
-    await expect(buttons.first()).toBeVisible();
-    for (const button of await buttons.all()) {
-      await button.click();
+    const rowTriggers = drawer.locator('[data-testid^="question-trigger-"]');
+    const rowCount = await rowTriggers.count();
+    for (let i = 0; i < rowCount; i += 1) {
+      const trigger = rowTriggers.nth(i);
+      if ((await trigger.getAttribute("aria-expanded")) !== "true") {
+        await trigger.click();
+      }
+      await drawer.getByRole("button", { name: "Solved with help", exact: true }).click();
     }
   }
 

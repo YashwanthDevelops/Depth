@@ -10,6 +10,7 @@ async function openAttempts(page: Page, restored = false) {
     await page.getByTestId("topic-expand-toggle-topic-1").click();
   }
   await branch.click();
+  await page.getByTestId("question-trigger-lc-485").click();
   return page.getByTestId("question-row-lc-485");
 }
 

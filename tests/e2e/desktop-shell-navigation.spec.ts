@@ -118,7 +118,7 @@ test.describe("Desktop navigation and application shell", () => {
     await expect(breadcrumbs).toHaveText("Roadmap");
 
     // Opening a subtopic drawer exposes clickable parent breadcrumbs: Roadmap > Arrays > Running state
-    await page.getByTestId("today-start-session").click();
+    await page.getByTestId("today-open-question").click();
     await expect(page.getByTestId("subtopic-question-drawer")).toBeVisible();
 
     const rootCrumb = breadcrumbs.getByRole("button", { name: "Roadmap" });
@@ -153,7 +153,7 @@ test.describe("Desktop navigation and application shell", () => {
     // Breadcrumbs also work from All Problems view
     await primaryNav.getByRole("button", { name: "All Problems" }).click();
     await expect(breadcrumbs).toHaveText("All Problems");
-    await page.getByTestId("today-start-session").click();
+    await page.getByTestId("today-open-question").click();
     await expect(breadcrumbs.getByRole("button", { name: "All Problems" })).toBeVisible();
     await expect(breadcrumbs.getByRole("button", { name: "Arrays" })).toBeVisible();
     await breadcrumbs.getByRole("button", { name: "All Problems" }).click();

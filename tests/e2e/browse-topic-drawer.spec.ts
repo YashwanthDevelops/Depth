@@ -75,21 +75,65 @@ test.describe("Browse questions through the topic drawer", () => {
     await expect(drawer.getByTestId("question-row-lc-41")).toHaveCount(0);
     await expect(drawer.getByTestId("question-row-lc-31")).toHaveCount(0);
 
-    // Verify numbers, title, difficulty, and prior experience on a prior-solve item and a non-prior item
+    // Verify compact rows with single-item accordion, labeled monochrome difficulty bars, outcome symbols, and independent prior experience
+    await expect(drawer.locator('[data-testid^="question-row-"][data-expanded="true"]')).toHaveCount(0);
+
     const priorRow = drawer.getByTestId("question-row-lc-485");
     await expect(priorRow).toHaveAttribute("data-prior-review", "true");
     await expect(priorRow).toContainText("#1");
-    await expect(priorRow).toContainText("LC 485");
     await expect(priorRow).toContainText("Max Consecutive Ones");
     await expect(priorRow).toContainText("Easy");
-    await expect(priorRow).toContainText("Review");
-    await expect(priorRow).toContainText("Prior solve · awaiting review");
+    await expect(priorRow.getByTestId("difficulty-indicator-easy")).toHaveAttribute("data-difficulty-bars", "1");
+    await expect(priorRow.locator('[data-status-symbol="unattempted"]')).toBeVisible();
+    await expect(priorRow.locator('[data-prior-experience="true"]')).toContainText("Review");
 
-    const nonPriorRows = drawer.locator(
+    // Expanding a row shows its details; expanding a second row collapses the first (one active accordion item)
+    await drawer.getByTestId("question-trigger-lc-485").click();
+    await expect(priorRow).toHaveAttribute("data-expanded", "true");
+    await expect(priorRow).toContainText("LC 485");
+    await expect(priorRow).toContainText("Prior solve · awaiting review");
+    await expect(drawer.locator('[data-testid^="question-row-"][data-expanded="true"]')).toHaveCount(1);
+
+    const nonPriorRow = drawer.locator(
       '[data-testid^="question-row-"][data-prior-review="false"]',
-    );
-    expect(await nonPriorRows.count()).toBeGreaterThan(0);
-    await expect(nonPriorRows.first()).toContainText("No prior solve");
+    ).first();
+    const nonPriorTestId = (await nonPriorRow.getAttribute("data-testid"))!;
+    const nonPriorQuestionId = nonPriorTestId.replace("question-row-", "");
+    await drawer.getByTestId(`question-trigger-${nonPriorQuestionId}`).click();
+    await expect(nonPriorRow).toHaveAttribute("data-expanded", "true");
+    await expect(priorRow).toHaveAttribute("data-expanded", "false");
+    await expect(nonPriorRow).toContainText("No prior solve");
+    await expect(drawer.locator('[data-testid^="question-row-"][data-expanded="true"]')).toHaveCount(1);
+
+    // Filter controls preserve exact practice order for attempted, unattempted, and independent questions
+    // nonPriorRow above is #4 (lc-53), already expanded -> record directly, then expand #1 (lc-485)
+    await drawer.getByTestId("record-attempt-lc-53-confident_and_optimal").click();
+    await drawer.getByTestId("question-trigger-lc-485").click();
+    await drawer.getByTestId("record-attempt-lc-485-solved_with_help").click();
+
+    await drawer.getByTestId("drawer-filter-attempted").click();
+    expect(
+      await drawer
+        .locator('[data-testid^="question-row-"]')
+        .evaluateAll((rows) => rows.map((row) => Number(row.getAttribute("data-practice-number")))),
+    ).toEqual([1, 4]);
+
+    await drawer.getByTestId("drawer-filter-independent").click();
+    expect(
+      await drawer
+        .locator('[data-testid^="question-row-"]')
+        .evaluateAll((rows) => rows.map((row) => Number(row.getAttribute("data-practice-number")))),
+    ).toEqual([4]);
+
+    await drawer.getByTestId("drawer-filter-unattempted").click();
+    expect(
+      await drawer
+        .locator('[data-testid^="question-row-"]')
+        .evaluateAll((rows) => rows.map((row) => Number(row.getAttribute("data-practice-number")))),
+    ).toEqual([2, 3, 5, 6, 7]);
+
+    await drawer.getByTestId("drawer-filter-all").click();
+    await expect(drawer.locator('[data-testid^="question-row-"]')).toHaveCount(7);
 
     // 2. Switch directly to sibling subtopic Index placement while preserving Today as the pre-drawer panel
     const indexPlacementNode = canvas.getByTestId("subtopic-node-topic-1-index-placement");
@@ -108,13 +152,17 @@ test.describe("Browse questions through the topic drawer", () => {
 
     const firstMissingRow = drawer.getByTestId("question-row-lc-41");
     await expect(firstMissingRow).toContainText("#10");
-    await expect(firstMissingRow).toContainText("LC 41");
     await expect(firstMissingRow).toContainText("First Missing Positive");
     await expect(firstMissingRow).toContainText("Hard");
+    await expect(firstMissingRow.getByTestId("difficulty-indicator-hard")).toHaveAttribute(
+      "data-difficulty-bars",
+      "3",
+    );
 
-    const firstMissingLink = firstMissingRow.getByRole("link", {
-      name: "First Missing Positive",
-    });
+    await drawer.getByTestId("question-trigger-lc-41").click();
+    await expect(firstMissingRow).toContainText("LC 41");
+
+    const firstMissingLink = firstMissingRow.getByTestId("open-leetcode-lc-41");
     await expect(firstMissingLink).toHaveAttribute(
       "href",
       "https://leetcode.com/problems/first-missing-positive/",
@@ -252,6 +300,7 @@ test.describe("Browse questions through the topic drawer", () => {
     await expect(drawer).toContainText("Exact matching");
     await expect(drawer).toContainText("Returns to Strings");
     await expect(drawer.locator('[data-testid^="question-row-"]')).toHaveCount(6);
+    await drawer.getByTestId("question-trigger-lc-1044").click();
     await expect(drawer.getByTestId("question-row-lc-1044")).toContainText("#101");
     await expect(drawer.getByTestId("question-row-lc-1044")).toContainText(
       "After #100 · Binary search",

@@ -1,11 +1,10 @@
 "use client";
 
 import {
-  CheckCheck,
-  CheckCircle2,
+  Check,
+  Circle,
   GitBranch,
-  LifeBuoy,
-  RotateCcw,
+  History,
   XCircle,
 } from "lucide-react";
 import { getQuestionRecommendation } from "@/lib/curriculum/roadmap-graph";
@@ -17,10 +16,10 @@ import {
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
-const DIFFICULTY_BADGE_VARIANT: Record<Difficulty, NonNullable<BadgeProps["variant"]>> = {
-  Easy: "muted",
-  Medium: "default",
-  Hard: "dashed",
+const DIFFICULTY_BAR_COUNT: Record<Difficulty, 1 | 2 | 3> = {
+  Easy: 1,
+  Medium: 2,
+  Hard: 3,
 };
 
 const OUTCOME_BADGE_VARIANT: Record<AttemptOutcome, NonNullable<BadgeProps["variant"]>> = {
@@ -30,6 +29,118 @@ const OUTCOME_BADGE_VARIANT: Record<AttemptOutcome, NonNullable<BadgeProps["vari
   confident_and_optimal: "success",
 };
 
+function HalfFilledCircleIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r="9"
+        stroke="currentColor"
+        strokeWidth="2"
+      />
+      <path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function FilledCheckCircleIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <circle cx="12" cy="12" r="9.5" fill="currentColor" />
+      <path
+        d="M8.4 12.2l2.4 2.4 4.8-5"
+        stroke="#090B0F"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function getQuestionStatusLabel(outcome: AttemptOutcome | null): string {
+  if (!outcome) {
+    return "Unattempted";
+  }
+  return getAttemptOutcomeMeta(outcome).label;
+}
+
+export function QuestionStatusIcon({
+  outcome,
+  className,
+  labelled = false,
+}: {
+  outcome: AttemptOutcome | null;
+  className?: string;
+  labelled?: boolean;
+}) {
+  const statusKey = outcome ?? "unattempted";
+  const label = getQuestionStatusLabel(outcome);
+  const baseClass = cn("h-3.5 w-3.5 shrink-0", className);
+
+  const icon = (() => {
+    switch (outcome) {
+      case null:
+        return (
+          <Circle
+            aria-hidden="true"
+            className={cn(baseClass, "text-ink-secondary/70")}
+          />
+        );
+      case "could_not_solve":
+        return (
+          <XCircle
+            aria-hidden="true"
+            className={cn(baseClass, "text-ink-secondary")}
+          />
+        );
+      case "solved_with_help":
+        return (
+          <HalfFilledCircleIcon
+            className={cn(baseClass, "text-ink-primary/85")}
+          />
+        );
+      case "independent_with_difficulty":
+        return (
+          <Check
+            aria-hidden="true"
+            strokeWidth={2.5}
+            className={cn(baseClass, "text-success")}
+          />
+        );
+      case "confident_and_optimal":
+        return (
+          <FilledCheckCircleIcon
+            className={cn(baseClass, "text-success")}
+          />
+        );
+    }
+  })();
+
+  return (
+    <span
+      data-status-symbol={statusKey}
+      role={labelled ? "img" : undefined}
+      aria-label={labelled ? label : undefined}
+      title={label}
+      className="inline-flex shrink-0 items-center justify-center"
+    >
+      {icon}
+    </span>
+  );
+}
+
 export function AttemptOutcomeIcon({
   outcome,
   className,
@@ -37,17 +148,12 @@ export function AttemptOutcomeIcon({
   outcome: AttemptOutcome;
   className?: string;
 }) {
-  const iconClassName = cn("h-3 w-3 shrink-0", className);
-  switch (outcome) {
-    case "could_not_solve":
-      return <XCircle aria-hidden="true" className={iconClassName} />;
-    case "solved_with_help":
-      return <LifeBuoy aria-hidden="true" className={iconClassName} />;
-    case "independent_with_difficulty":
-      return <CheckCircle2 aria-hidden="true" className={iconClassName} />;
-    case "confident_and_optimal":
-      return <CheckCheck aria-hidden="true" className={iconClassName} />;
-  }
+  return (
+    <QuestionStatusIcon
+      outcome={outcome}
+      className={cn("h-3 w-3", className)}
+    />
+  );
 }
 
 export function AttemptOutcomeBadge({
@@ -68,7 +174,7 @@ export function AttemptOutcomeBadge({
         outcome === "confident_and_optimal" && "border-success/60 bg-success/15",
       )}
     >
-      <AttemptOutcomeIcon outcome={outcome} className="h-2.5 w-2.5" />
+      <AttemptOutcomeIcon outcome={outcome} className="h-3 w-3" />
       <span>{compact ? meta.shortLabel : meta.label}</span>
     </Badge>
   );
@@ -82,18 +188,58 @@ export function formatCount(count: number, singular: string, plural = `${singula
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
-export function DifficultyBadge({ difficulty }: { difficulty: Difficulty }) {
-  return <Badge variant={DIFFICULTY_BADGE_VARIANT[difficulty]}>{difficulty}</Badge>;
+export function DifficultyBadge({
+  difficulty,
+  className,
+}: {
+  difficulty: Difficulty;
+  className?: string;
+}) {
+  const activeBars = DIFFICULTY_BAR_COUNT[difficulty];
+  return (
+    <span
+      data-testid={`difficulty-indicator-${difficulty.toLowerCase()}`}
+      data-difficulty={difficulty}
+      data-difficulty-bars={activeBars}
+      title={`Difficulty: ${difficulty}`}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 rounded-control border border-border bg-surface px-1.5 py-0.5 text-[11px] font-medium leading-none text-ink-secondary",
+        className,
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className="inline-flex items-end gap-[1.5px]"
+      >
+        {[1, 2, 3].map((level) => (
+          <span
+            key={level}
+            className={cn(
+              "w-[2.5px] rounded-[1px]",
+              level === 1 && "h-[5px]",
+              level === 2 && "h-[7px]",
+              level === 3 && "h-[9px]",
+              level <= activeBars ? "bg-ink-primary/85" : "bg-border",
+            )}
+          />
+        ))}
+      </span>
+      <span className="text-ink-primary/90">{difficulty}</span>
+    </span>
+  );
 }
 
-export function PriorReviewBadge() {
+export function PriorReviewBadge({ compact = false }: { compact?: boolean }) {
   return (
     <Badge
       variant="dashed"
+      data-prior-experience="true"
+      aria-label="Previously solved — awaiting review"
       title="Previously solved — awaiting assessment (not credited to this pass)"
+      className={cn(compact && "px-1.5 py-0.5 text-[10px]")}
     >
-      <RotateCcw className="h-2.5 w-2.5" />
-      Review
+      <History className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+      <span>Review</span>
     </Badge>
   );
 }

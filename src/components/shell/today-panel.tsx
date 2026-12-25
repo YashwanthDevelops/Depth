@@ -2,23 +2,27 @@
 
 import { useEffect, useRef } from "react";
 import {
+  ArrowRight,
   CalendarCheck,
   CheckCircle2,
   ChevronRight,
-  Clock,
+  GitBranch,
+  List,
   PanelRightClose,
-  Play,
 } from "lucide-react";
 import type { TopicDetail } from "@/lib/curriculum/types";
 import type { TodayFocusReturnTarget } from "@/lib/shell/context-panel";
-import type { TodayPracticeQueue, TodayQueueItem } from "@/lib/shell/today-queue";
+import {
+  resolveTodayReturnQueueIndex,
+  type TodayPracticeQueue,
+  type TodayQueueItem,
+} from "@/lib/shell/today-queue";
 import {
   DifficultyBadge,
   PriorReviewBadge,
   QuestionDependencyCue,
 } from "@/components/curriculum/curriculum-badges";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
 interface TodayPanelProps {
   queue: TodayPracticeQueue;
@@ -29,6 +33,8 @@ interface TodayPanelProps {
     item: TodayQueueItem,
     returnFocusTo: TodayFocusReturnTarget,
   ) => void;
+  onOpenAllProblems: () => void;
+  onOpenRoadmap: () => void;
   onCollapsePanel: () => void;
 }
 
@@ -38,9 +44,13 @@ export function TodayPanel({
   pendingFocusTarget,
   onFocusTargetRestored,
   onOpenQueueItem,
+  onOpenAllProblems,
+  onOpenRoadmap,
   onCollapsePanel,
 }: TodayPanelProps) {
   const panelRef = useRef<HTMLElement | null>(null);
+  const queueScrollRef = useRef<HTMLDivElement | null>(null);
+  const upcomingItems = queue.items.slice(1);
 
   useEffect(() => {
     if (!pendingFocusTarget || !panelRef.current) {
@@ -48,22 +58,51 @@ export function TodayPanel({
     }
 
     const panel = panelRef.current;
+    if (
+      typeof pendingFocusTarget.scrollTop === "number" &&
+      queueScrollRef.current
+    ) {
+      queueScrollRef.current.scrollTop = pendingFocusTarget.scrollTop;
+    }
+
     let targetEl: HTMLElement | null = null;
 
     if (pendingFocusTarget.kind === "today-queue-item") {
       const escapedQuestionId = CSS.escape(pendingFocusTarget.questionId);
-      targetEl =
-        panel.querySelector<HTMLElement>(
-          `[data-today-queue-item="${escapedQuestionId}"]`,
-        ) ??
-        panel.querySelector<HTMLElement>("[data-today-queue-item]") ??
-        panel.querySelector<HTMLButtonElement>(
-          '[data-testid="today-start-session"]:not(:disabled)',
-        );
-    } else if (pendingFocusTarget.kind === "today-start-session") {
-      targetEl = panel.querySelector<HTMLButtonElement>(
-        '[data-testid="today-start-session"]:not(:disabled)',
+      targetEl = panel.querySelector<HTMLElement>(
+        `[data-today-queue-item="${escapedQuestionId}"]`,
       );
+
+      if (!targetEl) {
+        const queueButtons = Array.from(
+          panel.querySelectorAll<HTMLElement>("[data-today-queue-item]"),
+        );
+        const returnIndex = resolveTodayReturnQueueIndex(
+          queueButtons.length,
+          pendingFocusTarget.queueIndex ?? 0,
+        );
+        if (returnIndex !== null) {
+          targetEl = queueButtons[returnIndex] ?? null;
+        }
+      }
+
+      if (!targetEl) {
+        targetEl =
+          panel.querySelector<HTMLButtonElement>(
+            '[data-testid="today-open-question"]:not(:disabled)',
+          ) ??
+          panel.querySelector<HTMLButtonElement>(
+            '[data-testid="today-complete-all-problems"]',
+          );
+      }
+    } else if (pendingFocusTarget.kind === "today-open-question") {
+      targetEl =
+        panel.querySelector<HTMLButtonElement>(
+          '[data-testid="today-open-question"]:not(:disabled)',
+        ) ??
+        panel.querySelector<HTMLButtonElement>(
+          '[data-testid="today-complete-all-problems"]',
+        );
     }
 
     (targetEl ?? panel).focus({ preventScroll: true });
@@ -80,7 +119,7 @@ export function TodayPanel({
       aria-label="Today panel"
       className="flex h-full flex-col bg-sidebar outline-none"
     >
-      <div className="border-b border-border px-4 py-4">
+      <div className="border-b border-border px-4 py-3.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <CalendarCheck className="h-4 w-4 text-accent" aria-hidden="true" />
@@ -88,10 +127,12 @@ export function TodayPanel({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="inline-flex items-center gap-1.5 font-mono text-xs text-ink-secondary">
-              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>0m budget</span>
-            </div>
+            <span
+              data-testid="today-covered-summary"
+              className="font-mono text-xs text-ink-secondary"
+            >
+              {queue.coveredCount}/{queue.totalCount} covered
+            </span>
 
             <Button
               variant="ghost"
@@ -108,37 +149,102 @@ export function TodayPanel({
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="border-b border-border px-4 py-3">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-xs font-medium uppercase tracking-wider text-ink-secondary">
-              Tasks
+      {queue.next ? (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="border-b border-border px-4 py-4">
+            <div
+              data-testid="today-recommended-card"
+              data-question-id={queue.next.question.id}
+              data-practice-number={queue.next.question.practiceNumber}
+              className="rounded-card border border-accent/60 bg-surface p-3.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-ink-secondary">
+                  <span className="rounded-[4px] border border-accent/50 bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                    Next
+                  </span>
+                  <span className="font-mono text-ink-primary/90">
+                    #{queue.next.question.practiceNumber}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono">
+                    LC {queue.next.question.leetcodeId}
+                  </span>
+                </div>
+
+                <DifficultyBadge difficulty={queue.next.question.difficulty} />
+              </div>
+
+              <h3
+                data-testid="today-recommended-title"
+                className="mt-2.5 text-base font-semibold leading-snug tracking-tight text-ink-primary"
+              >
+                {queue.next.question.title}
+              </h3>
+
+              <p
+                data-testid="today-recommended-topic"
+                className="mt-1 truncate text-xs text-ink-secondary"
+              >
+                {queue.next.question.topicTitle} ·{" "}
+                {queue.next.question.subtopicTitle}
+              </p>
+
+              {(queue.next.question.priorReview ||
+                queue.next.question.leetcodeId === 1044) && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {queue.next.question.priorReview && (
+                    <PriorReviewBadge compact />
+                  )}
+                  <QuestionDependencyCue
+                    leetcodeId={queue.next.question.leetcodeId}
+                    topicById={topicById}
+                  />
+                </div>
+              )}
+
+              <Button
+                className="mt-3.5 w-full"
+                data-testid="today-open-question"
+                onClick={() => {
+                  if (queue.next) {
+                    onOpenQueueItem(queue.next, {
+                      kind: "today-open-question",
+                      scrollTop: queueScrollRef.current?.scrollTop ?? 0,
+                    });
+                  }
+                }}
+              >
+                <span>Open question</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+            <h3 className="text-[11px] font-medium uppercase tracking-wider text-ink-secondary">
+              Up next
             </h3>
             <span
               data-testid="today-queue-summary"
-              className="font-mono text-xs text-ink-secondary"
+              className="font-mono text-[11px] text-ink-secondary"
             >
               {queue.remainingCount} remaining
             </span>
           </div>
-          <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-ink-secondary">
-            <span className="truncate">Curated order · no adaptive schedule</span>
-            <span className="shrink-0 font-mono">
-              {queue.coveredCount}/{queue.totalCount} covered
-            </span>
-          </div>
-        </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-4">
-          {queue.items.length > 0 ? (
-            <ol
-              data-testid="today-queue-list"
-              aria-label="Curated practice queue"
-              className="space-y-2"
-            >
-              {queue.items.map((item) => {
-                const isNext = item.position === 1;
-                return (
+          <div
+            ref={queueScrollRef}
+            data-testid="today-queue-scroll"
+            className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5"
+          >
+            {upcomingItems.length > 0 ? (
+              <ol
+                data-testid="today-queue-list"
+                aria-label="Ordered practice queue"
+                className="space-y-1"
+              >
+                {upcomingItems.map((item, index) => (
                   <li key={item.question.id}>
                     <button
                       type="button"
@@ -146,110 +252,119 @@ export function TodayPanel({
                       data-today-queue-item={item.question.id}
                       data-practice-number={item.question.practiceNumber}
                       data-queue-position={item.position}
-                      data-recommended={isNext ? "true" : "false"}
+                      data-queue-index={index}
                       onClick={() =>
                         onOpenQueueItem(item, {
                           kind: "today-queue-item",
                           questionId: item.question.id,
+                          queueIndex: index,
+                          scrollTop: queueScrollRef.current?.scrollTop ?? 0,
                         })
                       }
-                      className={cn(
-                        "group w-full cursor-pointer rounded-card border p-3 text-left transition-[background-color,border-color,transform] duration-[180ms] ease-out active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
-                        isNext
-                          ? "border-accent/70 bg-surface hover:border-accent hover:bg-surface-elevated"
-                          : "border-border bg-surface hover:border-[#364152] hover:bg-surface-elevated",
-                      )}
+                      className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-control border border-transparent bg-transparent px-2.5 py-2 text-left transition-[background-color,border-color,transform] duration-[180ms] ease-out hover:border-border hover:bg-surface active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-ink-secondary">
-                          <span className="font-mono text-ink-primary/90">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="shrink-0 font-mono text-[11px] text-ink-secondary">
                             #{item.question.practiceNumber}
                           </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono">
-                            LC {item.question.leetcodeId}
+                          <span className="min-w-0 truncate text-xs font-medium text-ink-primary group-hover:underline">
+                            {item.question.title}
                           </span>
-                          {isNext && (
-                            <span className="rounded-[4px] border border-accent/50 bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
-                              Next
-                            </span>
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-secondary">
+                          <span className="truncate">
+                            {item.question.topicTitle} ·{" "}
+                            {item.question.subtopicTitle}
+                          </span>
+                          {item.question.priorReview && (
+                            <PriorReviewBadge compact />
                           )}
                         </div>
-
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          {item.question.priorReview && <PriorReviewBadge />}
-                          <DifficultyBadge difficulty={item.question.difficulty} />
-                        </div>
                       </div>
 
-                      <div className="mt-2 flex items-center justify-between gap-2">
-                        <span className="min-w-0 truncate text-sm font-medium text-ink-primary group-hover:underline">
-                          {item.question.title}
-                        </span>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <DifficultyBadge
+                          difficulty={item.question.difficulty}
+                          className="text-[10px]"
+                        />
                         <ChevronRight
                           aria-hidden="true"
-                          className="h-3.5 w-3.5 shrink-0 text-ink-secondary opacity-70 transition-transform duration-[180ms] motion-reduce:transition-none group-hover:translate-x-0.5 group-hover:text-ink-primary"
-                        />
-                      </div>
-
-                      <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-xs text-ink-secondary">
-                        <span className="min-w-0 truncate">
-                          {item.question.topicTitle} · {item.question.subtopicTitle}
-                        </span>
-                        <QuestionDependencyCue
-                          leetcodeId={item.question.leetcodeId}
-                          topicById={topicById}
+                          className="h-3.5 w-3.5 text-ink-secondary opacity-60 transition-transform duration-[180ms] motion-reduce:transition-none group-hover:translate-x-0.5 group-hover:text-ink-primary group-hover:opacity-100"
                         />
                       </div>
                     </button>
                   </li>
-                );
-              })}
-            </ol>
-          ) : (
-            <div
-              data-testid="today-queue-complete"
-              className="rounded-card border border-dashed border-border bg-surface p-4"
-            >
-              <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-success">
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Practice complete</span>
-              </div>
-              <p className="mt-2 text-sm font-medium text-ink-primary">
-                All {queue.totalCount} questions covered
+                ))}
+              </ol>
+            ) : (
+              <p
+                data-testid="today-queue-last-item"
+                className="px-1.5 py-2 text-xs text-ink-secondary"
+              >
+                This is the final remaining question in the curated queue.
               </p>
-              <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                Select any topic or subtopic on the roadmap to review or retry problems.
-              </p>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
 
-        <div className="border-t border-border px-4 py-4">
-          {queue.next && (
-            <p className="mb-2 truncate text-[11px] text-ink-secondary">
-              Up next ·{" "}
-              <span className="font-mono text-ink-primary">
-                #{queue.next.question.practiceNumber}
-              </span>{" "}
-              {queue.next.question.title}
-            </p>
-          )}
-          <Button
-            className="w-full"
-            data-testid="today-start-session"
-            disabled={!queue.next}
-            onClick={() => {
-              if (queue.next) {
-                onOpenQueueItem(queue.next, { kind: "today-start-session" });
-              }
-            }}
-          >
-            <Play className="h-3.5 w-3.5" />
-            Start Session
-          </Button>
+          <div className="border-t border-border px-4 py-3">
+            <button
+              type="button"
+              data-testid="today-all-problems-link"
+              onClick={onOpenAllProblems}
+              className="flex h-9 w-full cursor-pointer items-center justify-between rounded-control border border-border bg-surface px-3 text-xs font-medium text-ink-secondary transition-[background-color,border-color,color,transform] duration-[180ms] ease-out hover:border-[#364152] hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+            >
+              <span className="inline-flex items-center gap-2">
+                <List className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>All Problems</span>
+              </span>
+              <span className="inline-flex items-center gap-1 font-mono text-[11px]">
+                <span>{queue.totalCount}</span>
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+            </button>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col justify-between p-4">
+          <div
+            data-testid="today-queue-complete"
+            className="rounded-card border border-success/40 bg-surface p-4"
+          >
+            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-success">
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              <span>Practice complete</span>
+            </div>
+            <h3 className="mt-2.5 text-base font-semibold text-ink-primary">
+              All {queue.totalCount} questions covered
+            </h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
+              Every problem in the curated queue has an attempt recorded. Browse
+              All Problems to revisit difficult items or explore the roadmap.
+            </p>
+
+            <div className="mt-4 space-y-2">
+              <Button
+                className="w-full"
+                data-testid="today-complete-all-problems"
+                onClick={onOpenAllProblems}
+              >
+                <List className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Browse All Problems</span>
+              </Button>
+              <Button
+                variant="secondary"
+                className="w-full"
+                data-testid="today-complete-roadmap"
+                onClick={onOpenRoadmap}
+              >
+                <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Explore Roadmap</span>
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

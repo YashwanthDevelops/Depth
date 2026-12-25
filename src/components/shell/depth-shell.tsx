@@ -135,6 +135,8 @@ function RailTooltip({ id, label }: { id: string; label: string }) {
   );
 }
 
+const TODAY_PANEL_QUEUE_LIMIT = 16;
+
 const RAIL_ITEMS = [
   { id: "roadmap", label: "Roadmap", icon: GitBranch },
   { id: "today", label: "Today", icon: CalendarCheck },
@@ -251,7 +253,12 @@ export function DepthShell({
   );
 
   const todayQueue = useMemo(
-    () => deriveTodayPracticeQueue(studyPath, curriculumProgress),
+    () =>
+      deriveTodayPracticeQueue(
+        studyPath,
+        curriculumProgress,
+        TODAY_PANEL_QUEUE_LIMIT,
+      ),
     [studyPath, curriculumProgress],
   );
 
@@ -297,7 +304,7 @@ export function DepthShell({
       }
 
       if (
-        (target.kind === "today-start-session" ||
+        (target.kind === "today-open-question" ||
           target.kind === "today-queue-item") &&
         nextPanel.kind === "today"
       ) {
@@ -1130,6 +1137,13 @@ export function DepthShell({
                     pendingFocusTarget={pendingTodayFocusTarget}
                     onFocusTargetRestored={handleTodayFocusTargetRestored}
                     onOpenQueueItem={handleOpenTodayQueueItem}
+                    onOpenAllProblems={() => {
+                      setFocusMode(INITIAL_FOCUS_MODE_STATE);
+                      setActiveView("problems");
+                    }}
+                    onOpenRoadmap={() => {
+                      setActiveView("roadmap");
+                    }}
                     onCollapsePanel={() => commitRightPanelCollapsed(true)}
                   />
                 </motion.div>

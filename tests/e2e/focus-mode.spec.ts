@@ -47,7 +47,7 @@ test("keyboard journey restores the study camera and shared progress with reduce
   await expect(study).toBeFocused();
   await expect(study).toHaveCSS("transition-property", "none");
   await page.keyboard.press("t");
-  const start = page.getByRole("button", { name: "Start Session" });
+  const start = page.getByRole("button", { name: "Open question" });
   await expect(start).toBeVisible();
   const initial = await camera();
   await canvas.getByRole("button", { name: "Zoom in" }).press("Enter");
@@ -81,7 +81,7 @@ test("keyboard journey restores the study camera and shared progress with reduce
 test("Escape dismisses the palette before focus mode and preserves a collapsed drawer", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("roadmap-canvas")).toHaveAttribute("data-viewport-hydrated", "true");
-  await page.getByTestId("today-start-session").click();
+  await page.getByTestId("today-open-question").click();
   const drawer = page.getByTestId("subtopic-question-drawer");
   await drawer.getByRole("button", { name: "Collapse right panel" }).click();
   const toggle = page.getByRole("button", { name: "Focus mode", exact: true });

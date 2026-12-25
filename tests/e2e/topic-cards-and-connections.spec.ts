@@ -166,19 +166,19 @@ test.describe("Simplified topic cards and progress connections (#20)", () => {
     const drawer = page.getByTestId("subtopic-question-drawer");
     await expect(drawer).toHaveAttribute("data-subtopic-id", "topic-1-index-placement");
 
-    const attemptButtons = drawer.getByRole("button", {
-      name: "Solved with help",
-      exact: true,
-    });
-    await expect(attemptButtons).toHaveCount(3);
-    await attemptButtons.nth(0).click();
+    const rowTriggers = drawer.locator('[data-testid^="question-trigger-"]');
+    await expect(rowTriggers).toHaveCount(3);
+    await rowTriggers.nth(0).click();
+    await drawer.getByRole("button", { name: "Solved with help", exact: true }).click();
 
     await expect(arraysToStringsEdge).toHaveAttribute("data-progress-state", "in-progress");
     await expect(arraysToStringsPath).toHaveAttribute("data-stroke-transitioned", "yes");
 
     // 4. Complete the remaining Index placement problems -> its branch edge turns subdued green (#4E8A6A)
-    await attemptButtons.nth(1).click();
-    await attemptButtons.nth(2).click();
+    await rowTriggers.nth(1).click();
+    await drawer.getByRole("button", { name: "Solved with help", exact: true }).click();
+    await rowTriggers.nth(2).click();
+    await drawer.getByRole("button", { name: "Solved with help", exact: true }).click();
     // Dismiss subtopic drawer back to Today so idle completed green is visible on the branch edge
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("today-panel")).toBeVisible();

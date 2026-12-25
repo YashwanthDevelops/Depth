@@ -30,7 +30,7 @@ test.describe("Refined visual language", () => {
       const asideStyle = getComputedStyle(aside);
       const topicCard = document.querySelector<HTMLElement>('[data-testid="topic-node-topic-1"]')!;
       const topicCardStyle = getComputedStyle(topicCard);
-      const startButton = document.querySelector<HTMLElement>('[data-testid="today-start-session"]')!;
+      const startButton = document.querySelector<HTMLElement>('[data-testid="today-open-question"]')!;
       const startButtonStyle = getComputedStyle(startButton);
       const secondaryTextEl = header.querySelector("span.text-ink-secondary")!;
       const secondaryTextStyle = getComputedStyle(secondaryTextEl);
@@ -138,7 +138,7 @@ test.describe("Refined visual language", () => {
 
     // 3. Success green (#67B58B) on independent attempt + no horizontal overflow on long names in 360px drawer
     await page.getByRole("button", { name: "Close topic details" }).click();
-    await page.getByTestId("today-start-session").click();
+    await page.getByTestId("today-open-question").click();
     const drawer = page.getByTestId("subtopic-question-drawer");
     await expect(drawer).toBeVisible();
 
@@ -171,7 +171,7 @@ test.describe("Refined visual language", () => {
       "true",
     );
 
-    await expect(page.getByTestId("today-start-session")).toHaveCSS(
+    await expect(page.getByTestId("today-open-question")).toHaveCSS(
       "transition-property",
       "none",
     );

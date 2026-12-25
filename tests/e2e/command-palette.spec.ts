@@ -204,8 +204,8 @@ test.describe("Command palette search and keyboard navigation", () => {
     await page.keyboard.press("Space");
     await expect(leftRail).toHaveAttribute("data-collapsed", "true");
 
-    const startSessionButton = page.getByTestId("today-start-session");
-    await startSessionButton.focus();
+    const openQuestionButton = page.getByTestId("today-open-question");
+    await openQuestionButton.focus();
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("subtopic-question-drawer")).toBeVisible();
     await page.keyboard.press("Escape");

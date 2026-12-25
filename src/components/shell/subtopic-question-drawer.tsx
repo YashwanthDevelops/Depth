@@ -1,7 +1,13 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { ExternalLink, Layers, PanelRightClose, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronDown,
+  ExternalLink,
+  Layers,
+  PanelRightClose,
+  X,
+} from "lucide-react";
 import type { PracticeQuestion, TopicDetail } from "@/lib/curriculum/types";
 import {
   ATTEMPT_OUTCOMES,
@@ -16,6 +22,14 @@ import type {
   ResolvedSubtopicDrawerData,
 } from "@/lib/shell/context-panel";
 import {
+  deriveDrawerFilterCounts,
+  DRAWER_QUESTION_FILTERS,
+  filterDrawerQuestions,
+  resolveActiveAccordionQuestionId,
+  toggleAccordionQuestion,
+  type DrawerQuestionFilter,
+} from "@/lib/shell/drawer-questions";
+import {
   AttemptOutcomeBadge,
   AttemptOutcomeIcon,
   DifficultyBadge,
@@ -23,6 +37,7 @@ import {
   formatTopicNumber,
   PriorReviewBadge,
   QuestionDependencyCue,
+  QuestionStatusIcon,
 } from "@/components/curriculum/curriculum-badges";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -63,21 +78,67 @@ export function SubtopicQuestionDrawer({
     practiceRangeLabel,
   } = drawerData;
   const drawerRef = useRef<HTMLElement | null>(null);
+  const scopeKey = `${subtopic.id}::${activeQuestionId ?? ""}`;
+
+  const [filterState, setFilterState] = useState<{
+    scopeKey: string;
+    filter: DrawerQuestionFilter;
+  }>({
+    scopeKey,
+    filter: "all",
+  });
+  const [selectionState, setSelectionState] = useState<{
+    scopeKey: string;
+    questionId: string | null | undefined;
+  }>({
+    scopeKey,
+    questionId: undefined,
+  });
+
+  const activeFilter: DrawerQuestionFilter =
+    filterState.scopeKey === scopeKey ? filterState.filter : "all";
+  const userSelectedQuestionId =
+    selectionState.scopeKey === scopeKey ? selectionState.questionId : undefined;
+
+  const filterCounts = useMemo(
+    () => deriveDrawerFilterCounts(subtopic.questions, questionProgressById),
+    [subtopic.questions, questionProgressById],
+  );
+
+  const visibleQuestions = useMemo(
+    () =>
+      filterDrawerQuestions(
+        subtopic.questions,
+        questionProgressById,
+        activeFilter,
+      ),
+    [subtopic.questions, questionProgressById, activeFilter],
+  );
+
+  const expandedQuestionId = useMemo(
+    () =>
+      resolveActiveAccordionQuestionId({
+        visibleQuestions,
+        requestedQuestionId: activeQuestionId,
+        selectedQuestionId: userSelectedQuestionId,
+      }),
+    [visibleQuestions, activeQuestionId, userSelectedQuestionId],
+  );
 
   useEffect(() => {
     drawerRef.current?.focus({ preventScroll: true });
   }, [subtopic.id, activeQuestionId]);
 
   useEffect(() => {
-    if (!activeQuestionId || !drawerRef.current) {
+    if (!expandedQuestionId || !drawerRef.current) {
       return;
     }
-    const escapedQuestionId = CSS.escape(activeQuestionId);
+    const escapedQuestionId = CSS.escape(expandedQuestionId);
     const activeRow = drawerRef.current.querySelector<HTMLElement>(
       `[data-testid="question-row-${escapedQuestionId}"]`,
     );
     activeRow?.scrollIntoView({ block: "nearest", behavior: "auto" });
-  }, [activeQuestionId, subtopic.id]);
+  }, [expandedQuestionId, subtopic.id]);
 
   const formattedTopicNumber = formatTopicNumber(topic.number);
 
@@ -88,13 +149,15 @@ export function SubtopicQuestionDrawer({
       data-testid="subtopic-question-drawer"
       data-topic-id={topic.id}
       data-subtopic-id={subtopic.id}
+      data-active-filter={activeFilter}
+      data-expanded-question-id={expandedQuestionId ?? ""}
       aria-label={`${subtopic.title} question drawer`}
       className="flex h-full flex-col bg-sidebar outline-none"
     >
-      <div className="border-b border-border px-4 py-4">
-        <div className="flex items-start justify-between gap-3">
+      <div className="border-b border-border px-4 py-3.5">
+        <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-secondary">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-secondary">
               <span className="font-mono text-ink-primary/85">
                 Topic {formattedTopicNumber}
               </span>
@@ -112,8 +175,11 @@ export function SubtopicQuestionDrawer({
               )}
             </div>
             <div className="mt-1 flex items-center gap-2">
-              <Layers className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-              <h2 className="truncate text-lg font-semibold tracking-tight text-ink-primary">
+              <Layers
+                className="h-4 w-4 shrink-0 text-accent"
+                aria-hidden="true"
+              />
+              <h2 className="truncate text-base font-semibold tracking-tight text-ink-primary">
                 {subtopic.title}
               </h2>
             </div>
@@ -146,55 +212,90 @@ export function SubtopicQuestionDrawer({
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-3 gap-2">
+        <div className="mt-3 grid grid-cols-3 gap-2">
           <div
             data-testid="drawer-coverage-summary"
-            className="rounded-card border border-border bg-surface px-3 py-2"
+            className="rounded-card border border-border bg-surface px-2.5 py-2"
           >
-            <div className="flex items-center justify-between text-[11px] text-ink-secondary">
+            <div className="flex items-center justify-between text-[10px] text-ink-secondary">
               <span>Coverage</span>
-              <span className="text-[10px]">Pass</span>
+              <span>Pass</span>
             </div>
-            <div className="mt-1 font-mono text-sm font-medium text-ink-primary">
+            <div className="mt-0.5 font-mono text-xs font-medium text-ink-primary">
               {subtopicProgress.coveredCount} / {subtopicProgress.totalCount}
             </div>
           </div>
 
           <div
             data-testid="drawer-independent-summary"
-            className="rounded-card border border-border bg-surface px-3 py-2"
+            className="rounded-card border border-border bg-surface px-2.5 py-2"
           >
-            <div className="flex items-center justify-between text-[11px] text-ink-secondary">
+            <div className="flex items-center justify-between text-[10px] text-ink-secondary">
               <span>Independent</span>
-              <span className="text-[10px]">Unaided</span>
+              <span>Unaided</span>
             </div>
             <div
               className={cn(
-                "mt-1 font-mono text-sm font-medium",
+                "mt-0.5 font-mono text-xs font-medium",
                 subtopicProgress.independentCount > 0
                   ? "text-success"
                   : "text-ink-primary",
               )}
             >
-              {subtopicProgress.independentCount} / {subtopicProgress.totalCount}
+              {subtopicProgress.independentCount} /{" "}
+              {subtopicProgress.totalCount}
             </div>
           </div>
 
           <div
             data-testid="drawer-prior-summary"
-            className="rounded-card border border-dashed border-border bg-surface px-3 py-2"
+            className="rounded-card border border-dashed border-border bg-surface px-2.5 py-2"
           >
-            <div className="flex items-center justify-between text-[11px] text-ink-secondary">
+            <div className="flex items-center justify-between text-[10px] text-ink-secondary">
               <span>Prior solves</span>
-              <span className="text-[10px]">Separate</span>
+              <span>Separate</span>
             </div>
-            <div className="mt-1 font-mono text-sm font-medium text-ink-primary">
+            <div className="mt-0.5 font-mono text-xs font-medium text-ink-primary">
               {subtopicProgress.priorReviewCount}
             </div>
           </div>
         </div>
 
-        <div className="mt-3 flex items-center justify-between gap-2 text-[11px] text-ink-secondary">
+        <div
+          role="group"
+          aria-label="Filter subtopic questions"
+          data-testid="drawer-question-filters"
+          className="mt-3 flex flex-wrap items-center gap-1.5"
+        >
+          {DRAWER_QUESTION_FILTERS.map((option) => {
+            const isSelected = activeFilter === option.id;
+            const count = filterCounts[option.id];
+            return (
+              <button
+                key={option.id}
+                type="button"
+                data-testid={`drawer-filter-${option.id}`}
+                aria-pressed={isSelected}
+                onClick={() =>
+                  setFilterState({ scopeKey, filter: option.id })
+                }
+                className={cn(
+                  "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-control border px-2 text-[11px] font-medium transition-[background-color,border-color,color] duration-[180ms] ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
+                  isSelected
+                    ? "border-accent/70 bg-accent/15 text-ink-primary"
+                    : "border-border bg-surface text-ink-secondary hover:border-[#364152] hover:bg-surface-elevated hover:text-ink-primary",
+                )}
+              >
+                <span>{option.label}</span>
+                <span className="font-mono text-[10px] opacity-80">
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-ink-secondary">
           <span className="truncate">
             Returns to <span className="text-ink-primary">{returnLabel}</span>
           </span>
@@ -207,154 +308,240 @@ export function SubtopicQuestionDrawer({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-4">
-        <ul
-          aria-label={`${subtopic.title} practice questions`}
-          className="space-y-3"
-        >
-          {subtopic.questions.map((question) => {
-            const questionProgress =
-              questionProgressById.get(question.id) ?? EMPTY_QUESTION_PROGRESS;
-            const latestOutcome = questionProgress.latestAttempt?.outcome ?? null;
-            const isActiveQuestion = activeQuestionId === question.id;
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+        {visibleQuestions.length > 0 ? (
+          <ul
+            aria-label={`${subtopic.title} practice questions`}
+            className="space-y-1.5"
+          >
+            {visibleQuestions.map((question) => {
+              const questionProgress =
+                questionProgressById.get(question.id) ??
+                EMPTY_QUESTION_PROGRESS;
+              const latestOutcome =
+                questionProgress.latestAttempt?.outcome ?? null;
+              const isRequestedQuestion = activeQuestionId === question.id;
+              const isExpanded = expandedQuestionId === question.id;
+              const panelId = `question-panel-${question.id}`;
 
-            return (
-              <li
-                key={question.id}
-                data-testid={`question-row-${question.id}`}
-                data-practice-number={question.practiceNumber}
-                data-leetcode-id={question.leetcodeId}
-                data-difficulty={question.difficulty}
-                data-prior-review={question.priorReview ? "true" : "false"}
-                data-covered={questionProgress.covered ? "true" : "false"}
-                data-independent={questionProgress.independent ? "true" : "false"}
-                data-latest-outcome={latestOutcome ?? "none"}
-                data-attempt-count={questionProgress.attemptCount}
-                data-active-question={isActiveQuestion ? "true" : "false"}
-                className={cn(
-                  "group rounded-card border p-3 transition-[background-color,border-color,box-shadow] duration-[180ms] ease-out motion-reduce:transition-none",
-                  isActiveQuestion
-                    ? "border-accent bg-surface-elevated ring-1 ring-accent/35"
-                    : "border-border bg-surface hover:border-[#364152] hover:bg-surface-elevated/80",
-                )}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2 text-[11px] text-ink-secondary">
-                    <span className="font-mono text-ink-primary/85">
-                      #{question.practiceNumber}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono">LC {question.leetcodeId}</span>
-                    {isActiveQuestion && (
-                      <span
-                        data-testid="active-question-source-badge"
-                        className="rounded-[4px] border border-accent/50 bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent"
-                      >
-                        {activeQuestionSource === "search" ? "From Search" : "From Today"}
+              return (
+                <li
+                  key={question.id}
+                  data-testid={`question-row-${question.id}`}
+                  data-practice-number={question.practiceNumber}
+                  data-leetcode-id={question.leetcodeId}
+                  data-difficulty={question.difficulty}
+                  data-prior-review={question.priorReview ? "true" : "false"}
+                  data-covered={questionProgress.covered ? "true" : "false"}
+                  data-independent={
+                    questionProgress.independent ? "true" : "false"
+                  }
+                  data-latest-outcome={latestOutcome ?? "none"}
+                  data-attempt-count={questionProgress.attemptCount}
+                  data-active-question={isExpanded ? "true" : "false"}
+                  data-expanded={isExpanded ? "true" : "false"}
+                  className={cn(
+                    "rounded-card border transition-[background-color,border-color,box-shadow] duration-[180ms] ease-out motion-reduce:transition-none",
+                    isExpanded
+                      ? "border-accent bg-surface-elevated ring-1 ring-accent/30"
+                      : "border-border bg-surface hover:border-[#364152] hover:bg-surface-elevated/70",
+                  )}
+                >
+                  <button
+                    type="button"
+                    data-testid={`question-trigger-${question.id}`}
+                    aria-expanded={isExpanded}
+                    aria-controls={panelId}
+                    onClick={() =>
+                      setSelectionState({
+                        scopeKey,
+                        questionId: toggleAccordionQuestion(
+                          expandedQuestionId,
+                          question.id,
+                        ),
+                      })
+                    }
+                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-card px-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <QuestionStatusIcon outcome={latestOutcome} labelled />
+                      <span className="shrink-0 font-mono text-[11px] text-ink-secondary">
+                        #{question.practiceNumber}
                       </span>
-                    )}
-                  </div>
+                      <span className="min-w-0 truncate text-xs font-medium text-ink-primary">
+                        {question.title}
+                      </span>
+                    </div>
 
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {question.priorReview && <PriorReviewBadge />}
-                    <DifficultyBadge difficulty={question.difficulty} />
-                  </div>
-                </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {question.priorReview && <PriorReviewBadge compact />}
+                      <DifficultyBadge
+                        difficulty={question.difficulty}
+                        className="text-[10px]"
+                      />
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={cn(
+                          "h-3.5 w-3.5 text-ink-secondary transition-transform duration-[180ms] ease-out motion-reduce:transition-none",
+                          isExpanded && "rotate-180 text-ink-primary",
+                        )}
+                      />
+                    </div>
+                  </button>
 
-                <div className="mt-2">
-                  <a
-                    href={question.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="Open on LeetCode in a new tab"
-                    className="inline-flex max-w-full items-center gap-1.5 rounded-control text-sm font-medium text-ink-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
-                  >
-                    <span className="truncate">{question.title}</span>
-                    <ExternalLink
-                      aria-hidden="true"
-                      className="h-3.5 w-3.5 shrink-0 text-ink-secondary opacity-75 transition-opacity duration-[180ms] motion-reduce:transition-none group-hover:opacity-100"
-                    />
-                  </a>
-                </div>
-
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-secondary">
-                  <div
-                    data-testid={`question-status-${question.id}`}
-                    className="flex flex-wrap items-center gap-1.5"
-                  >
-                    {latestOutcome ? (
-                      <>
-                        <AttemptOutcomeBadge outcome={latestOutcome} />
-                        <span className="font-mono text-[10px] text-ink-secondary">
-                          {formatCount(questionProgress.attemptCount, "attempt")}
-                        </span>
-                        {questionProgress.independent &&
-                          !isIndependentOutcome(latestOutcome) && (
-                            <span className="text-[10px] text-success">
-                              · Unaided pass
+                  {isExpanded && (
+                    <div
+                      id={panelId}
+                      data-testid={`question-details-${question.id}`}
+                      className="border-t border-border px-3 pb-3 pt-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-ink-secondary">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono">
+                            LC {question.leetcodeId}
+                          </span>
+                          {isRequestedQuestion && (
+                            <span
+                              data-testid="active-question-source-badge"
+                              className="rounded-[4px] border border-accent/50 bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent"
+                            >
+                              {activeQuestionSource === "search"
+                                ? "From Search"
+                                : "From Today"}
                             </span>
                           )}
-                      </>
-                    ) : (
-                      <span>Not attempted this pass</span>
-                    )}
-                  </div>
+                        </div>
 
-                  <QuestionDependencyCue
-                    leetcodeId={question.leetcodeId}
-                    topicById={topicById}
-                  />
-                </div>
-
-                <div className="mt-1 text-[11px] text-ink-secondary">
-                  {question.priorReview
-                    ? latestOutcome
-                      ? "Prior solve · kept separate from this pass"
-                      : "Prior solve · awaiting review"
-                    : "No prior solve"}
-                </div>
-
-                <div
-                  role="group"
-                  aria-label={`Record attempt for ${question.title}`}
-                  className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3"
-                >
-                  {ATTEMPT_OUTCOMES.map((outcome) => {
-                    const isLatest = latestOutcome === outcome.id;
-                    return (
-                      <button
-                        key={outcome.id}
-                        type="button"
-                        data-testid={`record-attempt-${question.id}-${outcome.id}`}
-                        data-outcome={outcome.id}
-                        data-latest={isLatest ? "true" : "false"}
-                        onClick={() => onRecordAttempt(question, outcome.id)}
-                        className={cn(
-                          "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-control border px-2.5 py-2 text-left text-[11px] font-medium leading-tight transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
-                          outcome.id === "could_not_solve" && "border-dashed",
-                          isLatest && outcome.independent
-                            ? "border-success/60 bg-success/15 text-success"
-                            : isLatest
-                              ? "border-accent/70 bg-accent/15 text-ink-primary"
-                              : "border-border bg-sidebar text-ink-secondary hover:border-[#364152] hover:bg-surface-elevated hover:text-ink-primary",
-                        )}
-                      >
-                        <AttemptOutcomeIcon
-                          outcome={outcome.id}
-                          className={cn(
-                            "h-3 w-3 shrink-0",
-                            isLatest && outcome.independent && "text-success",
-                          )}
+                        <QuestionDependencyCue
+                          leetcodeId={question.leetcodeId}
+                          topicById={topicById}
                         />
-                        <span className="truncate">{outcome.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                      </div>
+
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-secondary">
+                        <div
+                          data-testid={`question-status-${question.id}`}
+                          className="flex flex-wrap items-center gap-1.5"
+                        >
+                          {latestOutcome ? (
+                            <>
+                              <AttemptOutcomeBadge outcome={latestOutcome} />
+                              <span className="font-mono text-[10px] text-ink-secondary">
+                                {formatCount(
+                                  questionProgress.attemptCount,
+                                  "attempt",
+                                )}
+                              </span>
+                              {questionProgress.independent &&
+                                !isIndependentOutcome(latestOutcome) && (
+                                  <span className="text-[10px] text-success">
+                                    · Unaided pass
+                                  </span>
+                                )}
+                            </>
+                          ) : (
+                            <span>Not attempted this pass</span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-1.5 text-[11px] text-ink-secondary">
+                        {question.priorReview
+                          ? latestOutcome
+                            ? "Prior solve · kept separate from this pass"
+                            : "Prior solve · awaiting review"
+                          : "No prior solve"}
+                      </div>
+
+                      <div className="mt-3">
+                        <a
+                          href={question.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          data-testid={`open-leetcode-${question.id}`}
+                          aria-label={`Open ${question.title} on LeetCode`}
+                          title="Open on LeetCode in a new tab"
+                          className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-control border border-accent/60 bg-accent/15 px-3 text-xs font-medium text-ink-primary transition-[background-color,border-color,transform] duration-[180ms] ease-out hover:border-accent hover:bg-accent/25 active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+                        >
+                          <span className="truncate">Open on LeetCode</span>
+                          <ExternalLink
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 shrink-0 text-accent"
+                          />
+                        </a>
+                      </div>
+
+                      <div
+                        role="group"
+                        aria-label={`Record attempt for ${question.title}`}
+                        className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3"
+                      >
+                        {ATTEMPT_OUTCOMES.map((outcome) => {
+                          const isLatest = latestOutcome === outcome.id;
+                          return (
+                            <button
+                              key={outcome.id}
+                              type="button"
+                              data-testid={`record-attempt-${question.id}-${outcome.id}`}
+                              data-outcome={outcome.id}
+                              data-latest={isLatest ? "true" : "false"}
+                              onClick={() =>
+                                onRecordAttempt(question, outcome.id)
+                              }
+                              className={cn(
+                                "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-control border px-2.5 py-2 text-left text-[11px] font-medium leading-tight transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
+                                outcome.id === "could_not_solve" &&
+                                  "border-dashed",
+                                isLatest && outcome.independent
+                                  ? "border-success/60 bg-success/15 text-success"
+                                  : isLatest
+                                    ? "border-accent/70 bg-accent/15 text-ink-primary"
+                                    : "border-border bg-sidebar text-ink-secondary hover:border-[#364152] hover:bg-surface-elevated hover:text-ink-primary",
+                              )}
+                            >
+                              <AttemptOutcomeIcon
+                                outcome={outcome.id}
+                                className={cn(
+                                  "h-3 w-3 shrink-0",
+                                  isLatest &&
+                                    outcome.independent &&
+                                    "text-success",
+                                )}
+                              />
+                              <span className="truncate">{outcome.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <div
+            data-testid="drawer-filter-empty"
+            className="rounded-card border border-dashed border-border bg-surface p-4 text-center"
+          >
+            <p className="text-xs font-medium text-ink-primary">
+              No {activeFilter} questions in {subtopic.title}
+            </p>
+            <p className="mt-1 text-[11px] text-ink-secondary">
+              Clear the filter to view all {subtopic.questions.length} questions
+              in practice order.
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              data-testid="drawer-clear-filter"
+              onClick={() => setFilterState({ scopeKey, filter: "all" })}
+              className="mt-3"
+            >
+              Show all questions
+            </Button>
+          </div>
+        )}
       </div>
     </section>
   );

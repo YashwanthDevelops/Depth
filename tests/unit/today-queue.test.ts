@@ -9,6 +9,7 @@ import {
 import {
   DEFAULT_TODAY_QUEUE_PREVIEW_LIMIT,
   deriveTodayPracticeQueue,
+  resolveTodayReturnQueueIndex,
 } from "@/lib/shell/today-queue";
 
 const curriculum = loadPracticeCurriculum();
@@ -140,5 +141,12 @@ describe("Today curated practice queue", () => {
     expect(queue.coveredCount).toBe(288);
     expect(queue.remainingCount).toBe(0);
     expect(queue.totalCount).toBe(288);
+  });
+
+  it("clamps return queue index to the nearest remaining position or null when exhausted", () => {
+    expect(resolveTodayReturnQueueIndex(8, 3)).toBe(3);
+    expect(resolveTodayReturnQueueIndex(5, 7)).toBe(4);
+    expect(resolveTodayReturnQueueIndex(5, -2)).toBe(0);
+    expect(resolveTodayReturnQueueIndex(0, 2)).toBeNull();
   });
 });

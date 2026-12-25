@@ -38,6 +38,10 @@ test.describe("Record attempts and persist local progress", () => {
     // Verify all four required outcomes are offered on a prior-solve question (#1 LC 485)
     const maxConsecutiveRow = drawer.getByTestId("question-row-lc-485");
     await expect(maxConsecutiveRow).toHaveAttribute("data-prior-review", "true");
+    await expect(maxConsecutiveRow.locator('[data-status-symbol="unattempted"]')).toBeVisible();
+    await expect(maxConsecutiveRow.locator('[data-prior-experience="true"]')).toBeVisible();
+    await drawer.getByTestId("question-trigger-lc-485").click();
+    await expect(maxConsecutiveRow).toHaveAttribute("data-expanded", "true");
     await expect(maxConsecutiveRow).toContainText("Prior solve · awaiting review");
     await expect(maxConsecutiveRow).toContainText("Not attempted this pass");
 
@@ -68,6 +72,7 @@ test.describe("Record attempts and persist local progress", () => {
     await expect(maxConsecutiveRow).toHaveAttribute("data-covered", "true");
     await expect(maxConsecutiveRow).toHaveAttribute("data-independent", "false");
     await expect(maxConsecutiveRow).toHaveAttribute("data-latest-outcome", "could_not_solve");
+    await expect(maxConsecutiveRow.locator('[data-status-symbol="could_not_solve"]').first()).toBeVisible();
     await expect(maxConsecutiveRow).toHaveAttribute("data-attempt-count", "1");
     await expect(maxConsecutiveRow).toContainText("Review");
     await expect(maxConsecutiveRow).toContainText("Prior solve · kept separate from this pass");
@@ -80,6 +85,7 @@ test.describe("Record attempts and persist local progress", () => {
     await expect(drawer.getByTestId("drawer-coverage-summary")).toContainText("1 / 7");
     await expect(drawer.getByTestId("drawer-independent-summary")).toContainText("0 / 7");
     await expect(maxConsecutiveRow).toHaveAttribute("data-latest-outcome", "solved_with_help");
+    await expect(maxConsecutiveRow.locator('[data-status-symbol="solved_with_help"]').first()).toBeVisible();
     await expect(maxConsecutiveRow).toHaveAttribute("data-attempt-count", "2");
     await expect(maxConsecutiveRow.getByTestId("question-status-lc-485")).toContainText(
       "Solved with help",
@@ -100,11 +106,17 @@ test.describe("Record attempts and persist local progress", () => {
       "data-latest-outcome",
       "independent_with_difficulty",
     );
+    await expect(
+      maxConsecutiveRow.locator('[data-status-symbol="independent_with_difficulty"]').first(),
+    ).toBeVisible();
     await expect(maxConsecutiveRow).toHaveAttribute("data-attempt-count", "3");
 
     // 4. Record "Confident and optimal" on a non-prior question (#4 LC 53 Maximum Subarray) -> coverage 2/7, independent 2/7
     const maxSubarrayRow = drawer.getByTestId("question-row-lc-53");
     await expect(maxSubarrayRow).toHaveAttribute("data-prior-review", "false");
+    await drawer.getByTestId("question-trigger-lc-53").click();
+    await expect(maxSubarrayRow).toHaveAttribute("data-expanded", "true");
+    await expect(maxConsecutiveRow).toHaveAttribute("data-expanded", "false");
     await maxSubarrayRow
       .getByRole("button", { name: "Confident and optimal" })
       .click();
@@ -113,9 +125,13 @@ test.describe("Record attempts and persist local progress", () => {
     await expect(drawer.getByTestId("drawer-coverage-summary")).toContainText("2 / 7");
     await expect(drawer.getByTestId("drawer-independent-summary")).toContainText("2 / 7");
     await expect(maxSubarrayRow).toHaveAttribute("data-latest-outcome", "confident_and_optimal");
+    await expect(
+      maxSubarrayRow.locator('[data-status-symbol="confident_and_optimal"]').first(),
+    ).toBeVisible();
 
     // 5. Record "Solved with help" on a third question (#5 LC 152 Maximum Product Subarray) -> coverage 3/7, independent stays 2/7
     const maxProductRow = drawer.getByTestId("question-row-lc-152");
+    await drawer.getByTestId("question-trigger-lc-152").click();
     await maxProductRow.getByRole("button", { name: "Solved with help" }).click();
     await expect(shell).toHaveAttribute("data-attempts-persisted", "true");
 
@@ -177,6 +193,7 @@ test.describe("Record attempts and persist local progress", () => {
       "independent_with_difficulty",
     );
     await expect(restoredLc485).toHaveAttribute("data-attempt-count", "3");
+    await drawer.getByTestId("question-trigger-lc-485").click();
     await expect(restoredLc485).toContainText("3 attempts");
     await expect(restoredLc485).toContainText("Review");
     await expect(restoredLc485).toContainText("Prior solve · kept separate from this pass");
@@ -276,6 +293,7 @@ test.describe("Record attempts and persist local progress", () => {
 
     const drawer = page.getByTestId("subtopic-question-drawer");
     await expect(drawer).toBeVisible();
+    await drawer.getByTestId("question-trigger-lc-41").click();
     await drawer
       .getByTestId("question-row-lc-41")
       .getByRole("button", { name: "Confident and optimal" })

@@ -44,12 +44,12 @@ test.describe("Depth launch and Arrays topic interaction", () => {
     expect(paletteAndFonts.monoFont.toLowerCase()).toContain("mono");
     expect(paletteAndFonts.monoFont).not.toBe(paletteAndFonts.bodyFont);
 
-    // Verify shell chrome opens on Today panel (budget, tasks, Start Session) and compact left rail can expand and collapse
+    // Verify shell chrome opens on Today panel (recommended question, queue, All Problems link) and compact left rail can expand and collapse
     const todayPanel = page.getByTestId("today-panel");
     await expect(todayPanel).toBeVisible();
-    await expect(todayPanel).toContainText("0m budget");
-    await expect(todayPanel).toContainText("Tasks");
-    await expect(todayPanel.getByRole("button", { name: "Start Session" })).toBeVisible();
+    await expect(todayPanel.getByTestId("today-recommended-card")).toBeVisible();
+    await expect(todayPanel.getByRole("button", { name: "Open question" })).toBeVisible();
+    await expect(todayPanel.getByTestId("today-all-problems-link")).toBeVisible();
     await expect(
       page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Roadmap" }),
     ).toBeVisible();

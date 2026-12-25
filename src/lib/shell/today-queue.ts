@@ -68,3 +68,13 @@ export function deriveTodayPracticeQueue(
     totalCount,
   };
 }
+
+export function resolveTodayReturnQueueIndex(
+  itemsLength: number,
+  previousQueueIndex: number,
+): number | null {
+  if (itemsLength <= 0) {
+    return null;
+  }
+  return Math.max(0, Math.min(Math.floor(previousQueueIndex), itemsLength - 1));
+}

@@ -19,8 +19,13 @@ export type ContextPanel =
     };
 
 export type TodayFocusReturnTarget =
-  | { kind: "today-start-session" }
-  | { kind: "today-queue-item"; questionId: string };
+  | { kind: "today-open-question"; scrollTop?: number }
+  | {
+      kind: "today-queue-item";
+      questionId: string;
+      queueIndex?: number;
+      scrollTop?: number;
+    };
 
 export type FocusReturnTarget =
   | { kind: "roadmap-node"; nodeId: string; fallbackTopicId?: string }

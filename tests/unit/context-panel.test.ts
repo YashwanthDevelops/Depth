@@ -192,7 +192,7 @@ describe("context panel and subtopic drawer state machine", () => {
       INITIAL_CONTEXT_PANEL_STATE,
       "topic-1",
       "topic-1-index-placement",
-      { kind: "today-queue-item", questionId: "lc-448" },
+      { kind: "today-queue-item", questionId: "lc-448", queueIndex: 6, scrollTop: 180 },
       "lc-448",
     );
 
@@ -210,21 +210,24 @@ describe("context panel and subtopic drawer state machine", () => {
     expect(closed.restoredFocus).toEqual({
       kind: "today-queue-item",
       questionId: "lc-448",
+      queueIndex: 6,
+      scrollTop: 180,
     });
     expect(getActiveQuestionId(closed.nextState.current)).toBeNull();
 
-    const fromStartSession = openSubtopicDrawer(
+    const fromOpenQuestion = openSubtopicDrawer(
       INITIAL_CONTEXT_PANEL_STATE,
       "topic-1",
       "topic-1-running-state",
-      { kind: "today-start-session" },
+      { kind: "today-open-question", scrollTop: 0 },
       "lc-485",
       "today",
     );
-    expect(getActiveQuestionId(fromStartSession.current)).toBe("lc-485");
-    expect(getActiveQuestionSource(fromStartSession.current)).toBe("today");
-    expect(closeTopContextPanel(fromStartSession).restoredFocus).toEqual({
-      kind: "today-start-session",
+    expect(getActiveQuestionId(fromOpenQuestion.current)).toBe("lc-485");
+    expect(getActiveQuestionSource(fromOpenQuestion.current)).toBe("today");
+    expect(closeTopContextPanel(fromOpenQuestion).restoredFocus).toEqual({
+      kind: "today-open-question",
+      scrollTop: 0,
     });
   });
 
