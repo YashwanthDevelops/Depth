@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type FocusEvent,
+  type KeyboardEvent,
 } from "react";
 import {
   Background,
@@ -110,7 +111,7 @@ interface RoadmapCanvasProps {
     returnFocusTo?: FocusReturnTarget,
   ) => void;
   onClearSelection: () => void;
-  onToggleExpandTopic: (topicId: string, anchorNodeId: string) => void;
+  onToggleExpandTopic: (topicId: string) => void;
 }
 
 const DEFAULT_OVERVIEW_VIEWPORT: CanvasViewport = {
@@ -358,7 +359,6 @@ function projectFlowNode(
       data: {
         ...node.data,
         isRecommended,
-        nextPracticeNumber,
         counts,
         animateRingEntry,
         pulseComplete,
@@ -409,6 +409,7 @@ export function RoadmapCanvas({
   const prefersReducedMotion = usePrefersReducedMotion();
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const pointerFocusingRef = useRef(false);
+  const foldedTopicInTickRef = useRef<string | null>(null);
   const layoutRequestIdRef = useRef(0);
   const cameraSeqRef = useRef(0);
   const canPersistViewportRef = useRef(false);
@@ -841,7 +842,7 @@ export function RoadmapCanvas({
       if (willExpand && anchorNodeId.startsWith("study-step-")) {
         setSelectedStepId(anchorNodeId);
       }
-      onToggleExpandTopic(topicId, anchorNodeId);
+      onToggleExpandTopic(topicId);
 
       const seq = ++cameraSeqRef.current;
       setBranchCameraRequest({
@@ -976,12 +977,7 @@ export function RoadmapCanvas({
 
       if (nextSelectedTopic) {
         if (expandedTopicIds.has(nextSelectedTopic.topicId)) {
-          if (!pointerFocusingRef.current) {
-            handleToggleExpandBranch(
-              nextSelectedTopic.topicId,
-              nextSelectedTopic.nodeId,
-            );
-          }
+          // Pointer clicks fold in handleNodeClick; keyboard Enter folds in handleKeyDownCapture.
           return;
         }
         setSelectedSubtopicNodeId(null);
@@ -1065,6 +1061,15 @@ export function RoadmapCanvas({
       const topicId = getFlowNodeTopicId(node);
       if (topicId) {
         if (expandedTopicIds.has(topicId)) {
+          if (foldedTopicInTickRef.current === topicId) {
+            return;
+          }
+          foldedTopicInTickRef.current = topicId;
+          queueMicrotask(() => {
+            if (foldedTopicInTickRef.current === topicId) {
+              foldedTopicInTickRef.current = null;
+            }
+          });
           handleToggleExpandBranch(topicId, node.id);
           return;
         }
@@ -1104,9 +1109,35 @@ export function RoadmapCanvas({
     });
   }, []);
 
-  const handleKeyDownCapture = useCallback(() => {
-    pointerFocusingRef.current = false;
-  }, []);
+  const handleKeyDownCapture = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      pointerFocusingRef.current = false;
+      if (event.key !== "Enter" && event.key !== " ") {
+        return;
+      }
+      const target = event.target;
+      if (
+        !(target instanceof HTMLElement) ||
+        target.closest("[data-expand-toggle-for]")
+      ) {
+        return;
+      }
+      if (
+        !target.classList.contains("react-flow__node-topic") &&
+        !target.classList.contains("react-flow__node-studyStep")
+      ) {
+        return;
+      }
+      const nodeId = target.dataset.id;
+      const topicId = nodeId ? nodeTopicIdById.get(nodeId) : undefined;
+      if (nodeId && topicId && expandedTopicIds.has(topicId)) {
+        event.preventDefault();
+        event.stopPropagation();
+        handleToggleExpandBranch(topicId, nodeId);
+      }
+    },
+    [expandedTopicIds, handleToggleExpandBranch, nodeTopicIdById],
+  );
 
   const handleCanvasFocus = useCallback(
     (event: FocusEvent<HTMLDivElement>) => {

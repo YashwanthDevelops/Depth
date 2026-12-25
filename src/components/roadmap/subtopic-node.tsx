@@ -1,7 +1,6 @@
 "use client";
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Check } from "lucide-react";
 import {
   ROADMAP_HANDLE_IDS,
   SUBTOPIC_NODE_HEIGHT,
@@ -13,6 +12,7 @@ import {
   buildRoadmapNodeProgress,
   getRoadmapHandleClassName,
   RoadmapNodeHalo,
+  RoadmapProgressBars,
   TopicNextBadge,
   useSemanticZoomScale,
 } from "./roadmap-node-primitives";
@@ -26,10 +26,6 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
     isRecommended,
     data.counts,
   );
-  const isCompleted =
-    visualState.status === "covered" || visualState.status === "mastered";
-  const coveragePct = visualState.coverageRatio * 100;
-  const independentPct = visualState.independentRatio * 100;
 
   const isActive = traceState === "active";
   const isSibling = traceState === "sibling";
@@ -142,46 +138,15 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
           )}
         </div>
 
-        <div className="space-y-1">
-          <div className="flex items-center justify-between gap-2 font-mono text-[10px] leading-none">
-            <span
-              data-testid={`subtopic-fraction-${step.id}`}
-              className={cn(
-                "inline-flex items-center gap-1",
-                isCompleted ? "text-success" : "text-ink-secondary",
-              )}
-            >
-              {isCompleted && <Check className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />}
-              <span>
-                {attemptedCount}/{step.questionCount}
-              </span>
-            </span>
-          </div>
-
-          <div
-            data-testid={`subtopic-progress-bars-${step.id}`}
-            role="progressbar"
-            aria-label={`Progress: ${attemptedCount} of ${step.questionCount} covered, ${independentCount} of ${step.questionCount} independent`}
-            aria-valuemin={0}
-            aria-valuemax={step.questionCount}
-            aria-valuenow={attemptedCount}
-            className="relative h-1 w-full overflow-hidden rounded-full bg-border"
-          >
-            <div
-              className={cn(
-                "absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-200 ease-out motion-reduce:transition-none",
-                isCompleted ? "bg-success" : "bg-accent",
-              )}
-              style={{ width: `${coveragePct}%` }}
-            />
-            {!isCompleted && independentCount > 0 && (
-              <div
-                className="absolute inset-y-0 left-0 rounded-full bg-success transition-[width] duration-200 ease-out motion-reduce:transition-none"
-                style={{ width: `${independentPct}%` }}
-              />
-            )}
-          </div>
-        </div>
+        <RoadmapProgressBars
+          variant="subtopic"
+          testId={`subtopic-progress-bars-${step.id}`}
+          fractionTestId={`subtopic-fraction-${step.id}`}
+          attemptedCount={attemptedCount}
+          independentCount={independentCount}
+          totalCount={step.questionCount}
+          visualState={visualState}
+        />
       </div>
     </div>
   );

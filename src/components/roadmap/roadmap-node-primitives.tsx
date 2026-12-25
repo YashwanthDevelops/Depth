@@ -501,6 +501,7 @@ export function RoadmapProgressBars({
   visualState,
   compact = false,
   variant = "detailed",
+  fractionTestId,
 }: {
   testId: string;
   attemptedCount: number;
@@ -508,11 +509,14 @@ export function RoadmapProgressBars({
   totalCount: number;
   visualState: NodeVisualState;
   compact?: boolean;
-  variant?: "detailed" | "topic";
+  variant?: "detailed" | "topic" | "subtopic";
+  fractionTestId?: string;
 }) {
   const coveragePct = visualState.coverageRatio * 100;
   const independentPct = visualState.independentRatio * 100;
   const isTopic = variant === "topic";
+  const isSubtopic = variant === "subtopic";
+  const isSlim = isTopic || isSubtopic;
   const isCompleted = visualState.status === "covered" || visualState.status === "mastered";
 
   return (
@@ -530,6 +534,21 @@ export function RoadmapProgressBars({
           >
             {isCompleted && <Check className="h-3 w-3 shrink-0" aria-hidden="true" />}
             <span>{formatCoveragePercent(attemptedCount, totalCount)}%</span>
+          </span>
+        </div>
+      ) : isSubtopic ? (
+        <div className="flex items-center justify-between gap-2 font-mono text-[10px] leading-none">
+          <span
+            data-testid={fractionTestId}
+            className={cn(
+              "inline-flex items-center gap-1",
+              isCompleted ? "text-success" : "text-ink-secondary",
+            )}
+          >
+            {isCompleted && <Check className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />}
+            <span>
+              {attemptedCount}/{totalCount}
+            </span>
           </span>
         </div>
       ) : !compact ? (
@@ -551,17 +570,17 @@ export function RoadmapProgressBars({
         aria-valuenow={attemptedCount}
         className={cn(
           "relative w-full overflow-hidden rounded-full bg-border",
-          isTopic ? "h-1" : "h-1.5",
+          isSlim ? "h-1" : "h-1.5",
         )}
       >
         <div
           className={cn(
             "absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-200 ease-out motion-reduce:transition-none",
-            isTopic && isCompleted ? "bg-success" : "bg-accent",
+            isSlim && isCompleted ? "bg-success" : "bg-accent",
           )}
           style={{ width: `${coveragePct}%` }}
         />
-        {(!isTopic || !isCompleted) && independentCount > 0 && (
+        {(!isSlim || !isCompleted) && independentCount > 0 && (
           <div
             className="absolute inset-y-0 left-0 rounded-full bg-success transition-[width] duration-200 ease-out motion-reduce:transition-none"
             style={{ width: `${independentPct}%` }}

@@ -93,7 +93,10 @@ describe("computeBranchRevealViewport", () => {
       canvasSize: { width: 1000, height: 700 },
     });
 
-    expect(result).toEqual({ x: 100, y: 80, zoom: 0.75 });
+    expect(result).toEqual({
+      viewport: { x: 100, y: 80, zoom: 0.75 },
+      didPan: false,
+    });
   });
 
   it("compensates for ELK reflow shift so the parent stays at the exact same screen coordinates when unclipped", () => {
@@ -107,9 +110,10 @@ describe("computeBranchRevealViewport", () => {
       canvasSize: { width: 1000, height: 700 },
     });
 
-    expect(result.zoom).toBe(0.5);
-    expect(260 * result.zoom + result.x).toBeCloseTo(140, 5);
-    expect(140 * result.zoom + result.y).toBeCloseTo(80, 5);
+    expect(result.didPan).toBe(false);
+    expect(result.viewport.zoom).toBe(0.5);
+    expect(260 * result.viewport.zoom + result.viewport.x).toBeCloseTo(140, 5);
+    expect(140 * result.viewport.zoom + result.viewport.y).toBeCloseTo(80, 5);
   });
 
   it("pans minimally without changing zoom when expanded subtopics clip past the bottom or right edge", () => {
@@ -123,14 +127,15 @@ describe("computeBranchRevealViewport", () => {
       padding: 24,
     });
 
-    expect(result.zoom).toBe(1);
+    expect(result.didPan).toBe(true);
+    expect(result.viewport.zoom).toBe(1);
     // Right edge brought to 1000 - 24 = 976 => dx = -64
-    expect(result.x).toBe(-64);
+    expect(result.viewport.x).toBe(-64);
     // Bottom edge brought to 700 - 24 = 676 => dy = -134
-    expect(result.y).toBe(-134);
+    expect(result.viewport.y).toBe(-134);
     // Entire branch now fits inside [24, 976] x [24, 676]
-    expect(1040 * result.zoom + result.x).toBe(976);
-    expect(810 * result.zoom + result.y).toBe(676);
+    expect(1040 * result.viewport.zoom + result.viewport.x).toBe(976);
+    expect(810 * result.viewport.zoom + result.viewport.y).toBe(676);
   });
 
   it("keeps the parent visible at the top margin when a tall expanded branch exceeds canvas height", () => {
@@ -145,9 +150,10 @@ describe("computeBranchRevealViewport", () => {
       padding: 24,
     });
 
-    expect(result.zoom).toBe(1);
-    expect(result.x).toBe(0);
+    expect(result.didPan).toBe(true);
+    expect(result.viewport.zoom).toBe(1);
+    expect(result.viewport.x).toBe(0);
     // Parent top screen Y is pinned at padding (24), not pushed negative
-    expect(200 * result.zoom + result.y).toBe(24);
+    expect(200 * result.viewport.zoom + result.viewport.y).toBe(24);
   });
 });

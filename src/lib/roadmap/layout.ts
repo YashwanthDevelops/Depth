@@ -105,7 +105,7 @@ export interface StudyStepNodeData extends RecommendedNodeData {
   expansionRole?: ExpansionNodeRole;
 }
 
-export interface SubtopicNodeData extends RecommendedNodeData {
+export interface SubtopicNodeData extends NodeProgressOverlayData {
   step: InternalPathStep;
   parentNodeId: string;
   isMultiStep: boolean;

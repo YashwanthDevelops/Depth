@@ -132,9 +132,14 @@ export function deriveStudyPathExpansionContext(
   };
 }
 
+export interface BranchRevealResult {
+  viewport: CanvasViewport;
+  didPan: boolean;
+}
+
 export function computeBranchRevealViewport(
   input: BranchRevealViewportInput,
-): CanvasViewport {
+): BranchRevealResult {
   const {
     viewport,
     previousParentPosition,
@@ -149,7 +154,7 @@ export function computeBranchRevealViewport(
   const baseY = viewport.y + (previousParentPosition.y - nextParentPosition.y) * zoom;
 
   if (canvasSize.width <= 0 || canvasSize.height <= 0) {
-    return { x: baseX, y: baseY, zoom };
+    return { viewport: { x: baseX, y: baseY, zoom }, didPan: false };
   }
 
   const safePaddingX = Math.min(padding, canvasSize.width / 4);
@@ -181,8 +186,11 @@ export function computeBranchRevealViewport(
   }
 
   return {
-    x: baseX + dx,
-    y: baseY + dy,
-    zoom,
+    viewport: {
+      x: baseX + dx,
+      y: baseY + dy,
+      zoom,
+    },
+    didPan: Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5,
   };
 }

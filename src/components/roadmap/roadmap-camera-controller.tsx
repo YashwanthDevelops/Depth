@@ -329,26 +329,18 @@ export function RoadmapCameraController({
       }
 
       const canvasRect = canvasRef.current?.getBoundingClientRect();
-      const targetViewport = computeBranchRevealViewport({
-        viewport: currentViewport,
-        previousParentPosition: prevParentPos,
-        nextParentPosition: anchorNode.position,
-        branchBounds,
-        canvasSize: {
-          width: canvasRect?.width ?? 0,
-          height: canvasRect?.height ?? 0,
-        },
-      });
+      const { viewport: targetViewport, didPan: didPanToReveal } =
+        computeBranchRevealViewport({
+          viewport: currentViewport,
+          previousParentPosition: prevParentPos,
+          nextParentPosition: anchorNode.position,
+          branchBounds,
+          canvasSize: {
+            width: canvasRect?.width ?? 0,
+            height: canvasRect?.height ?? 0,
+          },
+        });
 
-      const baseX =
-        currentViewport.x +
-        (prevParentPos.x - anchorNode.position.x) * currentViewport.zoom;
-      const baseY =
-        currentViewport.y +
-        (prevParentPos.y - anchorNode.position.y) * currentViewport.zoom;
-      const didPanToReveal =
-        Math.abs(targetViewport.x - baseX) > 0.5 ||
-        Math.abs(targetViewport.y - baseY) > 0.5;
       const duration = didPanToReveal && !prefersReducedMotion ? 200 : 0;
 
       if (areViewportsEqual(getViewport(), targetViewport)) {

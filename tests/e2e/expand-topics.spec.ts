@@ -125,12 +125,22 @@ test.describe("Reduce crowding during topic expansion (#21)", () => {
     await expect(inPlaceOrdering).toContainText("0/2");
     await expect(inPlaceOrdering.getByTestId("subtopic-next-badge-topic-1-in-place-ordering")).toHaveCount(0);
 
-    // 3. Selecting the expanded parent card again folds it and keeps Today visible
-    await canvas.getByTestId("topic-node-topic-1").click();
+    // 3. Selecting the expanded parent card again (including realistic human click hold >16ms) folds it and keeps Today visible
+    await canvas.getByTestId("topic-node-topic-1").click({ delay: 80 });
     await expect(arraysToggle).toHaveAttribute("aria-expanded", "false");
     await expect(canvas.locator('[data-testid^="subtopic-node-"]')).toHaveCount(0);
     await expect(page.getByTestId("today-panel")).toBeVisible();
     await expect(page.getByTestId("topic-detail-panel")).toHaveCount(0);
+
+    // Keyboard Enter on an expanded parent also folds it cleanly
+    await arraysToggle.click();
+    await expect(arraysToggle).toHaveAttribute("aria-expanded", "true");
+    const arraysFlowNode = page.locator('.react-flow__node-topic[data-id="topic-1"]');
+    await arraysFlowNode.focus();
+    await page.keyboard.press("Enter");
+    await expect(arraysToggle).toHaveAttribute("aria-expanded", "false");
+    await expect(canvas.locator('[data-testid^="subtopic-node-"]')).toHaveCount(0);
+    await expect(page.getByTestId("today-panel")).toBeVisible();
 
     // 4. Keyboard expand Dynamic Programming (topic-25): fits all 7 DP groups without overlap, retains focus and Tab order
     const dpToggle = canvas.getByTestId("topic-expand-toggle-topic-25");
