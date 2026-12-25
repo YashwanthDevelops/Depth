@@ -5,17 +5,23 @@ import {
   buildStudyPath,
   getNextRecommendedStudyTarget,
 } from "@/lib/curriculum/study-path";
+import { computeBranchRevealViewport } from "@/lib/roadmap/expansion";
 import {
+  isSubtopicFlowNode,
+  isTopicFlowNode,
   layoutDependencyRoadmap,
   layoutStudyPathRoadmap,
   STUDY_STEP_NODE_HEIGHT,
   STUDY_STEP_NODE_WIDTH,
+  SUBTOPIC_NODE_HEIGHT,
+  SUBTOPIC_NODE_WIDTH,
   TOPIC_NODE_HEIGHT,
   TOPIC_NODE_WIDTH,
 } from "@/lib/roadmap/layout";
 import {
   areViewportsEqual,
   clampRoadmapZoom,
+  computeCenteredNodeViewport,
   computeInitialFocusViewport,
   computePannedViewport,
   computeSteppedZoom,
@@ -24,8 +30,10 @@ import {
   formatZoomPercent,
   getSemanticZoomScale,
   INITIAL_FOCUS_MIN_ZOOM,
+  isInitialCameraFramingReady,
   MAX_ROADMAP_ZOOM,
   MIN_ROADMAP_ZOOM,
+  resolveBranchCameraStep,
   resolveCurrentTopicTargetNode,
   resolveEffectiveExpandedTopicIds,
   SEMANTIC_ZOOM_DETAIL_THRESHOLD,
@@ -374,5 +382,268 @@ describe("semantic zoom scale and navigation math", () => {
     const expanded = new Set(["topic-25"]);
     expect([...resolveEffectiveExpandedTopicIds(expanded, "overview")]).toEqual([]);
     expect([...resolveEffectiveExpandedTopicIds(expanded, "detail")]).toEqual(["topic-25"]);
+  });
+
+  it("gates initial camera framing on both viewport and attempt hydration so first visit waits for true recommendation", () => {
+    // Viewport hydrated before attempts finish loading -> must wait so we don't lock onto topic-1
+    expect(
+      isInitialCameraFramingReady({
+        viewportHydrated: true,
+        attemptsHydrated: false,
+        hasSavedViewport: false,
+        nodesInitialized: true,
+      }),
+    ).toBe(false);
+
+    // Saved viewport also waits until both hydration sources settle
+    expect(
+      isInitialCameraFramingReady({
+        viewportHydrated: true,
+        attemptsHydrated: false,
+        hasSavedViewport: true,
+        nodesInitialized: true,
+      }),
+    ).toBe(false);
+
+    // Attempts hydrated before viewport finishes loading -> must wait
+    expect(
+      isInitialCameraFramingReady({
+        viewportHydrated: false,
+        attemptsHydrated: true,
+        hasSavedViewport: false,
+        nodesInitialized: true,
+      }),
+    ).toBe(false);
+
+    // First visit (no saved viewport) still waits for nodesInitialized once both hydrated
+    expect(
+      isInitialCameraFramingReady({
+        viewportHydrated: true,
+        attemptsHydrated: true,
+        hasSavedViewport: false,
+        nodesInitialized: false,
+      }),
+    ).toBe(false);
+
+    // First visit ready once viewport, attempts, and nodes are all ready
+    expect(
+      isInitialCameraFramingReady({
+        viewportHydrated: true,
+        attemptsHydrated: true,
+        hasSavedViewport: false,
+        nodesInitialized: true,
+      }),
+    ).toBe(true);
+
+    // Saved viewport ready once both hydrated even before nodesInitialized
+    expect(
+      isInitialCameraFramingReady({
+        viewportHydrated: true,
+        attemptsHydrated: true,
+        hasSavedViewport: true,
+        nodesInitialized: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("sequences overview-to-detail expansion into zoom-in then post-expansion reveal without looping or acting on stale collapses", () => {
+    // Step 1: Expand request arrives at overview zoom -> zoom in once without consuming reveal
+    expect(
+      resolveBranchCameraStep({
+        action: "expand",
+        seq: 5,
+        handledSeq: 4,
+        zoomedInForSeq: 0,
+        ensureDetailZoom: true,
+        scale: "overview",
+        isTopicExpanded: true,
+        branchSubtopicCount: 0,
+      }),
+    ).toEqual({ kind: "zoom-in-for-expand", targetZoom: DETAIL_FOCUS_ZOOM });
+
+    // Step 2: Still in overview after zoom-in was triggered for seq 5 -> wait (never loop)
+    expect(
+      resolveBranchCameraStep({
+        action: "expand",
+        seq: 5,
+        handledSeq: 4,
+        zoomedInForSeq: 5,
+        ensureDetailZoom: true,
+        scale: "overview",
+        isTopicExpanded: true,
+        branchSubtopicCount: 0,
+      }),
+    ).toEqual({ kind: "wait-for-layout" });
+
+    // Step 3: Zoom crossed threshold into detail, but expanded ELK subtopics haven't mounted yet -> wait
+    expect(
+      resolveBranchCameraStep({
+        action: "expand",
+        seq: 5,
+        handledSeq: 4,
+        zoomedInForSeq: 5,
+        ensureDetailZoom: true,
+        scale: "detail",
+        isTopicExpanded: true,
+        branchSubtopicCount: 0,
+      }),
+    ).toEqual({ kind: "wait-for-layout" });
+
+    // Step 4: Expanded layout mounted subtopics -> apply reveal on post-expansion coordinates
+    expect(
+      resolveBranchCameraStep({
+        action: "expand",
+        seq: 5,
+        handledSeq: 4,
+        zoomedInForSeq: 5,
+        ensureDetailZoom: true,
+        scale: "detail",
+        isTopicExpanded: true,
+        branchSubtopicCount: 7,
+      }),
+    ).toEqual({ kind: "apply-reveal", fromOverviewZoomIn: true });
+
+    // After handledSeq advances to 5 -> ignore
+    expect(
+      resolveBranchCameraStep({
+        action: "expand",
+        seq: 5,
+        handledSeq: 5,
+        zoomedInForSeq: 5,
+        ensureDetailZoom: true,
+        scale: "detail",
+        isTopicExpanded: true,
+        branchSubtopicCount: 7,
+      }),
+    ).toEqual({ kind: "ignore" });
+
+    // If topic was collapsed/changed before detail layout arrived -> bail cleanly and consume seq
+    expect(
+      resolveBranchCameraStep({
+        action: "expand",
+        seq: 6,
+        handledSeq: 5,
+        zoomedInForSeq: 6,
+        ensureDetailZoom: true,
+        scale: "detail",
+        isTopicExpanded: false,
+        branchSubtopicCount: 0,
+      }),
+    ).toEqual({ kind: "cancel-stale" });
+
+    // Normal detail-scale expand runs apply-reveal directly with fromOverviewZoomIn: false
+    expect(
+      resolveBranchCameraStep({
+        action: "expand",
+        seq: 7,
+        handledSeq: 6,
+        zoomedInForSeq: 6,
+        ensureDetailZoom: false,
+        scale: "detail",
+        isTopicExpanded: true,
+        branchSubtopicCount: 4,
+      }),
+    ).toEqual({ kind: "apply-reveal", fromOverviewZoomIn: false });
+
+    // Collapse waits until subtopics unmount, then applies reveal
+    expect(
+      resolveBranchCameraStep({
+        action: "collapse",
+        seq: 8,
+        handledSeq: 7,
+        zoomedInForSeq: 6,
+        ensureDetailZoom: false,
+        scale: "detail",
+        isTopicExpanded: false,
+        branchSubtopicCount: 4,
+      }),
+    ).toEqual({ kind: "wait-for-layout" });
+    expect(
+      resolveBranchCameraStep({
+        action: "collapse",
+        seq: 8,
+        handledSeq: 7,
+        zoomedInForSeq: 6,
+        ensureDetailZoom: false,
+        scale: "detail",
+        isTopicExpanded: false,
+        branchSubtopicCount: 0,
+      }),
+    ).toEqual({ kind: "apply-reveal", fromOverviewZoomIn: false });
+  });
+
+  it("frames post-expansion coordinates and reveals clipped subtopics when expanding from overview zoom", async () => {
+    const curriculum = loadPracticeCurriculum();
+    const expandedDepLayout = await layoutDependencyRoadmap(
+      curriculum.topics,
+      PREREQUISITE_EDGES,
+      undefined,
+      new Set(["topic-25"]),
+    );
+
+    const dpParent = expandedDepLayout.nodes.find(
+      (node) => isTopicFlowNode(node) && node.id === "topic-25",
+    );
+    const dpSubtopics = expandedDepLayout.nodes.filter(
+      (node) => isSubtopicFlowNode(node) && node.data.parentNodeId === "topic-25",
+    );
+    expect(dpParent).toBeDefined();
+    expect(dpSubtopics.length).toBeGreaterThan(0);
+
+    const parentWidth = dpParent!.initialWidth ?? TOPIC_NODE_WIDTH;
+    const parentHeight = dpParent!.initialHeight ?? TOPIC_NODE_HEIGHT;
+    const canvasSize = { width: 1000, height: 700 };
+
+    const centeredBase = computeCenteredNodeViewport({
+      nodePosition: dpParent!.position,
+      nodeWidth: parentWidth,
+      nodeHeight: parentHeight,
+      zoom: DETAIL_FOCUS_ZOOM,
+      canvasSize,
+    });
+    expect(centeredBase.zoom).toBe(DETAIL_FOCUS_ZOOM);
+    expect(
+      (dpParent!.position.x + parentWidth / 2) * centeredBase.zoom + centeredBase.x,
+    ).toBeCloseTo(canvasSize.width / 2, 1);
+    expect(
+      (dpParent!.position.y + parentHeight / 2) * centeredBase.zoom + centeredBase.y,
+    ).toBeCloseTo(canvasSize.height / 2, 1);
+
+    const branchBounds = {
+      minX: dpParent!.position.x,
+      minY: dpParent!.position.y,
+      maxX: dpParent!.position.x + parentWidth,
+      maxY: dpParent!.position.y + parentHeight,
+    };
+    for (const subtopic of dpSubtopics) {
+      const w = subtopic.initialWidth ?? SUBTOPIC_NODE_WIDTH;
+      const h = subtopic.initialHeight ?? SUBTOPIC_NODE_HEIGHT;
+      branchBounds.minX = Math.min(branchBounds.minX, subtopic.position.x);
+      branchBounds.minY = Math.min(branchBounds.minY, subtopic.position.y);
+      branchBounds.maxX = Math.max(branchBounds.maxX, subtopic.position.x + w);
+      branchBounds.maxY = Math.max(branchBounds.maxY, subtopic.position.y + h);
+    }
+
+    const revealed = computeBranchRevealViewport({
+      viewport: centeredBase,
+      previousParentPosition: dpParent!.position,
+      nextParentPosition: dpParent!.position,
+      branchBounds,
+      canvasSize,
+    });
+
+    expect(revealed.viewport.zoom).toBe(DETAIL_FOCUS_ZOOM);
+    // Parent stays visibly inside the canvas (never pushed off-screen)
+    const parentTopScreen = dpParent!.position.y * revealed.viewport.zoom + revealed.viewport.y;
+    const parentLeftScreen = dpParent!.position.x * revealed.viewport.zoom + revealed.viewport.x;
+    expect(parentTopScreen).toBeGreaterThanOrEqual(23.5);
+    expect(parentLeftScreen).toBeGreaterThanOrEqual(23.5);
+    // First subtopic is visible inside the canvas
+    const firstSubtopic = dpSubtopics[0];
+    const firstBottomScreen =
+      (firstSubtopic.position.y + (firstSubtopic.initialHeight ?? SUBTOPIC_NODE_HEIGHT)) *
+        revealed.viewport.zoom +
+      revealed.viewport.y;
+    expect(firstBottomScreen).toBeLessThanOrEqual(canvasSize.height);
   });
 });

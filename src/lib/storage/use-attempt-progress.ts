@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { PracticeQuestion } from "@/lib/curriculum/types";
 import {
   createAttemptRecord,
@@ -20,14 +20,22 @@ import {
   type AttemptWriteState,
   type QuestionAttemptFeedback,
 } from "@/lib/learning/attempt-write-state";
-import { getDepthRepository } from "@/lib/storage/repository";
+import { getDepthRepository, type DepthRepository } from "@/lib/storage/repository";
 
-export interface AttemptProgressPersistence {
+export type AttemptProgressRepositoryPort = Pick<
+  DepthRepository,
+  "durable" | "getAttempts" | "saveAttempt" | "deleteAttempt"
+>;
+
+export interface AttemptProgressSnapshot {
   attempts: readonly AttemptRecord[];
   feedbackByQuestion: ReadonlyMap<string, QuestionAttemptFeedback>;
   attemptsHydrated: boolean;
   isAttemptsPersisted: boolean;
   storageStatus: AttemptStorageStatus;
+}
+
+export interface AttemptProgressPersistence extends AttemptProgressSnapshot {
   recordAttempt: (
     question: Pick<PracticeQuestion, "id" | "leetcodeId">,
     outcome: AttemptOutcome,
@@ -36,6 +44,17 @@ export interface AttemptProgressPersistence {
   retryAllFailed: () => void;
   retryLoad: () => void;
   undoAttempt: (questionId: string) => void;
+}
+
+export interface AttemptProgressController extends Omit<
+  AttemptProgressPersistence,
+  keyof AttemptProgressSnapshot
+> {
+  getSnapshot: () => AttemptProgressSnapshot;
+  subscribe: (listener: (snapshot: AttemptProgressSnapshot) => void) => () => void;
+  mount: () => void;
+  unmount: () => void;
+  whenIdle: () => Promise<void>;
 }
 
 export type AttemptStorageStatus =
@@ -54,62 +73,75 @@ function createAttemptId(sequence: number): string {
   return `attempt-${seqPrefix}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function useAttemptProgressPersistence(): AttemptProgressPersistence {
-  const [writeState, setWriteState] = useState<AttemptWriteState>(() =>
-    createAttemptWriteState(),
-  );
-  const writeStateRef = useRef<AttemptWriteState>(writeState);
-  const [attemptsHydrated, setAttemptsHydrated] = useState(false);
-  const [durable, setDurable] = useState(false);
-  const [storageStatus, setStorageStatus] =
-    useState<AttemptStorageStatus>("loading");
-  const [pendingCount, setPendingCount] = useState(0);
+export function createAttemptProgressController(
+  repository: AttemptProgressRepositoryPort,
+): AttemptProgressController {
+  let writeState: AttemptWriteState = createAttemptWriteState();
+  let attemptsHydrated = false;
+  let durable = false;
+  let storageStatus: AttemptStorageStatus = "loading";
+  let pendingCount = 0;
 
-  const failedSavesRef = useRef<Map<string, AttemptRecord>>(new Map());
-  const failedDeletesRef = useRef<Map<string, AttemptRecord>>(new Map());
-  const inFlightCountRef = useRef(0);
-  const saveQueueRef = useRef(Promise.resolve());
-  const lastRecordedMsRef = useRef<number>(0);
-  const sequenceRef = useRef<number>(0);
-  const mountedRef = useRef(false);
-  const loadGenerationRef = useRef(0);
+  const failedSaves = new Map<string, AttemptRecord>();
+  const failedDeletes = new Map<string, AttemptRecord>();
+  const listeners = new Set<(snapshot: AttemptProgressSnapshot) => void>();
+  let inFlightCount = 0;
+  let saveQueue: Promise<void> = Promise.resolve();
+  let loadPromise: Promise<void> = Promise.resolve();
+  let lastRecordedMs = 0;
+  let sequence = 0;
+  let mounted = false;
+  let loadGeneration = 0;
 
-  const commitWriteState = useCallback(
-    (updater: (current: AttemptWriteState) => AttemptWriteState) => {
-      const next = updater(writeStateRef.current);
-      writeStateRef.current = next;
-      setWriteState(next);
-      return next;
-    },
-    [],
-  );
+  const buildSnapshot = (): AttemptProgressSnapshot => ({
+    attempts: writeState.attempts,
+    feedbackByQuestion: writeState.feedbackByQuestion,
+    attemptsHydrated,
+    isAttemptsPersisted:
+      durable && storageStatus !== "read-failed" && pendingCount === 0,
+    storageStatus,
+  });
 
-  const syncPendingState = useCallback((isDurable: boolean) => {
-    const failedTotal =
-      failedSavesRef.current.size + failedDeletesRef.current.size;
-    setPendingCount(inFlightCountRef.current + failedTotal);
+  let snapshot = buildSnapshot();
+
+  const emit = () => {
+    snapshot = buildSnapshot();
+    for (const listener of listeners) {
+      listener(snapshot);
+    }
+  };
+
+  const commitWriteState = (
+    updater: (current: AttemptWriteState) => AttemptWriteState,
+  ) => {
+    writeState = updater(writeState);
+    emit();
+    return writeState;
+  };
+
+  const syncPendingState = (isDurable: boolean) => {
+    const failedTotal = failedSaves.size + failedDeletes.size;
+    pendingCount = inFlightCount + failedTotal;
 
     if (failedTotal > 0) {
-      setStorageStatus((status) =>
-        status === "read-failed" || status === "memory-only"
-          ? status
-          : "write-failed",
-      );
-    } else if (inFlightCountRef.current === 0 && isDurable) {
-      setStorageStatus((status) =>
-        status === "empty" || status === "write-failed" ? "ready" : status,
-      );
+      if (storageStatus !== "read-failed" && storageStatus !== "memory-only") {
+        storageStatus = "write-failed";
+      }
+    } else if (inFlightCount === 0 && isDurable) {
+      if (storageStatus === "empty" || storageStatus === "write-failed") {
+        storageStatus = "ready";
+      }
     }
-  }, []);
+    emit();
+  };
 
-  const retryLoad = useCallback(() => {
-    const generation = ++loadGenerationRef.current;
-    const repository = getDepthRepository();
+  const retryLoad = () => {
+    const generation = ++loadGeneration;
 
-    void repository
+    loadPromise = repository
       .getAttempts()
       .then((restored) => {
-        if (!mountedRef.current || generation !== loadGenerationRef.current) {
+        if (!mounted || generation !== loadGeneration) {
           return;
         }
         if (restored.length > 0) {
@@ -118,170 +150,143 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
             ? Date.parse(latestRestored.recordedAt)
             : 0;
           if (Number.isFinite(parsedMs)) {
-            lastRecordedMsRef.current = Math.max(
-              lastRecordedMsRef.current,
-              parsedMs,
-            );
+            lastRecordedMs = Math.max(lastRecordedMs, parsedMs);
           }
-          commitWriteState((current) =>
-            hydrateAttemptWriteState(current, restored),
-          );
+          writeState = hydrateAttemptWriteState(writeState, restored);
         }
-        const hasFailedWrites =
-          failedSavesRef.current.size + failedDeletesRef.current.size > 0;
+        const hasFailedWrites = failedSaves.size + failedDeletes.size > 0;
         const totalAttempts = Math.max(
           restored.length,
-          writeStateRef.current.attempts.length,
+          writeState.attempts.length,
         );
-        setStorageStatus(
-          !repository.durable
-            ? "memory-only"
-            : hasFailedWrites
-              ? "write-failed"
-              : totalAttempts > 0
-                ? "ready"
-                : "empty",
-        );
+        storageStatus = !repository.durable
+          ? "memory-only"
+          : hasFailedWrites
+            ? "write-failed"
+            : totalAttempts > 0
+              ? "ready"
+              : "empty";
       })
       .catch(() => {
-        if (mountedRef.current && generation === loadGenerationRef.current) {
-          setStorageStatus(repository.durable ? "read-failed" : "memory-only");
+        if (mounted && generation === loadGeneration) {
+          storageStatus = repository.durable ? "read-failed" : "memory-only";
         }
       })
       .finally(() => {
-        if (mountedRef.current && generation === loadGenerationRef.current) {
-          setDurable(repository.durable);
-          setAttemptsHydrated(true);
+        if (mounted && generation === loadGeneration) {
+          durable = repository.durable;
+          attemptsHydrated = true;
+          emit();
         }
       });
-  }, [commitWriteState]);
+  };
 
-  useEffect(() => {
-    mountedRef.current = true;
-    retryLoad();
+  const enqueueSave = (recordsToFlush: AttemptRecord[]) => {
+    inFlightCount += 1;
+    syncPendingState(repository.durable);
 
-    return () => {
-      mountedRef.current = false;
-      loadGenerationRef.current += 1;
-    };
-  }, [retryLoad]);
-
-  const enqueueSave = useCallback(
-    (recordsToFlush: AttemptRecord[]) => {
-      const repository = getDepthRepository();
-      inFlightCountRef.current += 1;
-      syncPendingState(repository.durable);
-
-      saveQueueRef.current = saveQueueRef.current.then(async () => {
-        try {
-          const batchById = new Map<string, AttemptRecord>();
-          for (const [id, failed] of failedSavesRef.current) {
-            batchById.set(id, failed);
+    saveQueue = saveQueue.then(async () => {
+      try {
+        const batchById = new Map<string, AttemptRecord>();
+        for (const [id, failed] of failedSaves) {
+          batchById.set(id, failed);
+          // Undo can discard a failed save locally only until its retry starts.
+          const feedback = writeState.feedbackByQuestion.get(failed.questionId);
+          if (feedback?.attempt.id === id && feedback.status === "failed" && feedback.operation === "save") {
+            commitWriteState((current) =>
+              beginRetryQuestionMutation(current, failed.questionId).nextState,
+            );
           }
-          failedSavesRef.current.clear();
-
-          for (const record of recordsToFlush) {
-            batchById.set(record.id, record);
-          }
-
-          for (const attempt of batchById.values()) {
-            try {
-              await repository.saveAttempt(attempt);
-              commitWriteState((current) =>
-                completeSaveAttempt(current, attempt.id, repository.durable),
-              );
-            } catch {
-              failedSavesRef.current.set(attempt.id, attempt);
-              commitWriteState((current) => failSaveAttempt(current, attempt));
-            }
-          }
-        } finally {
-          inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
-          syncPendingState(repository.durable);
         }
-      });
-    },
-    [commitWriteState, syncPendingState],
-  );
+        failedSaves.clear();
 
-  const enqueueDelete = useCallback(
-    (attempt: AttemptRecord) => {
-      const repository = getDepthRepository();
-      failedSavesRef.current.delete(attempt.id);
-      failedDeletesRef.current.delete(attempt.id);
-      inFlightCountRef.current += 1;
-      syncPendingState(repository.durable);
-
-      saveQueueRef.current = saveQueueRef.current.then(async () => {
-        try {
-          await repository.deleteAttempt(attempt.id);
-          commitWriteState((current) =>
-            completeUndoAttempt(current, attempt.id, repository.durable),
-          );
-        } catch {
-          failedDeletesRef.current.set(attempt.id, attempt);
-          commitWriteState((current) => failUndoAttempt(current, attempt));
-        } finally {
-          inFlightCountRef.current = Math.max(0, inFlightCountRef.current - 1);
-          syncPendingState(repository.durable);
+        for (const record of recordsToFlush) {
+          batchById.set(record.id, record);
         }
-      });
-    },
-    [commitWriteState, syncPendingState],
-  );
 
-  const recordAttempt = useCallback(
-    (
-      question: Pick<PracticeQuestion, "id" | "leetcodeId">,
-      outcome: AttemptOutcome,
-    ): AttemptRecord => {
-      const nextTimestampMs = Math.max(
-        Date.now(),
-        lastRecordedMsRef.current + 1,
-      );
-      lastRecordedMsRef.current = nextTimestampMs;
-      sequenceRef.current += 1;
-
-      const record = createAttemptRecord(
-        question,
-        outcome,
-        new Date(nextTimestampMs).toISOString(),
-        createAttemptId(sequenceRef.current),
-      );
-
-      commitWriteState((current) => beginSaveAttempt(current, record));
-      enqueueSave([record]);
-
-      return record;
-    },
-    [commitWriteState, enqueueSave],
-  );
-
-  const retryAttempt = useCallback(
-    (questionId: string) => {
-      const { nextState, mutation } = beginRetryQuestionMutation(
-        writeStateRef.current,
-        questionId,
-      );
-      if (!mutation) {
-        return;
+        for (const attempt of batchById.values()) {
+          try {
+            await repository.saveAttempt(attempt);
+            commitWriteState((current) =>
+              completeSaveAttempt(current, attempt.id, repository.durable),
+            );
+          } catch {
+            failedSaves.set(attempt.id, attempt);
+            commitWriteState((current) => failSaveAttempt(current, attempt));
+          }
+        }
+      } finally {
+        inFlightCount = Math.max(0, inFlightCount - 1);
+        syncPendingState(repository.durable);
       }
-      commitWriteState(() => nextState);
+    });
+  };
 
-      if (mutation.kind === "save") {
-        failedSavesRef.current.delete(mutation.attempt.id);
-        enqueueSave([mutation.attempt]);
-      } else {
-        enqueueDelete(mutation.attempt);
+  const enqueueDelete = (attempt: AttemptRecord) => {
+    failedSaves.delete(attempt.id);
+    failedDeletes.delete(attempt.id);
+    inFlightCount += 1;
+    syncPendingState(repository.durable);
+
+    saveQueue = saveQueue.then(async () => {
+      try {
+        await repository.deleteAttempt(attempt.id);
+        commitWriteState((current) =>
+          completeUndoAttempt(current, attempt.id, repository.durable),
+        );
+      } catch {
+        failedDeletes.set(attempt.id, attempt);
+        commitWriteState((current) => failUndoAttempt(current, attempt));
+      } finally {
+        inFlightCount = Math.max(0, inFlightCount - 1);
+        syncPendingState(repository.durable);
       }
-    },
-    [commitWriteState, enqueueDelete, enqueueSave],
-  );
+    });
+  };
 
-  const retryAllFailed = useCallback(() => {
+  const recordAttempt = (
+    question: Pick<PracticeQuestion, "id" | "leetcodeId">,
+    outcome: AttemptOutcome,
+  ): AttemptRecord => {
+    const nextTimestampMs = Math.max(Date.now(), lastRecordedMs + 1);
+    lastRecordedMs = nextTimestampMs;
+    sequence += 1;
+
+    const record = createAttemptRecord(
+      question,
+      outcome,
+      new Date(nextTimestampMs).toISOString(),
+      createAttemptId(sequence),
+    );
+
+    commitWriteState((current) => beginSaveAttempt(current, record));
+    enqueueSave([record]);
+
+    return record;
+  };
+
+  const retryAttempt = (questionId: string) => {
+    const { nextState, mutation } = beginRetryQuestionMutation(
+      writeState,
+      questionId,
+    );
+    if (!mutation) {
+      return;
+    }
+    commitWriteState(() => nextState);
+
+    if (mutation.kind === "save") {
+      failedSaves.delete(mutation.attempt.id);
+      enqueueSave([mutation.attempt]);
+    } else {
+      enqueueDelete(mutation.attempt);
+    }
+  };
+
+  const retryAllFailed = () => {
     const retriedAttemptIds = new Set<string>();
     const failedQuestionIds: string[] = [];
-    for (const [questionId, feedback] of writeStateRef.current.feedbackByQuestion) {
+    for (const [questionId, feedback] of writeState.feedbackByQuestion) {
       if (feedback.status === "failed") {
         failedQuestionIds.push(questionId);
         retriedAttemptIds.add(feedback.attempt.id);
@@ -292,53 +297,94 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
     }
 
     // Also flush any orphaned failed saves/deletes superseded by a newer attempt on the same question.
-    const remainingSaves = Array.from(failedSavesRef.current.values()).filter(
+    const remainingSaves = Array.from(failedSaves.values()).filter(
       (attempt) => !retriedAttemptIds.has(attempt.id),
     );
     if (remainingSaves.length > 0) {
       for (const attempt of remainingSaves) {
-        failedSavesRef.current.delete(attempt.id);
+        failedSaves.delete(attempt.id);
       }
       enqueueSave(remainingSaves);
     }
 
-    const remainingDeletes = Array.from(failedDeletesRef.current.values()).filter(
+    const remainingDeletes = Array.from(failedDeletes.values()).filter(
       (attempt) => !retriedAttemptIds.has(attempt.id),
     );
     for (const attempt of remainingDeletes) {
       enqueueDelete(attempt);
     }
-  }, [enqueueDelete, enqueueSave, retryAttempt]);
+  };
 
-  const undoAttempt = useCallback(
-    (questionId: string) => {
-      const { nextState, attemptToDelete, requiresRepositoryDelete } =
-        beginUndoAttempt(writeStateRef.current, questionId);
-      if (!attemptToDelete) {
-        return;
-      }
-      commitWriteState(() => nextState);
-      failedSavesRef.current.delete(attemptToDelete.id);
-      if (requiresRepositoryDelete) {
-        enqueueDelete(attemptToDelete);
-      } else {
-        syncPendingState(getDepthRepository().durable);
-      }
-    },
-    [commitWriteState, enqueueDelete, syncPendingState],
-  );
+  const undoAttempt = (questionId: string) => {
+    const { nextState, attemptToDelete, requiresRepositoryDelete } =
+      beginUndoAttempt(writeState, questionId);
+    if (!attemptToDelete) {
+      return;
+    }
+    commitWriteState(() => nextState);
+    failedSaves.delete(attemptToDelete.id);
+    if (requiresRepositoryDelete) {
+      enqueueDelete(attemptToDelete);
+    } else {
+      syncPendingState(repository.durable);
+    }
+  };
 
   return {
-    attempts: writeState.attempts,
-    feedbackByQuestion: writeState.feedbackByQuestion,
-    attemptsHydrated,
-    isAttemptsPersisted:
-      durable && storageStatus !== "read-failed" && pendingCount === 0,
-    storageStatus,
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    mount() {
+      mounted = true;
+      retryLoad();
+    },
+    unmount() {
+      mounted = false;
+      loadGeneration += 1;
+    },
+    whenIdle: async () => {
+      await loadPromise;
+      await saveQueue;
+    },
     recordAttempt,
     retryAttempt,
     retryAllFailed,
     retryLoad,
     undoAttempt,
+  };
+}
+
+export function useAttemptProgressPersistence(): AttemptProgressPersistence {
+  const [controller] = useState(() =>
+    createAttemptProgressController(getDepthRepository()),
+  );
+  const [snapshot, setSnapshot] = useState<AttemptProgressSnapshot>(() =>
+    controller.getSnapshot(),
+  );
+
+  useEffect(() => {
+    const unsubscribe = controller.subscribe(setSnapshot);
+    controller.mount();
+    return () => {
+      unsubscribe();
+      controller.unmount();
+    };
+  }, [controller]);
+
+  return {
+    attempts: snapshot.attempts,
+    feedbackByQuestion: snapshot.feedbackByQuestion,
+    attemptsHydrated: snapshot.attemptsHydrated,
+    isAttemptsPersisted: snapshot.isAttemptsPersisted,
+    storageStatus: snapshot.storageStatus,
+    recordAttempt: controller.recordAttempt,
+    retryAttempt: controller.retryAttempt,
+    retryAllFailed: controller.retryAllFailed,
+    retryLoad: controller.retryLoad,
+    undoAttempt: controller.undoAttempt,
   };
 }

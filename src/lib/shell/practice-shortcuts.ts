@@ -40,8 +40,26 @@ const KEY_TO_OUTCOME: Readonly<Record<string, AttemptOutcome>> = {
   "4": "confident_and_optimal",
 };
 
+const NATIVE_INTERACTIVE_CONTROL_SELECTOR =
+  'button, a[href], summary, .react-flow__node, .react-flow [role="group"][tabindex]:not([tabindex="-1"]), [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="separator"]';
+
+function isElementLike(target: EventTarget | null): target is HTMLElement {
+  if (!target || typeof target !== "object") {
+    return false;
+  }
+  if (typeof HTMLElement !== "undefined") {
+    return target instanceof HTMLElement;
+  }
+  return (
+    "tagName" in target &&
+    typeof (target as { tagName: unknown }).tagName === "string" &&
+    "closest" in target &&
+    typeof (target as { closest: unknown }).closest === "function"
+  );
+}
+
 export function isEditableTargetElement(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
+  if (!isElementLike(target)) {
     return false;
   }
   const tagName = target.tagName;
@@ -55,17 +73,13 @@ export function isEditableTargetElement(target: EventTarget | null): boolean {
 }
 
 export function isNativeInteractiveControl(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
+  if (!isElementLike(target)) {
     return false;
   }
   if (isEditableTargetElement(target)) {
     return true;
   }
-  return Boolean(
-    target.closest(
-      'button, a[href], summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="separator"]',
-    ),
-  );
+  return Boolean(target.closest(NATIVE_INTERACTIVE_CONTROL_SELECTOR));
 }
 
 export function resolvePracticeShortcut(

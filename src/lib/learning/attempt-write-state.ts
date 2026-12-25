@@ -134,7 +134,7 @@ export function failSaveAttempt(
 ): AttemptWriteState {
   const feedbackByQuestion = new Map(state.feedbackByQuestion);
   const current = feedbackByQuestion.get(attempt.questionId);
-  if (current && current.attempt.id !== attempt.id && current.status !== "failed") {
+  if (current && current.attempt.id !== attempt.id) {
     return state;
   }
 
@@ -203,7 +203,15 @@ export function completeUndoAttempt(
   attemptId: string,
   durable: boolean,
 ): AttemptWriteState {
-  return completeOperation(state, attemptId, "undo", "undone", durable);
+  const nextState = completeOperation(state, attemptId, "undo", "undone", durable);
+  const attempts = nextState.attempts.filter((record) => record.id !== attemptId);
+  if (attempts.length === nextState.attempts.length) {
+    return nextState;
+  }
+  return {
+    ...nextState,
+    attempts,
+  };
 }
 
 export function failUndoAttempt(
@@ -211,6 +219,15 @@ export function failUndoAttempt(
   attempt: AttemptRecord,
   message: string = DEFAULT_UNDO_FAILURE_MESSAGE,
 ): AttemptWriteState {
+  const attempts = sanitizeAttemptRecords([...state.attempts, attempt]);
+  const current = state.feedbackByQuestion.get(attempt.questionId);
+  if (current && current.attempt.id !== attempt.id) {
+    return {
+      ...state,
+      attempts,
+    };
+  }
+
   const feedbackByQuestion = new Map(state.feedbackByQuestion);
   feedbackByQuestion.set(attempt.questionId, {
     status: "failed",
@@ -220,7 +237,7 @@ export function failUndoAttempt(
   });
 
   return {
-    attempts: sanitizeAttemptRecords([...state.attempts, attempt]),
+    attempts,
     feedbackByQuestion,
   };
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isNativeInteractiveControl,
   resolvePracticeShortcut,
   type PracticeShortcutContext,
 } from "@/lib/shell/practice-shortcuts";
@@ -102,6 +103,45 @@ describe("contextual practice shortcuts", () => {
         panelKind: "today",
       }),
     ).toBeNull();
+  });
+
+  it("treats focused React Flow canvas nodes as interactive controls so Enter does not launch LeetCode", () => {
+    const createMockElement = (
+      tagName: string,
+      matchedSelectors: readonly string[],
+    ): EventTarget =>
+      ({
+        tagName,
+        isContentEditable: false,
+        closest(selector: string) {
+          const parts = selector.split(",").map((part) => part.trim());
+          return parts.some((part) => matchedSelectors.includes(part))
+            ? ({} as Element)
+            : null;
+        },
+      }) as unknown as EventTarget;
+
+    const reactFlowNode = createMockElement("DIV", [".react-flow__node"]);
+    const drawerSection = createMockElement("SECTION", []);
+    const nativeButton = createMockElement("BUTTON", ["button"]);
+
+    expect(isNativeInteractiveControl(reactFlowNode)).toBe(true);
+    expect(isNativeInteractiveControl(nativeButton)).toBe(true);
+    expect(isNativeInteractiveControl(drawerSection)).toBe(false);
+
+    expect(
+      resolvePracticeShortcut(makeEvent("Enter"), {
+        ...subtopicContext,
+        isNativeControlTarget: isNativeInteractiveControl(reactFlowNode),
+      }),
+    ).toBeNull();
+
+    expect(
+      resolvePracticeShortcut(makeEvent("Enter"), {
+        ...subtopicContext,
+        isNativeControlTarget: isNativeInteractiveControl(drawerSection),
+      }),
+    ).toEqual({ kind: "open-leetcode" });
   });
 
   it("maps J and K to next and previous navigation in subtopic and Today contexts", () => {

@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 import { MAX_ROADMAP_ZOOM, MIN_ROADMAP_ZOOM } from "@/lib/roadmap/semantic-zoom";
 import { MemoryDepthRepository } from "@/lib/storage/repository";
 import {
+  createRoadmapViewportPersistenceController,
+  type RoadmapViewportRepositoryPort,
+} from "@/lib/storage/use-roadmap-viewport-persistence";
+import {
   sanitizeCanvasViewport,
   sanitizeRoadmapViewportState,
   upsertViewportForMode,
+  type RoadmapViewportState,
 } from "@/lib/storage/viewport";
 
 describe("roadmap viewport storage", () => {
@@ -82,5 +87,88 @@ describe("roadmap viewport storage", () => {
 
     const restored = await repository.getViewportState();
     expect(restored).toEqual(saved);
+  });
+
+  it("recovers isViewportPersisted to true when saving via resetViewport after an initial read failure", async () => {
+    let savedState: RoadmapViewportState | null = null;
+    const repository: RoadmapViewportRepositoryPort = {
+      durable: true,
+      async getViewportState() {
+        throw new Error("Transient IndexedDB read failure");
+      },
+      async saveViewportState(state) {
+        savedState = state;
+      },
+    };
+
+    const controller = createRoadmapViewportPersistenceController(
+      repository,
+      (state) => state,
+    );
+    controller.mount();
+    await controller.whenIdle();
+
+    expect(controller.getSnapshot().viewportHydrated).toBe(true);
+    expect(controller.getSnapshot().storageStatus).toBe("read-failed");
+    expect(controller.getSnapshot().isViewportPersisted).toBe(false);
+
+    // Recovering via resetViewport triggers a durable save and must report persisted
+    controller.resetViewport();
+    await controller.whenIdle();
+
+    expect(savedState).not.toBeNull();
+    expect(controller.getSnapshot().storageStatus).toBe("ready");
+    expect(controller.getSnapshot().isViewportPersisted).toBe(true);
+  });
+
+  it("marks isViewportPersisted true on successful save even before initial load settles, while keeping memory-only false", async () => {
+    let resolveLoad!: (value: RoadmapViewportState | null) => void;
+    let saveDone!: () => void;
+    const saveSettled = new Promise<void>((resolve) => {
+      saveDone = resolve;
+    });
+    const durableRepo: RoadmapViewportRepositoryPort = {
+      durable: true,
+      getViewportState: () =>
+        new Promise<RoadmapViewportState | null>((resolve) => {
+          resolveLoad = resolve;
+        }),
+      saveViewportState: async () => {
+        saveDone();
+      },
+    };
+
+    const durableController = createRoadmapViewportPersistenceController(
+      durableRepo,
+      (state) => state,
+    );
+    durableController.mount();
+    durableController.resetViewport();
+    await saveSettled;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(durableController.getSnapshot().storageStatus).toBe("ready");
+    expect(durableController.getSnapshot().isViewportPersisted).toBe(true);
+    resolveLoad(upsertViewportForMode(null, "dependency", { x: 50, y: 80, zoom: 1 }));
+    await durableController.whenIdle();
+    expect(durableController.getSnapshot().savedViewportState?.viewports).toEqual({});
+    expect(durableController.getSnapshot().viewportHydrated).toBe(true);
+
+    const memoryRepo: RoadmapViewportRepositoryPort = {
+      durable: false,
+      getViewportState: async () => {
+        throw new Error("Read failed");
+      },
+      saveViewportState: async () => {},
+    };
+    const memoryController = createRoadmapViewportPersistenceController(
+      memoryRepo,
+      (state) => state,
+    );
+    memoryController.mount();
+    await memoryController.whenIdle();
+    memoryController.resetViewport();
+    await memoryController.whenIdle();
+    expect(memoryController.getSnapshot().storageStatus).toBe("memory-only");
+    expect(memoryController.getSnapshot().isViewportPersisted).toBe(false);
   });
 });

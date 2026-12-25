@@ -204,7 +204,7 @@ export function createShellPreferencesController(
             // Keep defaults and any user changes if preferences cannot be read.
           }
 
-          if (pendingPersist) {
+          while (pendingPersist) {
             pendingPersist = false;
             await persistCurrent();
           }

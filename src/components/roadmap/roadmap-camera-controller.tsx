@@ -28,12 +28,15 @@ import {
 import {
   areViewportsEqual,
   BUTTON_PAN_STEP_PX,
+  computeCenteredNodeViewport,
   computeInitialFocusViewport,
   computePannedViewport,
   computeSteppedZoom,
   DETAIL_FOCUS_ZOOM,
   getSemanticZoomScale,
+  isInitialCameraFramingReady,
   KEYBOARD_PAN_STEP_PX,
+  resolveBranchCameraStep,
   type CanvasViewport,
   type CurrentTopicTarget,
   type PanDirection,
@@ -46,6 +49,7 @@ import { RoadmapNavigationControls } from "./roadmap-navigation-controls";
 export interface BranchCameraRequest {
   seq: number;
   mode: RoadmapViewMode;
+  topicId: string;
   anchorNodeId: string;
   action: "expand" | "collapse";
   ensureDetailZoom?: boolean;
@@ -99,6 +103,8 @@ interface RoadmapCameraControllerProps {
   activeLayout: RoadmapLayoutResult;
   currentTopicTarget: CurrentTopicTarget | null;
   branchCameraRequest: BranchCameraRequest | null;
+  expandedTopicIds: ReadonlySet<string>;
+  attemptsHydrated: boolean;
   isModalOpen?: boolean;
   minimapVisible: boolean;
   isFocusModeActive: boolean;
@@ -117,6 +123,8 @@ export function RoadmapCameraController({
   activeLayout,
   currentTopicTarget,
   branchCameraRequest,
+  expandedTopicIds,
+  attemptsHydrated,
   isModalOpen = false,
   minimapVisible,
   isFocusModeActive,
@@ -137,6 +145,7 @@ export function RoadmapCameraController({
   const didApplyInitialViewportRef = useRef(false);
   const previousViewModeRef = useRef<RoadmapViewMode>(viewMode);
   const handledSeqRef = useRef<number>(0);
+  const zoomedInForSeqRef = useRef<number>(0);
   const pendingPanTargetRef = useRef<CanvasViewport | null>(null);
   const panSeqRef = useRef(0);
 
@@ -240,12 +249,16 @@ export function RoadmapCameraController({
   // Initial viewport setup: restore persisted IndexedDB viewport if present,
   // otherwise frame the recommended topic and its direct neighbors at readable detail scale.
   useEffect(() => {
-    if (!viewportHydrated || didApplyInitialViewportRef.current) {
-      return;
-    }
-
     const savedViewport = savedViewportState?.viewports[viewMode];
-    if (!savedViewport && !nodesInitialized) {
+    if (
+      didApplyInitialViewportRef.current ||
+      !isInitialCameraFramingReady({
+        viewportHydrated,
+        attemptsHydrated,
+        hasSavedViewport: Boolean(savedViewport),
+        nodesInitialized,
+      })
+    ) {
       return;
     }
 
@@ -274,6 +287,7 @@ export function RoadmapCameraController({
 
     return () => cancelAnimationFrame(frameId);
   }, [
+    attemptsHydrated,
     canPersistViewportRef,
     computeFocusViewport,
     fitView,
@@ -340,12 +354,10 @@ export function RoadmapCameraController({
     if (!branchCameraRequest || branchCameraRequest.mode !== viewMode) {
       return;
     }
-    if (branchCameraRequest.seq <= handledSeqRef.current) {
-      return;
-    }
 
     const {
       seq,
+      topicId,
       anchorNodeId,
       action,
       ensureDetailZoom = false,
@@ -353,52 +365,85 @@ export function RoadmapCameraController({
       previousParentPosition,
       previousViewport,
     } = branchCameraRequest;
-    const anchorNode = activeLayout.nodes.find((node) => node.id === anchorNodeId);
-    if (!anchorNode) {
-      return;
-    }
-
-    if (action === "expand" && ensureDetailZoom && scale === "overview") {
-      handledSeqRef.current = seq;
-      pendingPanTargetRef.current = null;
-
-      const frameId = requestAnimationFrame(() => {
-        const parentWidth = anchorNode.initialWidth ?? TOPIC_NODE_WIDTH;
-        const parentHeight = anchorNode.initialHeight ?? TOPIC_NODE_HEIGHT;
-        const duration = prefersReducedMotion ? 0 : 200;
-        commitAfterCameraMove(
-          viewMode,
-          setCenter(
-            anchorNode.position.x + parentWidth / 2,
-            anchorNode.position.y + parentHeight / 2,
-            { zoom: DETAIL_FOCUS_ZOOM, duration },
-          ),
-        );
-        maybeRestoreToggleFocus(anchorNodeId, restoreToggleFocus);
-      });
-
-      return () => cancelAnimationFrame(frameId);
-    }
 
     const branchSubtopics = activeLayout.nodes.filter(
       (node) => isSubtopicFlowNode(node) && node.data.parentNodeId === anchorNodeId,
     );
 
-    if (action === "expand" && branchSubtopics.length === 0) {
-      return;
-    }
-    if (action === "collapse" && branchSubtopics.length > 0) {
+    const step = resolveBranchCameraStep({
+      action,
+      seq,
+      handledSeq: handledSeqRef.current,
+      zoomedInForSeq: zoomedInForSeqRef.current,
+      ensureDetailZoom,
+      scale,
+      isTopicExpanded: expandedTopicIds.has(topicId),
+      branchSubtopicCount: branchSubtopics.length,
+    });
+
+    if (step.kind === "ignore" || step.kind === "wait-for-layout") {
       return;
     }
 
-    handledSeqRef.current = seq;
-    pendingPanTargetRef.current = null;
+    if (step.kind === "cancel-stale") {
+      handledSeqRef.current = seq;
+      return;
+    }
+
+    const anchorNode = activeLayout.nodes.find((node) => node.id === anchorNodeId);
+    if (!anchorNode) {
+      return;
+    }
+
+    if (step.kind === "zoom-in-for-expand") {
+      const frameId = requestAnimationFrame(() => {
+        if (zoomedInForSeqRef.current === seq || handledSeqRef.current >= seq) {
+          return;
+        }
+        zoomedInForSeqRef.current = seq;
+        pendingPanTargetRef.current = null;
+        const parentWidth = anchorNode.initialWidth ?? TOPIC_NODE_WIDTH;
+        const parentHeight = anchorNode.initialHeight ?? TOPIC_NODE_HEIGHT;
+        const duration = prefersReducedMotion ? 0 : 200;
+        void setCenter(
+          anchorNode.position.x + parentWidth / 2,
+          anchorNode.position.y + parentHeight / 2,
+          { zoom: step.targetZoom, duration },
+        );
+      });
+
+      return () => cancelAnimationFrame(frameId);
+    }
 
     const frameId = requestAnimationFrame(() => {
-      const currentViewport = previousViewport ?? getViewport();
-      const prevParentPos = previousParentPosition ?? anchorNode.position;
+      if (handledSeqRef.current >= seq) {
+        return;
+      }
+      handledSeqRef.current = seq;
+      pendingPanTargetRef.current = null;
+
       const parentWidth = anchorNode.initialWidth ?? TOPIC_NODE_WIDTH;
       const parentHeight = anchorNode.initialHeight ?? TOPIC_NODE_HEIGHT;
+      const canvasRect = canvasRef.current?.getBoundingClientRect();
+      const canvasSize = {
+        width: canvasRect?.width ?? 0,
+        height: canvasRect?.height ?? 0,
+      };
+
+      const currentViewport = step.fromOverviewZoomIn
+        ? canvasSize.width > 0 && canvasSize.height > 0
+          ? computeCenteredNodeViewport({
+              nodePosition: anchorNode.position,
+              nodeWidth: parentWidth,
+              nodeHeight: parentHeight,
+              zoom: DETAIL_FOCUS_ZOOM,
+              canvasSize,
+            })
+          : getViewport()
+        : (previousViewport ?? getViewport());
+      const prevParentPos = step.fromOverviewZoomIn
+        ? anchorNode.position
+        : (previousParentPosition ?? anchorNode.position);
 
       const branchBounds: GraphRectBounds = {
         minX: anchorNode.position.x,
@@ -418,20 +463,19 @@ export function RoadmapCameraController({
         }
       }
 
-      const canvasRect = canvasRef.current?.getBoundingClientRect();
       const { viewport: targetViewport, didPan: didPanToReveal } =
         computeBranchRevealViewport({
           viewport: currentViewport,
           previousParentPosition: prevParentPos,
           nextParentPosition: anchorNode.position,
           branchBounds,
-          canvasSize: {
-            width: canvasRect?.width ?? 0,
-            height: canvasRect?.height ?? 0,
-          },
+          canvasSize,
         });
 
-      const duration = didPanToReveal && !prefersReducedMotion ? 200 : 0;
+      const duration =
+        (didPanToReveal || step.fromOverviewZoomIn) && !prefersReducedMotion
+          ? 200
+          : 0;
 
       if (areViewportsEqual(getViewport(), targetViewport)) {
         if (canPersistViewportRef.current) {
@@ -456,6 +500,7 @@ export function RoadmapCameraController({
     canvasRef,
     commitAfterCameraMove,
     commitViewport,
+    expandedTopicIds,
     getViewport,
     prefersReducedMotion,
     scale,

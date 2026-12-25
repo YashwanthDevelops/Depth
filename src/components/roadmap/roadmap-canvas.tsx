@@ -69,6 +69,7 @@ import {
   MIN_ROADMAP_ZOOM,
   resolveCurrentTopicTargetNode,
   resolveEffectiveExpandedTopicIds,
+  resolveSelectedPathEdgeIds,
   type CanvasViewport,
   type SemanticZoomScale,
 } from "@/lib/roadmap/semantic-zoom";
@@ -183,6 +184,13 @@ function getFlowNodeStudyStepId(node: RoadmapFlowNode): string | null {
     return node.data.parentNodeId;
   }
   return null;
+}
+
+function doesSubtopicNodeMatchSubtopicId(
+  nodeId: string,
+  subtopicId: string,
+): boolean {
+  return nodeId === subtopicId || nodeId.endsWith(`--${subtopicId}`);
 }
 
 type ActiveExpansionContext =
@@ -549,20 +557,51 @@ export function RoadmapCanvas({
   const activeLayout =
     viewMode === "dependency" ? activeDependencyLayout : activeStudyPathLayout;
 
+  const stepTopicIdByStepId = useMemo(
+    () => new Map(studyPath.steps.map((step) => [step.id, step.topicId])),
+    [studyPath.steps],
+  );
+
+  const effectiveSelectedStepId =
+    selectedTopicId &&
+    selectedStepId &&
+    stepTopicIdByStepId.get(selectedStepId) === selectedTopicId
+      ? selectedStepId
+      : null;
+
+  useEffect(() => {
+    if (
+      selectedStepId !== null &&
+      (!selectedTopicId || stepTopicIdByStepId.get(selectedStepId) !== selectedTopicId)
+    ) {
+      setSelectedStepId(null);
+    }
+  }, [selectedStepId, selectedTopicId, stepTopicIdByStepId]);
+
+  useEffect(() => {
+    if (
+      selectedSubtopicNodeId !== null &&
+      (!selectedSubtopicId ||
+        !doesSubtopicNodeMatchSubtopicId(selectedSubtopicNodeId, selectedSubtopicId))
+    ) {
+      setSelectedSubtopicNodeId(null);
+    }
+  }, [selectedSubtopicId, selectedSubtopicNodeId]);
+
   const currentTopicTarget = useMemo(
     () =>
       resolveCurrentTopicTargetNode(activeLayout.nodes, {
         viewMode,
         selectedTopicId,
-        selectedStepId,
+        selectedStepId: effectiveSelectedStepId,
         recommendedTopicId,
         recommendedStepId,
       }),
     [
       activeLayout.nodes,
+      effectiveSelectedStepId,
       recommendedStepId,
       recommendedTopicId,
-      selectedStepId,
       selectedTopicId,
       viewMode,
     ],
@@ -715,65 +754,31 @@ export function RoadmapCanvas({
     ],
   );
 
-  const selectedPathEdgeIds = useMemo<ReadonlySet<string>>(() => {
-    if (!selectedTopicId) {
-      return new Set<string>();
-    }
-
-    const highlighted = new Set<string>();
-    const activeParentIds = new Set<string>();
-
-    if (viewMode === "dependency") {
-      activeParentIds.add(selectedTopicId);
-      const trace = traceTopicPrerequisites(selectedTopicId, prerequisiteEdges);
-      for (const id of trace.tracedEdgeIds) {
-        highlighted.add(id);
-      }
-    } else {
-      if (selectedStepId) {
-        activeParentIds.add(selectedStepId);
-      } else {
-        for (const node of activeLayout.nodes) {
-          if (isStudyStepFlowNode(node) && node.data.step.topicId === selectedTopicId) {
-            activeParentIds.add(node.id);
-          }
-        }
-      }
-      for (const stepId of activeParentIds) {
-        const trace = traceStudyPathStep(stepId, studyPath.edges);
-        for (const id of trace.tracedEdgeIds) {
-          highlighted.add(id);
-        }
-      }
-    }
-
-    for (const edge of activeLayout.edges) {
-      const edgeKind = edge.data?.edgeKind;
-      if (edgeKind === "subtopic-branch" && activeParentIds.has(edge.source)) {
-        if (!selectedSubtopicId || edge.target === selectedSubtopicNodeId) {
-          highlighted.add(edge.id);
-        }
-      } else if (
-        edgeKind === "internal-study-path" &&
-        activeParentIds.has(subtopicParentById.get(edge.source) ?? "")
-      ) {
-        highlighted.add(edge.id);
-      }
-    }
-
-    return highlighted;
-  }, [
-    activeLayout.edges,
-    activeLayout.nodes,
-    prerequisiteEdges,
-    selectedStepId,
-    selectedSubtopicId,
-    selectedSubtopicNodeId,
-    selectedTopicId,
-    studyPath.edges,
-    subtopicParentById,
-    viewMode,
-  ]);
+  const selectedPathEdgeIds = useMemo<ReadonlySet<string>>(
+    () =>
+      resolveSelectedPathEdgeIds({
+        viewMode,
+        nodes: activeLayout.nodes,
+        edges: activeLayout.edges,
+        prerequisiteEdges,
+        studyPathEdges: studyPath.edges,
+        selectedTopicId,
+        selectedStepId: effectiveSelectedStepId,
+        selectedSubtopicId,
+        selectedSubtopicNodeId,
+      }),
+    [
+      activeLayout.edges,
+      activeLayout.nodes,
+      effectiveSelectedStepId,
+      prerequisiteEdges,
+      selectedSubtopicId,
+      selectedSubtopicNodeId,
+      selectedTopicId,
+      studyPath.edges,
+      viewMode,
+    ],
+  );
 
   const edges = useMemo<RoadmapFlowEdge[]>(
     () =>
@@ -869,6 +874,7 @@ export function RoadmapCanvas({
       setBranchCameraRequest({
         seq,
         mode: viewMode,
+        topicId,
         anchorNodeId,
         action: willExpand ? "expand" : "collapse",
         ensureDetailZoom: willExpand && zoomScale === "overview",
@@ -1251,6 +1257,8 @@ export function RoadmapCanvas({
               activeLayout={activeLayout}
               currentTopicTarget={currentTopicTarget}
               branchCameraRequest={branchCameraRequest}
+              expandedTopicIds={expandedTopicIds}
+              attemptsHydrated={attemptsHydrated}
               isModalOpen={isModalOpen}
               minimapVisible={minimapVisible}
               isFocusModeActive={isFocusModeActive}

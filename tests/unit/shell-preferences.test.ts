@@ -280,4 +280,72 @@ describe("shell preferences storage", () => {
     });
     expect(second).toEqual(first);
   });
+
+  it("flushes a second preference edit made while the pre-hydration flush write is in flight", async () => {
+    let resolveLoad!: (value: ShellPreferences | null) => void;
+    const resolveSaves: Array<() => void> = [];
+    const savedWrites: ShellPreferences[] = [];
+    const repository: ShellPreferencesRepositoryPort = {
+      getShellPreferences: () =>
+        new Promise<ShellPreferences | null>((resolve) => {
+          resolveLoad = resolve;
+        }),
+      saveShellPreferences: (preferences) => {
+        savedWrites.push(preferences);
+        return new Promise<void>((resolve) => {
+          resolveSaves.push(resolve);
+        });
+      },
+    };
+
+    const controller = createShellPreferencesController(repository);
+    const hydrationPromise = controller.hydrate();
+
+    // First edit before hydration resolves
+    controller.setMinimapVisible(true);
+    expect(savedWrites).toHaveLength(0);
+
+    // Hydration read resolves -> starts pre-hydration flush write #1
+    resolveLoad(
+      createShellPreferences(
+        { railExpanded: false, rightPanelWidth: 420, minimapVisible: false },
+        "2026-12-25T10:00:00.000Z",
+      ),
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(savedWrites).toHaveLength(1);
+    expect(savedWrites[0]).toMatchObject({
+      railExpanded: false,
+      rightPanelWidth: 420,
+      minimapVisible: true,
+    });
+    expect(controller.getSnapshot().hydrated).toBe(false);
+
+    // Second edit arrives while flush write #1 is still pending
+    controller.setRailExpanded(true);
+    expect(savedWrites).toHaveLength(1);
+
+    // Resolve flush write #1 -> must immediately start flush write #2 with the second edit
+    resolveSaves[0]!();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(savedWrites).toHaveLength(2);
+    expect(savedWrites[1]).toMatchObject({
+      railExpanded: true,
+      rightPanelWidth: 420,
+      minimapVisible: true,
+    });
+    expect(controller.getSnapshot().hydrated).toBe(false);
+
+    // Resolve flush write #2 -> hydration completes
+    resolveSaves[1]!();
+    const snapshot = await hydrationPromise;
+    expect(snapshot).toEqual({
+      railExpanded: true,
+      rightPanelWidth: 420,
+      minimapVisible: true,
+      hydrated: true,
+    });
+  });
 });

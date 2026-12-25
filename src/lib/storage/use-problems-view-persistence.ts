@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   createProblemsViewState,
   sanitizeProblemsViewState,
@@ -10,12 +10,21 @@ import {
   type ProblemsSortState,
 } from "@/lib/curriculum/problems-filter";
 import type { TopicDetail } from "@/lib/curriculum/types";
-import { getDepthRepository } from "@/lib/storage/repository";
+import { getDepthRepository, type DepthRepository } from "@/lib/storage/repository";
 
-export interface ProblemsViewPersistence {
+export type ProblemsViewRepositoryPort = Pick<
+  DepthRepository,
+  "getProblemsViewState" | "saveProblemsViewState"
+>;
+
+export interface ProblemsViewPersistenceSnapshot {
   filters: ProblemsFilterState;
   sort: ProblemsSortState;
   hydrated: boolean;
+}
+
+export interface ProblemsViewPersistence
+  extends ProblemsViewPersistenceSnapshot {
   setFilters: (
     next:
       | ProblemsFilterState
@@ -28,70 +37,134 @@ export interface ProblemsViewPersistence {
   ) => void;
 }
 
-export function useProblemsViewPersistence(topics: readonly TopicDetail[]): ProblemsViewPersistence {
-  const [filters, setFiltersState] = useState<ProblemsFilterState>(
-    DEFAULT_PROBLEMS_FILTER_STATE,
-  );
-  const [sort, setSortState] = useState<ProblemsSortState>(
-    DEFAULT_PROBLEMS_SORT_STATE,
-  );
-  const [hydrated, setHydrated] = useState(false);
+export interface ProblemsViewPersistenceController {
+  getSnapshot(): ProblemsViewPersistenceSnapshot;
+  hydrate(): Promise<ProblemsViewPersistenceSnapshot>;
+  setFilters(
+    next:
+      | ProblemsFilterState
+      | ((previous: ProblemsFilterState) => ProblemsFilterState),
+  ): ProblemsViewPersistenceSnapshot;
+  setSort(
+    next:
+      | ProblemsSortState
+      | ((previous: ProblemsSortState) => ProblemsSortState),
+  ): ProblemsViewPersistenceSnapshot;
+}
 
-  const filtersRef = useRef(filters);
-  const sortRef = useRef(sort);
-  const userChangedFiltersRef = useRef(false);
-  const userChangedSortRef = useRef(false);
+export function createProblemsViewPersistenceController(
+  repository: ProblemsViewRepositoryPort,
+  topics: readonly TopicDetail[],
+): ProblemsViewPersistenceController {
+  let state: ProblemsViewPersistenceSnapshot = {
+    filters: DEFAULT_PROBLEMS_FILTER_STATE,
+    sort: DEFAULT_PROBLEMS_SORT_STATE,
+    hydrated: false,
+  };
 
-  const persistCurrent = useCallback(() => {
-    const repository = getDepthRepository();
-    void repository
+  let dirtyFilters = false;
+  let dirtySort = false;
+  let pendingPersist = false;
+  let hydratePromise: Promise<ProblemsViewPersistenceSnapshot> | null = null;
+
+  const getSnapshot = (): ProblemsViewPersistenceSnapshot => ({
+    filters: state.filters,
+    sort: state.sort,
+    hydrated: state.hydrated,
+  });
+
+  const persistCurrent = (): Promise<void> =>
+    repository
       .saveProblemsViewState(
         createProblemsViewState({
-          filters: filtersRef.current,
-          sort: sortRef.current,
+          filters: state.filters,
+          sort: state.sort,
         }),
       )
       .catch(() => {
         // Non-fatal: active session retains current filters and sort order.
       });
-  }, []);
+
+  const schedulePersist = () => {
+    if (state.hydrated) {
+      void persistCurrent();
+    } else {
+      pendingPersist = true;
+    }
+  };
+
+  return {
+    getSnapshot,
+
+    hydrate() {
+      if (!hydratePromise) {
+        hydratePromise = (async () => {
+          try {
+            const loaded = await repository.getProblemsViewState();
+            const saved = sanitizeProblemsViewState(loaded, topics);
+            if (saved) {
+              state = {
+                ...state,
+                filters: dirtyFilters ? state.filters : saved.filters,
+                sort: dirtySort ? state.sort : saved.sort,
+              };
+            }
+          } catch {
+            // Keep defaults and any dirty user edits if saved filters cannot be read.
+          }
+
+          while (pendingPersist) {
+            pendingPersist = false;
+            await persistCurrent();
+          }
+          state = { ...state, hydrated: true };
+          return getSnapshot();
+        })();
+      }
+      return hydratePromise;
+    },
+
+    setFilters(next) {
+      dirtyFilters = true;
+      const resolved =
+        typeof next === "function" ? next(state.filters) : next;
+      state = { ...state, filters: resolved };
+      schedulePersist();
+      return getSnapshot();
+    },
+
+    setSort(next) {
+      dirtySort = true;
+      const resolved = typeof next === "function" ? next(state.sort) : next;
+      state = { ...state, sort: resolved };
+      schedulePersist();
+      return getSnapshot();
+    },
+  };
+}
+
+export function useProblemsViewPersistence(
+  topics: readonly TopicDetail[],
+): ProblemsViewPersistence {
+  const [controller] = useState(() =>
+    createProblemsViewPersistenceController(getDepthRepository(), topics),
+  );
+  const [snapshot, setSnapshot] = useState<ProblemsViewPersistenceSnapshot>(
+    () => controller.getSnapshot(),
+  );
 
   useEffect(() => {
     let cancelled = false;
-    const repository = getDepthRepository();
-
-    void repository
-      .getProblemsViewState()
-      .then((state) => {
-        const saved = sanitizeProblemsViewState(state, topics);
-        if (cancelled || !saved) {
-          return;
-        }
-        if (!userChangedFiltersRef.current) {
-          filtersRef.current = saved.filters;
-          setFiltersState(saved.filters);
-        }
-        if (!userChangedSortRef.current) {
-          sortRef.current = saved.sort;
-          setSortState(saved.sort);
-        }
-        if (userChangedFiltersRef.current || userChangedSortRef.current) {
-          persistCurrent();
-        }
-      })
-      .catch(() => {
-        // Keep defaults if saved filters cannot be read.
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setHydrated(true);
-        }
-      });
+    void controller.hydrate().then((nextSnapshot) => {
+      if (!cancelled) {
+        setSnapshot(nextSnapshot);
+      }
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [persistCurrent, topics]);
+  }, [controller]);
 
   const setFilters = useCallback(
     (
@@ -99,14 +172,9 @@ export function useProblemsViewPersistence(topics: readonly TopicDetail[]): Prob
         | ProblemsFilterState
         | ((previous: ProblemsFilterState) => ProblemsFilterState),
     ) => {
-      userChangedFiltersRef.current = true;
-      const resolved =
-        typeof next === "function" ? next(filtersRef.current) : next;
-      filtersRef.current = resolved;
-      setFiltersState(resolved);
-      persistCurrent();
+      setSnapshot(controller.setFilters(next));
     },
-    [persistCurrent],
+    [controller],
   );
 
   const setSort = useCallback(
@@ -115,20 +183,15 @@ export function useProblemsViewPersistence(topics: readonly TopicDetail[]): Prob
         | ProblemsSortState
         | ((previous: ProblemsSortState) => ProblemsSortState),
     ) => {
-      userChangedSortRef.current = true;
-      const resolved =
-        typeof next === "function" ? next(sortRef.current) : next;
-      sortRef.current = resolved;
-      setSortState(resolved);
-      persistCurrent();
+      setSnapshot(controller.setSort(next));
     },
-    [persistCurrent],
+    [controller],
   );
 
   return {
-    filters,
-    sort,
-    hydrated,
+    filters: snapshot.filters,
+    sort: snapshot.sort,
+    hydrated: snapshot.hydrated,
     setFilters,
     setSort,
   };

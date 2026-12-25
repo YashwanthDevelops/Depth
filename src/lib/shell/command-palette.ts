@@ -68,6 +68,7 @@ export interface GlobalShortcutContext {
   isRightPanelCollapsed: boolean;
   hasClosableContextPanel: boolean;
   isFocusModeActive?: boolean;
+  hasOpenNativePopover?: boolean;
 }
 
 export type GlobalShortcutAction =
@@ -438,11 +439,35 @@ export function moveCommandPaletteIndex(
   return (currentIndex - 1 + itemCount) % itemCount;
 }
 
+export function hasOpenNativePopover(
+  root: Pick<Document, "querySelector"> | null =
+    typeof document !== "undefined" ? document : null,
+): boolean {
+  if (!root) {
+    return false;
+  }
+  try {
+    return root.querySelector(":popover-open") !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function resolveGlobalShortcut(
   event: ShortcutKeyEventLike,
   context: GlobalShortcutContext,
 ): GlobalShortcutAction | null {
   if (event.defaultPrevented || event.isComposing || event.repeat) {
+    return null;
+  }
+
+  if (
+    event.key === "Escape" &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    context.hasOpenNativePopover
+  ) {
     return null;
   }
 

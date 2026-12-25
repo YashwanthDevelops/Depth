@@ -8,13 +8,17 @@ import {
   EMPTY_QUESTION_PROGRESS,
   type CurriculumProgress,
 } from "@/lib/learning/attempts";
-import type { FocusReturnTarget } from "@/lib/shell/context-panel";
+import type {
+  FocusReturnTarget,
+  TopicPanelFocusReturnTarget,
+} from "@/lib/shell/context-panel";
 import {
   AttemptOutcomeBadge,
   DifficultyBadge,
   formatTopicNumber,
   PriorReviewBadge,
   QuestionDependencyCue,
+  QuestionStatusIcon,
 } from "@/components/curriculum/curriculum-badges";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -24,8 +28,8 @@ interface TopicDetailPanelProps {
   prerequisiteTopics: TopicDetail[];
   topicById: ReadonlyMap<string, TopicDetail>;
   progress: CurriculumProgress;
-  focusSubtopicTriggerId?: string | null;
-  onFocusSubtopicTriggerRestored?: () => void;
+  pendingFocusTarget?: TopicPanelFocusReturnTarget | null;
+  onFocusTargetRestored?: () => void;
   onSelectSubtopic: (
     topicId: string,
     subtopicId: string,
@@ -40,8 +44,8 @@ export function TopicDetailPanel({
   prerequisiteTopics,
   topicById,
   progress,
-  focusSubtopicTriggerId,
-  onFocusSubtopicTriggerRestored,
+  pendingFocusTarget,
+  onFocusTargetRestored,
   onSelectSubtopic,
   onCollapsePanel,
   onClose,
@@ -53,19 +57,42 @@ export function TopicDetailPanel({
   const questionProgressById = progress.byQuestion;
   const formattedNumber = formatTopicNumber(topic.number);
   const panelRef = useRef<HTMLElement | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!focusSubtopicTriggerId || !panelRef.current) {
+    if (!pendingFocusTarget || !panelRef.current) {
       return;
     }
+
+    if (
+      typeof pendingFocusTarget.scrollTop === "number" &&
+      scrollContainerRef.current
+    ) {
+      scrollContainerRef.current.scrollTop = pendingFocusTarget.scrollTop;
+    }
+
+    const escapedSubtopicId = CSS.escape(pendingFocusTarget.subtopicId);
     const trigger = panelRef.current.querySelector<HTMLButtonElement>(
-      `[data-topic-panel-subtopic-trigger="${focusSubtopicTriggerId}"]`,
+      `[data-topic-panel-subtopic-trigger="${escapedSubtopicId}"]`,
     );
     if (trigger) {
+      const container = scrollContainerRef.current;
+      if (typeof pendingFocusTarget.scrollTop !== "number") {
+        trigger.scrollIntoView({ block: "nearest", behavior: "auto" });
+      } else if (container) {
+        const containerRect = container.getBoundingClientRect();
+        const triggerRect = trigger.getBoundingClientRect();
+        if (
+          triggerRect.top < containerRect.top ||
+          triggerRect.bottom > containerRect.bottom
+        ) {
+          trigger.scrollIntoView({ block: "nearest", behavior: "auto" });
+        }
+      }
       trigger.focus({ preventScroll: true });
-      onFocusSubtopicTriggerRestored?.();
+      onFocusTargetRestored?.();
     }
-  }, [focusSubtopicTriggerId, onFocusSubtopicTriggerRestored, topic.id]);
+  }, [pendingFocusTarget, onFocusTargetRestored, topic.id]);
 
   return (
     <section
@@ -179,7 +206,11 @@ export function TopicDetailPanel({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-4">
+      <div
+        ref={scrollContainerRef}
+        data-testid="topic-detail-scroll-container"
+        className="flex-1 overflow-y-auto px-4 py-4"
+      >
         <div className="space-y-4">
           {topic.subtopics.map((subtopic) => {
             const subtopicProgress = subtopicProgressById.get(subtopic.id);
@@ -199,6 +230,7 @@ export function TopicDetailPanel({
                       onSelectSubtopic(topic.id, subtopic.id, {
                         kind: "topic-panel-subtopic",
                         subtopicId: subtopic.id,
+                        scrollTop: scrollContainerRef.current?.scrollTop ?? 0,
                       })
                     }
                     className="group/subtopic flex min-w-0 cursor-pointer items-center gap-2 rounded-control text-left transition-colors duration-[180ms] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
@@ -234,7 +266,12 @@ export function TopicDetailPanel({
                         className="group flex items-start justify-between gap-2 rounded-card border border-border bg-surface px-3 py-2 transition-[background-color,border-color] duration-[180ms] ease-out motion-reduce:transition-none hover:border-[#364152] hover:bg-surface-elevated"
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 text-[11px] text-ink-secondary">
+                          <div className="flex items-center gap-1.5 text-[11px] text-ink-secondary">
+                            <QuestionStatusIcon
+                              outcome={latestOutcome}
+                              className="h-3 w-3"
+                              labelled
+                            />
                             <span className="font-mono text-ink-primary/85">
                               #{question.practiceNumber}
                             </span>
@@ -262,7 +299,9 @@ export function TopicDetailPanel({
                         </div>
 
                         <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
-                          {question.priorReview && <PriorReviewBadge />}
+                          {question.priorReview && (
+                            <PriorReviewBadge attempted={Boolean(latestOutcome)} />
+                          )}
                           <DifficultyBadge difficulty={question.difficulty} />
                         </div>
                       </li>

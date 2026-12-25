@@ -4,6 +4,7 @@ import { loadPracticeCurriculum } from "@/lib/curriculum/loader";
 import type { PracticeQuestion } from "@/lib/curriculum/types";
 import {
   DEFAULT_COMMAND_PALETTE_COMMANDS,
+  hasOpenNativePopover,
   moveCommandPaletteIndex,
   queryCommandPalette,
   resolveGlobalShortcut,
@@ -275,6 +276,51 @@ describe("command palette search and shortcuts", () => {
         hasClosableContextPanel: true,
       }),
     ).toBeNull();
+
+    // When a native top-layer popover (e.g. PracticeProgress) is open, Escape must NOT dismiss drawer/topic/focus underneath
+    expect(
+      resolveGlobalShortcut(key("Escape"), {
+        ...baseCtx,
+        hasClosableContextPanel: true,
+        hasOpenNativePopover: true,
+      }),
+    ).toBeNull();
+    expect(
+      resolveGlobalShortcut(key("Escape"), {
+        ...baseCtx,
+        isFocusModeActive: true,
+        hasOpenNativePopover: true,
+      }),
+    ).toBeNull();
+    expect(
+      resolveGlobalShortcut(key("Escape"), {
+        ...baseCtx,
+        isFocusModeActive: true,
+        hasOpenNativePopover: false,
+      }),
+    ).toEqual({ kind: "exit-focus-mode" });
+  });
+
+  it("detects open native popovers safely even when :popover-open selector is unsupported", () => {
+    expect(hasOpenNativePopover(null)).toBe(false);
+    expect(
+      hasOpenNativePopover({
+        querySelector: (selector: string) =>
+          selector === ":popover-open" ? ({} as Element) : null,
+      }),
+    ).toBe(true);
+    expect(
+      hasOpenNativePopover({
+        querySelector: () => null,
+      }),
+    ).toBe(false);
+    expect(
+      hasOpenNativePopover({
+        querySelector: () => {
+          throw new SyntaxError("Unsupported selector :popover-open");
+        },
+      }),
+    ).toBe(false);
   });
 });
 

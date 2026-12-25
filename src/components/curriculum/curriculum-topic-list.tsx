@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, ChevronRight, ExternalLink, Layers, RotateCcw } from "lucide-react";
+import { ArrowUpRight, ChevronRight, ExternalLink, History, Layers } from "lucide-react";
 import type { TopicDetail } from "@/lib/curriculum/types";
 import {
   EMPTY_QUESTION_PROGRESS,
@@ -16,6 +16,7 @@ import {
   formatTopicNumber,
   PriorReviewBadge,
   QuestionDependencyCue,
+  QuestionStatusIcon,
 } from "./curriculum-badges";
 
 interface CurriculumTopicListProps {
@@ -106,10 +107,10 @@ export function CurriculumTopicList({
                 {topic.priorReviewCount > 0 && (
                   <Badge
                     variant="dashed"
-                    title="Prior solves awaiting assessment (not credited to this pass)"
+                    title="Problems solved before this pass. Only current attempts count toward progress."
                     className="font-mono"
                   >
-                    <RotateCcw className="h-2.5 w-2.5" />
+                    <History className="h-2.5 w-2.5" aria-hidden="true" />
                     {topic.priorReviewCount} prior
                   </Badge>
                 )}
@@ -181,6 +182,7 @@ export function CurriculumTopicList({
                             className="group flex min-h-11 items-center justify-between gap-3 rounded-control border border-border/70 bg-sidebar px-3 py-2 text-xs transition-[background-color,border-color] duration-[180ms] ease-out motion-reduce:transition-none hover:border-[#364152] hover:bg-surface-elevated"
                           >
                             <div className="flex min-w-0 flex-wrap items-center gap-2">
+                              <QuestionStatusIcon outcome={latestOutcome} labelled />
                               <span className="w-10 shrink-0 font-mono text-ink-secondary">
                                 #{question.practiceNumber}
                               </span>
@@ -206,7 +208,9 @@ export function CurriculumTopicList({
                               {latestOutcome && (
                                 <AttemptOutcomeBadge outcome={latestOutcome} compact />
                               )}
-                              {question.priorReview && <PriorReviewBadge />}
+                              {question.priorReview && (
+                                <PriorReviewBadge attempted={Boolean(latestOutcome)} />
+                              )}
                               <DifficultyBadge difficulty={question.difficulty} />
                             </div>
                           </li>

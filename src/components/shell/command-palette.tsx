@@ -12,6 +12,7 @@ import {
   CalendarCheck,
   Command,
   CornerDownLeft,
+  Focus,
   GitBranch,
   List,
   PanelLeft,
@@ -39,6 +40,7 @@ import {
   DifficultyBadge,
   PriorReviewBadge,
   QuestionDependencyCue,
+  QuestionStatusIcon,
 } from "@/components/curriculum/curriculum-badges";
 import { Button } from "@/components/ui/button";
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
@@ -93,6 +95,8 @@ function CommandIcon({ actionId }: { actionId: CommandPaletteActionId }) {
       return <PanelLeft className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden="true" />;
     case "toggle-right-panel":
       return <PanelRight className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden="true" />;
+    case "toggle-focus-mode":
+      return <Focus className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden="true" />;
   }
 }
 
@@ -644,6 +648,7 @@ function QuestionOptionRow({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-ink-secondary">
+          <QuestionStatusIcon outcome={latestOutcome} className="h-3 w-3" labelled />
           <span className="font-mono text-ink-primary/85">
             #{question.practiceNumber}
           </span>
@@ -653,7 +658,9 @@ function QuestionOptionRow({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {question.priorReview && <PriorReviewBadge />}
+          {question.priorReview && (
+            <PriorReviewBadge attempted={Boolean(latestOutcome)} />
+          )}
           <DifficultyBadge difficulty={question.difficulty} />
         </div>
       </div>

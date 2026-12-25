@@ -50,6 +50,7 @@ import {
   type ShellViewId,
 } from "@/lib/shell/breadcrumbs";
 import {
+  hasOpenNativePopover,
   resolveGlobalShortcut,
   type CommandPaletteActionId,
   type CommandPaletteMode,
@@ -62,6 +63,7 @@ import {
   getActiveQuestionSource,
   getActiveSubtopicId,
   getActiveTopicId,
+  getProblemsFocusReturnSelectors,
   INITIAL_CONTEXT_PANEL_STATE,
   openSubtopicDrawer,
   openTopicPanel,
@@ -71,6 +73,7 @@ import {
   type FocusQuestionSource,
   type FocusReturnTarget,
   type TodayFocusReturnTarget,
+  type TopicPanelFocusReturnTarget,
 } from "@/lib/shell/context-panel";
 import {
   deriveTodayPracticeQueue,
@@ -174,8 +177,8 @@ export function DepthShell({
   const [panelState, setPanelState] = useState<ContextPanelState>(
     INITIAL_CONTEXT_PANEL_STATE,
   );
-  const [pendingTopicPanelFocusSubtopicId, setPendingTopicPanelFocusSubtopicId] =
-    useState<string | null>(null);
+  const [pendingTopicPanelFocusTarget, setPendingTopicPanelFocusTarget] =
+    useState<TopicPanelFocusReturnTarget | null>(null);
   const [pendingTodayFocusTarget, setPendingTodayFocusTarget] =
     useState<TodayFocusReturnTarget | null>(null);
   const [questionFocusRequestId, setQuestionFocusRequestId] = useState(0);
@@ -305,7 +308,7 @@ export function DepthShell({
       }
 
       if (target.kind === "topic-panel-subtopic" && nextPanel.kind === "topic") {
-        setPendingTopicPanelFocusSubtopicId(target.subtopicId);
+        setPendingTopicPanelFocusTarget(target);
         return;
       }
 
@@ -345,7 +348,7 @@ export function DepthShell({
           return;
         }
 
-        if (target.kind === "problems-row") {
+        if (target.kind === "problems-row" || target.kind === "problems-row-topic") {
           if (typeof target.scrollTop === "number") {
             const scrollContainer = document.querySelector<HTMLElement>(
               '[data-testid="problems-scroll-container"]',
@@ -354,18 +357,14 @@ export function DepthShell({
               scrollContainer.scrollTop = target.scrollTop;
             }
           }
-          const escapedQuestionId = CSS.escape(target.questionId);
-          if (
-            focusElementBySelector(
-              `[data-problems-row-trigger="${escapedQuestionId}"]`,
-            )
-          ) {
-            return;
+          for (const selector of getProblemsFocusReturnSelectors(
+            target,
+            CSS.escape,
+          )) {
+            if (focusElementBySelector(selector)) {
+              return;
+            }
           }
-          if (focusElementBySelector("[data-problems-row-trigger]")) {
-            return;
-          }
-          focusElementBySelector('[data-testid="empty-clear-all-filters"]');
           return;
         }
 
@@ -384,7 +383,7 @@ export function DepthShell({
 
   const handleSelectTopic = useCallback(
     (topicId: string, returnFocusTo?: FocusReturnTarget) => {
-      setPendingTopicPanelFocusSubtopicId(null);
+      setPendingTopicPanelFocusTarget(null);
       setPendingTodayFocusTarget(null);
       commitRightPanelCollapsed(false);
       commitPanelState(openTopicPanel(panelStateRef.current, topicId, returnFocusTo));
@@ -400,7 +399,7 @@ export function DepthShell({
       focusQuestionId?: string,
       focusQuestionSource?: FocusQuestionSource,
     ) => {
-      setPendingTopicPanelFocusSubtopicId(null);
+      setPendingTopicPanelFocusTarget(null);
       setPendingTodayFocusTarget(null);
       if (focusQuestionId) {
         setQuestionFocusRequestId((prev) => prev + 1);
@@ -520,7 +519,7 @@ export function DepthShell({
   }, [commitPanelState, scheduleFocusRestoration]);
 
   const handleClearSelection = useCallback(() => {
-    setPendingTopicPanelFocusSubtopicId(null);
+    setPendingTopicPanelFocusTarget(null);
     setPendingTodayFocusTarget(null);
     commitPanelState(clearContextPanel());
   }, [commitPanelState]);
@@ -542,7 +541,7 @@ export function DepthShell({
 
   const handleOpenTodayPanel = useCallback(
     (options?: { focusPrimaryAction?: boolean }) => {
-      setPendingTopicPanelFocusSubtopicId(null);
+      setPendingTopicPanelFocusTarget(null);
       setPendingTodayFocusTarget(
         options?.focusPrimaryAction ? { kind: "today-open-question" } : null,
       );
@@ -708,7 +707,7 @@ export function DepthShell({
   }, [setRightPanelWidth]);
 
   const handleFocusSubtopicTriggerRestored = useCallback(() => {
-    setPendingTopicPanelFocusSubtopicId(null);
+    setPendingTopicPanelFocusTarget(null);
   }, []);
 
   const handleTodayFocusTargetRestored = useCallback(() => {
@@ -723,6 +722,7 @@ export function DepthShell({
         isCommandPaletteOpen: commandPaletteOpenRef.current,
         isRightPanelCollapsed: rightPanelCollapsedRef.current,
         hasClosableContextPanel: panelStateRef.current.current.kind !== "today",
+        hasOpenNativePopover: event.key === "Escape" && hasOpenNativePopover(),
       });
 
       if (!action) {
@@ -1277,8 +1277,8 @@ export function DepthShell({
                     prerequisiteTopics={selectedPrerequisiteTopics}
                     topicById={topicById}
                     progress={curriculumProgress}
-                    focusSubtopicTriggerId={pendingTopicPanelFocusSubtopicId}
-                    onFocusSubtopicTriggerRestored={handleFocusSubtopicTriggerRestored}
+                    pendingFocusTarget={pendingTopicPanelFocusTarget}
+                    onFocusTargetRestored={handleFocusSubtopicTriggerRestored}
                     onSelectSubtopic={handleSelectSubtopic}
                     onCollapsePanel={() => commitRightPanelCollapsed(true)}
                     onClose={handleCloseContextPanel}

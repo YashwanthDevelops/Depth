@@ -10,6 +10,7 @@ import {
   EMPTY_QUESTION_PROGRESS,
   type QuestionProgress,
 } from "@/lib/learning/attempts";
+import type { FocusReturnTarget } from "@/lib/shell/context-panel";
 import { cn } from "@/lib/utils";
 import {
   AttemptOutcomeBadge,
@@ -27,7 +28,7 @@ interface CurriculumSequenceTableProps {
   sort: ProblemsSortState;
   selectedQuestionId?: string | null;
   onSortChange: (field: ProblemsSortField) => void;
-  onSelectTopic: (topicId: string) => void;
+  onSelectTopic: (topicId: string, returnFocusTo?: FocusReturnTarget) => void;
   onOpenQuestionDrawer: (question: PracticeQuestion) => void;
 }
 
@@ -183,9 +184,13 @@ export function CurriculumSequenceTable({
                 <td className="px-3 py-2">
                   <button
                     type="button"
+                    data-problems-row-topic-trigger={question.id}
                     onClick={(event) => {
                       event.stopPropagation();
-                      onSelectTopic(question.topicId);
+                      onSelectTopic(question.topicId, {
+                        kind: "problems-row-topic",
+                        questionId: question.id,
+                      });
                     }}
                     className="inline-flex max-w-full cursor-pointer items-center gap-1 rounded-control text-left text-xs text-ink-secondary transition-colors duration-[180ms] hover:text-ink-primary motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
                   >

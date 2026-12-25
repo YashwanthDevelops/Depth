@@ -3,7 +3,16 @@ import {
   deriveEdgeProgressState,
   styleRoadmapEdge,
 } from "@/components/roadmap/roadmap-edge-styles";
-import type { RoadmapFlowEdge } from "@/lib/roadmap/layout";
+import { loadPracticeCurriculum } from "@/lib/curriculum/loader";
+import { PREREQUISITE_EDGES } from "@/lib/curriculum/roadmap-graph";
+import { buildStudyPath } from "@/lib/curriculum/study-path";
+import {
+  isSubtopicFlowNode,
+  layoutDependencyRoadmap,
+  layoutStudyPathRoadmap,
+  type RoadmapFlowEdge,
+} from "@/lib/roadmap/layout";
+import { resolveSelectedPathEdgeIds } from "@/lib/roadmap/semantic-zoom";
 
 function makeEdge(
   id: string,
@@ -170,5 +179,181 @@ describe("styleRoadmapEdge", () => {
     const traced = styleRoadmapEdge(edge, "prerequisite", "traced", "unvisited", false, true);
     expect(traced.style?.stroke).toBe("#7FA2D6");
     expect(traced.style?.opacity).toBe(1);
+  });
+});
+
+describe("resolveSelectedPathEdgeIds", () => {
+  it("ignores a stale selectedStepId that belongs to a different topic when selection changes externally", () => {
+    const curriculum = loadPracticeCurriculum();
+    const studyPath = buildStudyPath(curriculum);
+    const studyLayout = layoutStudyPathRoadmap(
+      studyPath,
+      undefined,
+      curriculum.topics,
+      new Set(["topic-8"]),
+    );
+
+    // User previously clicked study-step-1 (Arrays), then selected topic-8 (Binary search) externally
+    const highlighted = resolveSelectedPathEdgeIds({
+      viewMode: "study-path",
+      nodes: studyLayout.nodes,
+      edges: studyLayout.edges,
+      prerequisiteEdges: PREREQUISITE_EDGES,
+      studyPathEdges: studyPath.edges,
+      selectedTopicId: "topic-8",
+      selectedStepId: "study-step-1",
+      selectedSubtopicId: null,
+      selectedSubtopicNodeId: null,
+    });
+
+    // Must highlight study-step-8's study-path neighbor edges, NOT study-step-1's edge
+    expect(highlighted.has("edge-study-step-1-to-study-step-2")).toBe(false);
+    expect(highlighted.has("edge-study-step-7-to-study-step-8")).toBe(true);
+    expect(highlighted.has("edge-study-step-8-to-study-step-9")).toBe(true);
+
+    // Must highlight study-step-8's expanded subtopic branch edges
+    const step8Branches = studyLayout.edges.filter(
+      (edge) => edge.data?.edgeKind === "subtopic-branch" && edge.source === "study-step-8",
+    );
+    expect(step8Branches.length).toBeGreaterThan(0);
+    for (const branchEdge of step8Branches) {
+      expect(highlighted.has(branchEdge.id)).toBe(true);
+    }
+  });
+
+  it("preserves exact return-visit step highlighting when selectedStepId belongs to selectedTopicId", () => {
+    const curriculum = loadPracticeCurriculum();
+    const studyPath = buildStudyPath(curriculum);
+    const studyLayout = layoutStudyPathRoadmap(
+      studyPath,
+      undefined,
+      curriculum.topics,
+      new Set(["topic-2"]),
+    );
+
+    // Strings appears at study-step-2 and study-step-9
+    const highlighted = resolveSelectedPathEdgeIds({
+      viewMode: "study-path",
+      nodes: studyLayout.nodes,
+      edges: studyLayout.edges,
+      prerequisiteEdges: PREREQUISITE_EDGES,
+      studyPathEdges: studyPath.edges,
+      selectedTopicId: "topic-2",
+      selectedStepId: "study-step-9",
+      selectedSubtopicId: null,
+      selectedSubtopicNodeId: null,
+    });
+
+    expect(highlighted.has("edge-study-step-8-to-study-step-9")).toBe(true);
+    expect(highlighted.has("edge-study-step-9-to-study-step-10")).toBe(true);
+    expect(highlighted.has("edge-study-step-1-to-study-step-2")).toBe(false);
+  });
+
+  it("highlights the exact subtopic branch edge when selectedSubtopicId is opened externally or when selectedSubtopicNodeId is stale", async () => {
+    const curriculum = loadPracticeCurriculum();
+    const studyPath = buildStudyPath(curriculum);
+    const depLayout = await layoutDependencyRoadmap(
+      curriculum.topics,
+      PREREQUISITE_EDGES,
+      undefined,
+      new Set(["topic-25"]),
+    );
+
+    const dpSubtopicNodes = depLayout.nodes.filter(
+      (node) => isSubtopicFlowNode(node) && node.data.parentNodeId === "topic-25",
+    );
+    expect(dpSubtopicNodes.length).toBeGreaterThanOrEqual(2);
+    const firstSubtopic = dpSubtopicNodes[0];
+    const secondSubtopic = dpSubtopicNodes[1];
+    if (!isSubtopicFlowNode(firstSubtopic) || !isSubtopicFlowNode(secondSubtopic)) {
+      throw new Error("Expected subtopic flow nodes");
+    }
+
+    const firstBranchEdge = depLayout.edges.find(
+      (edge) => edge.data?.edgeKind === "subtopic-branch" && edge.target === firstSubtopic.id,
+    );
+    const secondBranchEdge = depLayout.edges.find(
+      (edge) => edge.data?.edgeKind === "subtopic-branch" && edge.target === secondSubtopic.id,
+    );
+    expect(firstBranchEdge).toBeDefined();
+    expect(secondBranchEdge).toBeDefined();
+
+    // Opened externally (e.g. Today / Command Palette / TopicDetailPanel): selectedSubtopicNodeId is null
+    const externalHighlighted = resolveSelectedPathEdgeIds({
+      viewMode: "dependency",
+      nodes: depLayout.nodes,
+      edges: depLayout.edges,
+      prerequisiteEdges: PREREQUISITE_EDGES,
+      studyPathEdges: studyPath.edges,
+      selectedTopicId: "topic-25",
+      selectedStepId: null,
+      selectedSubtopicId: secondSubtopic.data.step.subtopicId,
+      selectedSubtopicNodeId: null,
+    });
+
+    expect(externalHighlighted.has(secondBranchEdge!.id)).toBe(true);
+    expect(externalHighlighted.has(firstBranchEdge!.id)).toBe(false);
+
+    // Stale selectedSubtopicNodeId from previously clicking sibling #1, now externally switched to sibling #2
+    const staleNodeHighlighted = resolveSelectedPathEdgeIds({
+      viewMode: "dependency",
+      nodes: depLayout.nodes,
+      edges: depLayout.edges,
+      prerequisiteEdges: PREREQUISITE_EDGES,
+      studyPathEdges: studyPath.edges,
+      selectedTopicId: "topic-25",
+      selectedStepId: null,
+      selectedSubtopicId: secondSubtopic.data.step.subtopicId,
+      selectedSubtopicNodeId: firstSubtopic.id,
+    });
+
+    expect(staleNodeHighlighted.has(secondBranchEdge!.id)).toBe(true);
+    expect(staleNodeHighlighted.has(firstBranchEdge!.id)).toBe(false);
+  });
+
+  it("matches scoped subtopic branch edges in study-path view when opened externally without a canvas node id", () => {
+    const curriculum = loadPracticeCurriculum();
+    const studyPath = buildStudyPath(curriculum);
+    const studyLayout = layoutStudyPathRoadmap(
+      studyPath,
+      undefined,
+      curriculum.topics,
+      new Set(["topic-25"]),
+    );
+
+    const dpSubtopicNodes = studyLayout.nodes.filter(
+      (node) => isSubtopicFlowNode(node) && node.data.parentNodeId === "study-step-26",
+    );
+    expect(dpSubtopicNodes.length).toBeGreaterThanOrEqual(2);
+    const firstSubtopic = dpSubtopicNodes[0];
+    const secondSubtopic = dpSubtopicNodes[1];
+    if (!isSubtopicFlowNode(firstSubtopic) || !isSubtopicFlowNode(secondSubtopic)) {
+      throw new Error("Expected study-path subtopic flow nodes");
+    }
+
+    const firstBranchEdge = studyLayout.edges.find(
+      (edge) => edge.data?.edgeKind === "subtopic-branch" && edge.target === firstSubtopic.id,
+    );
+    const secondBranchEdge = studyLayout.edges.find(
+      (edge) => edge.data?.edgeKind === "subtopic-branch" && edge.target === secondSubtopic.id,
+    );
+    expect(firstBranchEdge).toBeDefined();
+    expect(secondBranchEdge).toBeDefined();
+
+    // Scoped node ID is "study-step-26--<subtopicId>", while selectedSubtopicId is "<subtopicId>"
+    const highlighted = resolveSelectedPathEdgeIds({
+      viewMode: "study-path",
+      nodes: studyLayout.nodes,
+      edges: studyLayout.edges,
+      prerequisiteEdges: PREREQUISITE_EDGES,
+      studyPathEdges: studyPath.edges,
+      selectedTopicId: "topic-25",
+      selectedStepId: null,
+      selectedSubtopicId: secondSubtopic.data.step.subtopicId,
+      selectedSubtopicNodeId: null,
+    });
+
+    expect(highlighted.has(secondBranchEdge!.id)).toBe(true);
+    expect(highlighted.has(firstBranchEdge!.id)).toBe(false);
   });
 });

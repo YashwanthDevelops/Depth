@@ -7,6 +7,7 @@ import {
   getActiveQuestionSource,
   getActiveSubtopicId,
   getActiveTopicId,
+  getProblemsFocusReturnSelectors,
   INITIAL_CONTEXT_PANEL_STATE,
   openSubtopicDrawer,
   openTopicPanel,
@@ -255,5 +256,58 @@ describe("context panel and subtopic drawer state machine", () => {
     expect(closed.nextState.current).toEqual({ kind: "today" });
     expect(closed.restoredFocus).toEqual({ kind: "command-palette-trigger" });
     expect(getActiveQuestionSource(closed.nextState.current)).toBeNull();
+  });
+
+  it("preserves TopicDetailPanel scrollTop and All Problems sequence row topic return focus across nested closes", () => {
+    const problemsTopicFocus = {
+      kind: "problems-row-topic" as const,
+      questionId: "lc-1044",
+      scrollTop: 420,
+    };
+    const topicPanelSubtopicFocus = {
+      kind: "topic-panel-subtopic" as const,
+      subtopicId: "topic-2-exact-matching",
+      scrollTop: 185,
+    };
+
+    const withTopic = openTopicPanel(
+      INITIAL_CONTEXT_PANEL_STATE,
+      "topic-2",
+      problemsTopicFocus,
+    );
+    const withSubtopic = openSubtopicDrawer(
+      withTopic,
+      "topic-2",
+      "topic-2-exact-matching",
+      topicPanelSubtopicFocus,
+    );
+
+    const firstClose = closeTopContextPanel(withSubtopic);
+    expect(firstClose.nextState.current).toEqual({ kind: "topic", topicId: "topic-2" });
+    expect(firstClose.restoredFocus).toEqual(topicPanelSubtopicFocus);
+
+    const secondClose = closeTopContextPanel(firstClose.nextState);
+    expect(secondClose.nextState.current).toEqual({ kind: "today" });
+    expect(secondClose.restoredFocus).toEqual(problemsTopicFocus);
+
+    expect(
+      getProblemsFocusReturnSelectors(problemsTopicFocus),
+    ).toEqual([
+      '[data-problems-row-topic-trigger="lc-1044"]',
+      '[data-problems-row-trigger="lc-1044"]',
+      "[data-problems-row-trigger]",
+      '[data-testid="empty-clear-all-filters"]',
+    ]);
+    expect(
+      getProblemsFocusReturnSelectors({
+        kind: "problems-row",
+        questionId: "lc-1044",
+        scrollTop: 420,
+      }),
+    ).toEqual([
+      '[data-problems-row-trigger="lc-1044"]',
+      "[data-problems-row-trigger]",
+      '[data-testid="empty-clear-all-filters"]',
+    ]);
   });
 });

@@ -1,5 +1,9 @@
+import { traceTopicPrerequisites } from "@/lib/curriculum/roadmap-graph";
+import { traceStudyPathStep, type StudyPathEdge } from "@/lib/curriculum/study-path";
+import type { PrerequisiteEdge } from "@/lib/curriculum/types";
 import {
   isStudyStepFlowNode,
+  isSubtopicFlowNode,
   isTopicFlowNode,
   STUDY_STEP_NODE_HEIGHT,
   STUDY_STEP_NODE_WIDTH,
@@ -272,6 +276,108 @@ export function resolveEffectiveExpandedTopicIds(
   return expandedTopicIds;
 }
 
+export interface InitialCameraFramingReadyInput {
+  viewportHydrated: boolean;
+  attemptsHydrated: boolean;
+  hasSavedViewport: boolean;
+  nodesInitialized: boolean;
+}
+
+export function isInitialCameraFramingReady(
+  input: InitialCameraFramingReadyInput,
+): boolean {
+  if (!input.viewportHydrated || !input.attemptsHydrated) {
+    return false;
+  }
+  if (!input.hasSavedViewport && !input.nodesInitialized) {
+    return false;
+  }
+  return true;
+}
+
+export type BranchCameraStep =
+  | { kind: "ignore" }
+  | { kind: "cancel-stale" }
+  | { kind: "zoom-in-for-expand"; targetZoom: number }
+  | { kind: "wait-for-layout" }
+  | { kind: "apply-reveal"; fromOverviewZoomIn: boolean };
+
+export interface BranchCameraStepInput {
+  action: "expand" | "collapse";
+  seq: number;
+  handledSeq: number;
+  zoomedInForSeq: number;
+  ensureDetailZoom: boolean;
+  scale: SemanticZoomScale;
+  isTopicExpanded: boolean;
+  branchSubtopicCount: number;
+}
+
+export function resolveBranchCameraStep(
+  input: BranchCameraStepInput,
+): BranchCameraStep {
+  const {
+    action,
+    seq,
+    handledSeq,
+    zoomedInForSeq,
+    ensureDetailZoom,
+    scale,
+    isTopicExpanded,
+    branchSubtopicCount,
+  } = input;
+
+  if (seq <= handledSeq) {
+    return { kind: "ignore" };
+  }
+
+  if (action === "expand" && !isTopicExpanded) {
+    return { kind: "cancel-stale" };
+  }
+  if (action === "collapse" && isTopicExpanded) {
+    return { kind: "cancel-stale" };
+  }
+
+  if (action === "expand" && ensureDetailZoom && scale === "overview") {
+    if (zoomedInForSeq === seq) {
+      return { kind: "wait-for-layout" };
+    }
+    return { kind: "zoom-in-for-expand", targetZoom: DETAIL_FOCUS_ZOOM };
+  }
+
+  if (action === "expand" && branchSubtopicCount === 0) {
+    return { kind: "wait-for-layout" };
+  }
+  if (action === "collapse" && branchSubtopicCount > 0) {
+    return { kind: "wait-for-layout" };
+  }
+
+  return {
+    kind: "apply-reveal",
+    fromOverviewZoomIn: zoomedInForSeq === seq,
+  };
+}
+
+export interface CenteredNodeViewportInput {
+  nodePosition: { x: number; y: number };
+  nodeWidth: number;
+  nodeHeight: number;
+  zoom: number;
+  canvasSize: { width: number; height: number };
+}
+
+export function computeCenteredNodeViewport(
+  input: CenteredNodeViewportInput,
+): CanvasViewport {
+  const centerX = input.nodePosition.x + input.nodeWidth / 2;
+  const centerY = input.nodePosition.y + input.nodeHeight / 2;
+  return {
+    x: Number((input.canvasSize.width / 2 - centerX * input.zoom).toFixed(2)),
+    y: Number((input.canvasSize.height / 2 - centerY * input.zoom).toFixed(2)),
+    zoom: input.zoom,
+  };
+}
+
 export interface InitialFocusViewportInput {
   nodes: readonly RoadmapFlowNode[];
   edges: readonly RoadmapFlowEdge[];
@@ -370,4 +476,107 @@ export function computeInitialFocusViewport(
     y: Number(y.toFixed(2)),
     zoom,
   };
+}
+
+export interface SelectedPathEdgeInput {
+  viewMode: RoadmapViewMode;
+  nodes: readonly RoadmapFlowNode[];
+  edges: readonly RoadmapFlowEdge[];
+  prerequisiteEdges: readonly PrerequisiteEdge[];
+  studyPathEdges: readonly StudyPathEdge[];
+  selectedTopicId: string | null;
+  selectedStepId: string | null;
+  selectedSubtopicId: string | null;
+  selectedSubtopicNodeId: string | null;
+}
+
+export function resolveSelectedPathEdgeIds(
+  input: SelectedPathEdgeInput,
+): ReadonlySet<string> {
+  const {
+    viewMode,
+    nodes,
+    edges,
+    prerequisiteEdges,
+    studyPathEdges,
+    selectedTopicId,
+    selectedStepId,
+    selectedSubtopicId,
+    selectedSubtopicNodeId,
+  } = input;
+
+  if (!selectedTopicId) {
+    return new Set<string>();
+  }
+
+  const highlighted = new Set<string>();
+  const activeParentIds = new Set<string>();
+  const subtopicParentById = new Map<string, string>();
+  const subtopicIdByNodeId = new Map<string, string>();
+
+  for (const node of nodes) {
+    if (isSubtopicFlowNode(node)) {
+      subtopicParentById.set(node.id, node.data.parentNodeId);
+      subtopicIdByNodeId.set(node.id, node.data.step.subtopicId);
+    }
+  }
+
+  if (viewMode === "dependency") {
+    activeParentIds.add(selectedTopicId);
+    const trace = traceTopicPrerequisites(selectedTopicId, prerequisiteEdges);
+    for (const id of trace.tracedEdgeIds) {
+      highlighted.add(id);
+    }
+  } else {
+    const matchingStepIds: string[] = [];
+    for (const node of nodes) {
+      if (isStudyStepFlowNode(node) && node.data.step.topicId === selectedTopicId) {
+        matchingStepIds.push(node.id);
+      }
+    }
+
+    if (selectedStepId && matchingStepIds.includes(selectedStepId)) {
+      activeParentIds.add(selectedStepId);
+    } else {
+      for (const stepId of matchingStepIds) {
+        activeParentIds.add(stepId);
+      }
+    }
+
+    for (const stepId of activeParentIds) {
+      const trace = traceStudyPathStep(stepId, studyPathEdges);
+      for (const id of trace.tracedEdgeIds) {
+        highlighted.add(id);
+      }
+    }
+  }
+
+  const hasExactSelectedSubtopicNode = Boolean(
+    selectedSubtopicId &&
+      selectedSubtopicNodeId &&
+      subtopicIdByNodeId.get(selectedSubtopicNodeId) === selectedSubtopicId &&
+      activeParentIds.has(subtopicParentById.get(selectedSubtopicNodeId) ?? ""),
+  );
+
+  for (const edge of edges) {
+    const edgeKind = edge.data?.edgeKind;
+    if (edgeKind === "subtopic-branch" && activeParentIds.has(edge.source)) {
+      if (!selectedSubtopicId) {
+        highlighted.add(edge.id);
+      } else if (hasExactSelectedSubtopicNode) {
+        if (edge.target === selectedSubtopicNodeId) {
+          highlighted.add(edge.id);
+        }
+      } else if (subtopicIdByNodeId.get(edge.target) === selectedSubtopicId) {
+        highlighted.add(edge.id);
+      }
+    } else if (
+      edgeKind === "internal-study-path" &&
+      activeParentIds.has(subtopicParentById.get(edge.source) ?? "")
+    ) {
+      highlighted.add(edge.id);
+    }
+  }
+
+  return highlighted;
 }

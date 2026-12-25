@@ -148,4 +148,93 @@ describe("attempt write, retry, and undo state transitions", () => {
       durable: true,
     });
   });
+
+  it("removes an orphaned failed undo attempt on retry success without disturbing a newer saved attempt's feedback", () => {
+    const attemptA1 = createAttemptRecord(
+      { id: "lc-485", leetcodeId: 485 },
+      "solved_with_help",
+      "2026-12-25T10:05:00.000Z",
+      "attempt-000002-a1",
+    );
+    const attemptA2 = createAttemptRecord(
+      { id: "lc-485", leetcodeId: 485 },
+      "confident_and_optimal",
+      "2026-12-25T10:10:00.000Z",
+      "attempt-000003-a2",
+    );
+
+    // A1 saved -> undo A1 fails -> A1 restored into attempts
+    let state = createAttemptWriteState([existingAttempt]);
+    state = beginSaveAttempt(state, attemptA1);
+    state = completeSaveAttempt(state, attemptA1.id, true);
+    state = beginUndoAttempt(state, "lc-485").nextState;
+    state = failUndoAttempt(state, attemptA1);
+    expect(state.attempts).toEqual([existingAttempt, attemptA1]);
+
+    // User records A2 which saves cleanly; feedbackByQuestion now points to A2
+    state = beginSaveAttempt(state, attemptA2);
+    state = completeSaveAttempt(state, attemptA2.id, true);
+    expect(state.attempts).toEqual([existingAttempt, attemptA1, attemptA2]);
+    expect(state.feedbackByQuestion.get("lc-485")).toEqual({
+      status: "saved",
+      attempt: attemptA2,
+      durable: true,
+    });
+
+    // Header "Retry save" succeeds in deleting orphaned A1
+    state = completeUndoAttempt(state, attemptA1.id, true);
+    expect(state.attempts).toEqual([existingAttempt, attemptA2]);
+    expect(state.feedbackByQuestion.get("lc-485")).toEqual({
+      status: "saved",
+      attempt: attemptA2,
+      durable: true,
+    });
+  });
+
+  it("preserves a newer saved attempt's feedback and avoids duplicating attempts when an orphaned undo retry fails again", () => {
+    const attemptA1 = createAttemptRecord(
+      { id: "lc-485", leetcodeId: 485 },
+      "solved_with_help",
+      "2026-12-25T10:05:00.000Z",
+      "attempt-000002-a1",
+    );
+    const attemptA2 = createAttemptRecord(
+      { id: "lc-485", leetcodeId: 485 },
+      "confident_and_optimal",
+      "2026-12-25T10:10:00.000Z",
+      "attempt-000003-a2",
+    );
+
+    // A1 saved -> undo A1 fails -> A2 saved cleanly
+    let state = createAttemptWriteState([existingAttempt]);
+    state = beginSaveAttempt(state, attemptA1);
+    state = completeSaveAttempt(state, attemptA1.id, true);
+    state = beginUndoAttempt(state, "lc-485").nextState;
+    state = failUndoAttempt(state, attemptA1);
+    state = beginSaveAttempt(state, attemptA2);
+    state = completeSaveAttempt(state, attemptA2.id, true);
+
+    // Retrying orphaned A1 delete fails again while A1 is already in state.attempts
+    const afterRefail = failUndoAttempt(state, attemptA1);
+    expect(afterRefail.attempts).toEqual([existingAttempt, attemptA1, attemptA2]);
+    expect(afterRefail.attempts.filter((record) => record.id === attemptA1.id)).toHaveLength(1);
+    expect(afterRefail.feedbackByQuestion.get("lc-485")).toEqual({
+      status: "saved",
+      attempt: attemptA2,
+      durable: true,
+    });
+
+    // Even if A1 was optimistically removed before re-failing, failUndoAttempt restores A1 without clobbering A2 feedback
+    const withoutA1 = {
+      ...state,
+      attempts: state.attempts.filter((record) => record.id !== attemptA1.id),
+    };
+    const afterRestoredRefail = failUndoAttempt(withoutA1, attemptA1);
+    expect(afterRestoredRefail.attempts).toEqual([existingAttempt, attemptA1, attemptA2]);
+    expect(afterRestoredRefail.feedbackByQuestion.get("lc-485")).toEqual({
+      status: "saved",
+      attempt: attemptA2,
+      durable: true,
+    });
+  });
 });

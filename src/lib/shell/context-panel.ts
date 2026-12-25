@@ -27,15 +27,45 @@ export type TodayFocusReturnTarget =
       scrollTop?: number;
     };
 
+export type TopicPanelFocusReturnTarget = {
+  kind: "topic-panel-subtopic";
+  subtopicId: string;
+  scrollTop?: number;
+};
+
+export type ProblemsFocusReturnTarget =
+  | { kind: "problems-row"; questionId: string; scrollTop?: number }
+  | { kind: "problems-row-topic"; questionId: string; scrollTop?: number };
+
 export type FocusReturnTarget =
   | { kind: "roadmap-node"; nodeId: string; fallbackTopicId?: string }
-  | { kind: "topic-panel-subtopic"; subtopicId: string }
+  | TopicPanelFocusReturnTarget
   | { kind: "curriculum-subtopic"; subtopicId: string }
   | { kind: "curriculum-topic"; topicId: string }
-  | { kind: "problems-row"; questionId: string; scrollTop?: number }
+  | ProblemsFocusReturnTarget
   | { kind: "command-palette-trigger" }
   | TodayFocusReturnTarget
   | { kind: "element"; element: HTMLElement };
+
+export function getProblemsFocusReturnSelectors(
+  target: ProblemsFocusReturnTarget,
+  escapeAttrValue: (value: string) => string = (value) => value,
+): readonly string[] {
+  const escapedId = escapeAttrValue(target.questionId);
+  if (target.kind === "problems-row-topic") {
+    return [
+      `[data-problems-row-topic-trigger="${escapedId}"]`,
+      `[data-problems-row-trigger="${escapedId}"]`,
+      "[data-problems-row-trigger]",
+      '[data-testid="empty-clear-all-filters"]',
+    ];
+  }
+  return [
+    `[data-problems-row-trigger="${escapedId}"]`,
+    "[data-problems-row-trigger]",
+    '[data-testid="empty-clear-all-filters"]',
+  ];
+}
 
 export interface ContextPanelState {
   current: ContextPanel;

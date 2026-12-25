@@ -92,12 +92,12 @@ test("a later save recovers an aborted attempt before reporting persistence", as
 test("retries a failed viewport write when the viewport has not moved", async ({ page }) => {
   await page.addInitScript(() => {
     const put = IDBObjectStore.prototype.put;
-    let failedFirstViewportWrite = false;
+    window.addEventListener("restore-viewport-writes", () => {
+      IDBObjectStore.prototype.put = put;
+    }, { once: true });
     IDBObjectStore.prototype.put = function (...args) {
       const request = put.apply(this, args);
-      if (this.name === "preferences" && !failedFirstViewportWrite) {
-        failedFirstViewportWrite = true;
-        IDBObjectStore.prototype.put = put;
+      if (this.name === "preferences" && args[1] === "roadmap-viewport") {
         this.transaction.abort();
       }
       return request;
@@ -108,7 +108,9 @@ test("retries a failed viewport write when the viewport has not moved", async ({
 
   const fitView = page.getByRole("button", { name: "Fit view" });
   await fitView.click();
+  await expect(page.getByText(/Roadmap preference save failed/)).toBeVisible();
   await expect(page.getByTestId("roadmap-canvas")).toHaveAttribute("data-viewport-persisted", "false");
+  await page.evaluate(() => window.dispatchEvent(new Event("restore-viewport-writes")));
   await fitView.click();
   await expect(page.getByTestId("roadmap-canvas")).toHaveAttribute("data-viewport-persisted", "true");
   await page.reload();

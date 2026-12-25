@@ -294,6 +294,24 @@ export function PracticeCurriculumView({
     onOpenQuestionDrawer(question, scrollContainerRef.current?.scrollTop ?? 0);
   };
 
+  const handleSelectTopicFromSequence = (
+    topicId: string,
+    returnFocusTo?: FocusReturnTarget,
+  ) => {
+    if (
+      returnFocusTo &&
+      returnFocusTo.kind === "problems-row-topic" &&
+      returnFocusTo.scrollTop === undefined
+    ) {
+      onSelectTopic(topicId, {
+        ...returnFocusTo,
+        scrollTop: scrollContainerRef.current?.scrollTop ?? 0,
+      });
+      return;
+    }
+    onSelectTopic(topicId, returnFocusTo);
+  };
+
   return (
     <section
       data-testid="practice-curriculum-view"
@@ -675,7 +693,7 @@ export function PracticeCurriculumView({
             sort={sort}
             selectedQuestionId={selectedQuestionId}
             onSortChange={handleSortChange}
-            onSelectTopic={onSelectTopic}
+            onSelectTopic={handleSelectTopicFromSequence}
             onOpenQuestionDrawer={handleOpenRowDrawer}
           />
         ) : (
