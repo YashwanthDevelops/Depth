@@ -1,10 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getDepthRepository } from "@/lib/storage/repository";
 import {
   createShellPreferencesController,
-  type ShellPreferencesController,
   type ShellPreferencesSnapshot,
 } from "@/lib/storage/shell-preferences";
 
@@ -23,48 +22,43 @@ export interface ShellPreferencesPersistence {
 }
 
 export function useShellPreferences(): ShellPreferencesPersistence {
-  const controllerRef = useRef<ShellPreferencesController | null>(null);
-  const getController = useCallback(() => {
-    controllerRef.current ??= createShellPreferencesController(getDepthRepository());
-    return controllerRef.current;
-  }, []);
-
+  const [controller] = useState(() =>
+    createShellPreferencesController(getDepthRepository()),
+  );
   const [snapshot, setSnapshot] = useState<ShellPreferencesSnapshot>(() =>
-    getController().getSnapshot(),
+    controller.getSnapshot(),
   );
 
   useEffect(() => {
     let cancelled = false;
-    void getController()
-      .hydrate()
-      .then((nextSnapshot) => {
-        if (!cancelled) {
-          setSnapshot(nextSnapshot);
-        }
-      });
+    void controller.hydrate().then((nextSnapshot) => {
+      if (!cancelled) {
+        setSnapshot(nextSnapshot);
+      }
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [getController]);
+  }, [controller]);
 
   const setRailCollapsed = useCallback(
     (next: boolean | ((previous: boolean) => boolean)) => {
-      const nextSnapshot = getController().setRailExpanded((previousExpanded) => {
+      const nextSnapshot = controller.setRailExpanded((previousExpanded) => {
         const nextCollapsed =
           typeof next === "function" ? next(!previousExpanded) : next;
         return !nextCollapsed;
       });
       setSnapshot(nextSnapshot);
     },
-    [getController],
+    [controller],
   );
 
   const setRailCollapsedTransient = useCallback(
     (collapsed: boolean) => {
-      setSnapshot(getController().setRailExpandedTransient(!collapsed));
+      setSnapshot(controller.setRailExpandedTransient(!collapsed));
     },
-    [getController],
+    [controller],
   );
 
   const setRightPanelWidth = useCallback(
@@ -72,16 +66,16 @@ export function useShellPreferences(): ShellPreferencesPersistence {
       next: number | ((previous: number) => number),
       options?: { persist?: boolean },
     ) => {
-      setSnapshot(getController().setRightPanelWidth(next, options));
+      setSnapshot(controller.setRightPanelWidth(next, options));
     },
-    [getController],
+    [controller],
   );
 
   const setMinimapVisible = useCallback(
     (next: boolean | ((previous: boolean) => boolean)) => {
-      setSnapshot(getController().setMinimapVisible(next));
+      setSnapshot(controller.setMinimapVisible(next));
     },
-    [getController],
+    [controller],
   );
 
   return {

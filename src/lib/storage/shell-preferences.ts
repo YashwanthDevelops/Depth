@@ -142,20 +142,22 @@ export function createShellPreferencesController(
     minimapVisible: DEFAULT_SHELL_PREFERENCES.minimapVisible,
     hydrated: false,
   };
+  let persistedRailExpanded = DEFAULT_SHELL_PREFERENCES.railExpanded;
 
   let userChangedRail = false;
   let userChangedWidth = false;
   let userChangedMinimap = false;
+  let hasTransientRailOverride = false;
   let pendingPersist = false;
   let hydratePromise: Promise<ShellPreferencesSnapshot> | null = null;
 
   const getSnapshot = (): ShellPreferencesSnapshot => ({ ...state });
 
-  const persistCurrent = () => {
-    void repository
+  const persistCurrent = (): Promise<void> =>
+    repository
       .saveShellPreferences(
         createShellPreferences({
-          railExpanded: state.railExpanded,
+          railExpanded: persistedRailExpanded,
           rightPanelWidth: state.rightPanelWidth,
           minimapVisible: state.minimapVisible,
         }),
@@ -163,14 +165,10 @@ export function createShellPreferencesController(
       .catch(() => {
         // Non-fatal: the active session still reflects the chosen shell state.
       });
-  };
 
-  const commitChange = (persist: boolean) => {
-    if (!persist) {
-      return;
-    }
+  const schedulePersist = () => {
     if (state.hydrated) {
-      persistCurrent();
+      void persistCurrent();
     } else {
       pendingPersist = true;
     }
@@ -185,9 +183,15 @@ export function createShellPreferencesController(
           try {
             const saved = await repository.getShellPreferences();
             if (saved) {
+              if (!userChangedRail) {
+                persistedRailExpanded = saved.railExpanded;
+              }
               state = {
                 ...state,
-                railExpanded: userChangedRail ? state.railExpanded : saved.railExpanded,
+                railExpanded:
+                  userChangedRail || hasTransientRailOverride
+                    ? state.railExpanded
+                    : saved.railExpanded,
                 rightPanelWidth: userChangedWidth
                   ? state.rightPanelWidth
                   : clampRightPanelWidth(saved.rightPanelWidth),
@@ -200,11 +204,11 @@ export function createShellPreferencesController(
             // Keep defaults and any user changes if preferences cannot be read.
           }
 
-          state = { ...state, hydrated: true };
           if (pendingPersist) {
             pendingPersist = false;
-            persistCurrent();
+            await persistCurrent();
           }
+          state = { ...state, hydrated: true };
           return getSnapshot();
         })();
       }
@@ -213,14 +217,17 @@ export function createShellPreferencesController(
 
     setRailExpanded(next) {
       userChangedRail = true;
+      hasTransientRailOverride = false;
       const resolved =
         typeof next === "function" ? next(state.railExpanded) : next;
+      persistedRailExpanded = resolved;
       state = { ...state, railExpanded: resolved };
-      commitChange(true);
+      schedulePersist();
       return getSnapshot();
     },
 
     setRailExpandedTransient(expanded) {
+      hasTransientRailOverride = true;
       state = { ...state, railExpanded: expanded };
       return getSnapshot();
     },
@@ -231,7 +238,9 @@ export function createShellPreferencesController(
         typeof next === "function" ? next(state.rightPanelWidth) : next;
       const resolved = clampRightPanelWidth(raw);
       state = { ...state, rightPanelWidth: resolved };
-      commitChange(options?.persist !== false);
+      if (options?.persist !== false) {
+        schedulePersist();
+      }
       return getSnapshot();
     },
 
@@ -240,7 +249,7 @@ export function createShellPreferencesController(
       const resolved =
         typeof next === "function" ? next(state.minimapVisible) : next;
       state = { ...state, minimapVisible: resolved };
-      commitChange(true);
+      schedulePersist();
       return getSnapshot();
     },
   };

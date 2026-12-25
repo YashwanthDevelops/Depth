@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MemoryDepthRepository, type DepthRepository } from "@/lib/storage/repository";
+import { MemoryDepthRepository } from "@/lib/storage/repository";
 import {
   clampRightPanelWidth,
   computeNextRightPanelWidth,
@@ -13,7 +13,26 @@ import {
   RIGHT_PANEL_KEYBOARD_STEP,
   sanitizeShellPreferences,
   type ShellPreferences,
+  type ShellPreferencesRepositoryPort,
 } from "@/lib/storage/shell-preferences";
+
+function createTestPreferencesRepo(
+  getShellPreferences: () => Promise<ShellPreferences | null>,
+): {
+  repository: ShellPreferencesRepositoryPort;
+  savedWrites: ShellPreferences[];
+} {
+  const savedWrites: ShellPreferences[] = [];
+  return {
+    savedWrites,
+    repository: {
+      getShellPreferences,
+      saveShellPreferences: async (preferences) => {
+        savedWrites.push(preferences);
+      },
+    },
+  };
+}
 
 describe("shell preferences storage", () => {
   it("defaults to compact icon rail, 360px right panel, and hidden minimap", () => {
@@ -118,20 +137,20 @@ describe("shell preferences storage", () => {
     expect(await repository.getShellPreferences()).toEqual(updated);
   });
 
-  it("defers pre-hydration writes and merges them with loaded preferences so untouched fields are not clobbered", async () => {
+  it("defers pre-hydration writes, merges with loaded preferences, and awaits the flush before marking hydrated", async () => {
     let resolveLoad!: (value: ShellPreferences | null) => void;
+    let resolveSave!: () => void;
     const savedWrites: ShellPreferences[] = [];
-
-    const repository: Pick<
-      DepthRepository,
-      "getShellPreferences" | "saveShellPreferences"
-    > = {
+    const repository: ShellPreferencesRepositoryPort = {
       getShellPreferences: () =>
         new Promise<ShellPreferences | null>((resolve) => {
           resolveLoad = resolve;
         }),
-      saveShellPreferences: async (preferences) => {
+      saveShellPreferences: (preferences) => {
         savedWrites.push(preferences);
+        return new Promise<void>((resolve) => {
+          resolveSave = resolve;
+        });
       },
     };
 
@@ -156,6 +175,14 @@ describe("shell preferences storage", () => {
         "2026-12-25T10:00:00.000Z",
       ),
     );
+
+    // Wait a microtask: flush write has started, but hydrated remains false until save settles
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(savedWrites).toHaveLength(1);
+    expect(controller.getSnapshot().hydrated).toBe(false);
+
+    resolveSave();
     const hydratedSnapshot = await hydrationPromise;
 
     expect(hydratedSnapshot).toEqual({
@@ -164,8 +191,6 @@ describe("shell preferences storage", () => {
       minimapVisible: true,
       hydrated: true,
     });
-    // Flushes one merged write preserving railExpanded=true and rightPanelWidth=440 alongside minimapVisible=true
-    expect(savedWrites).toHaveLength(1);
     expect(savedWrites[0]).toMatchObject({
       railExpanded: true,
       rightPanelWidth: 440,
@@ -173,27 +198,19 @@ describe("shell preferences storage", () => {
     });
   });
 
-  it("skips persistence during live pointer drag and transient rail updates, and persists when committed", async () => {
-    const savedWrites: ShellPreferences[] = [];
-    const repository: Pick<
-      DepthRepository,
-      "getShellPreferences" | "saveShellPreferences"
-    > = {
-      getShellPreferences: async () =>
-        createShellPreferences(
-          { railExpanded: true, rightPanelWidth: 380, minimapVisible: false },
-          "2026-12-25T10:00:00.000Z",
-        ),
-      saveShellPreferences: async (preferences) => {
-        savedWrites.push(preferences);
-      },
-    };
+  it("keeps transient rail updates out of IndexedDB and skips writes during live pointer drag", async () => {
+    const { repository, savedWrites } = createTestPreferencesRepo(async () =>
+      createShellPreferences(
+        { railExpanded: true, rightPanelWidth: 380, minimapVisible: false },
+        "2026-12-25T10:00:00.000Z",
+      ),
+    );
 
     const controller = createShellPreferencesController(repository);
     await controller.hydrate();
     expect(savedWrites).toHaveLength(0);
 
-    // Transient rail collapse (e.g., focus mode) does not write to storage
+    // Transient rail collapse (e.g., focus mode) updates live state without persisting or leaking
     controller.setRailExpandedTransient(false);
     expect(controller.getSnapshot().railExpanded).toBe(false);
     expect(savedWrites).toHaveLength(0);
@@ -203,30 +220,21 @@ describe("shell preferences storage", () => {
     expect(controller.getSnapshot().rightPanelWidth).toBe(432);
     expect(savedWrites).toHaveLength(0);
 
-    // Pointer-up commit persists clamped width
+    // Pointer-up commit persists clamped width while preserving the persisted railExpanded=true
     controller.setRightPanelWidth(520, { persist: true });
     expect(controller.getSnapshot().rightPanelWidth).toBe(MAX_RIGHT_PANEL_WIDTH);
     expect(savedWrites).toHaveLength(1);
     expect(savedWrites[0]).toMatchObject({
-      railExpanded: false,
+      railExpanded: true,
       rightPanelWidth: MAX_RIGHT_PANEL_WIDTH,
       minimapVisible: false,
     });
   });
 
   it("still persists a pre-hydration change when reading saved preferences fails", async () => {
-    const savedWrites: ShellPreferences[] = [];
-    const repository: Pick<
-      DepthRepository,
-      "getShellPreferences" | "saveShellPreferences"
-    > = {
-      getShellPreferences: async () => {
-        throw new Error("IndexedDB read failed");
-      },
-      saveShellPreferences: async (preferences) => {
-        savedWrites.push(preferences);
-      },
-    };
+    const { repository, savedWrites } = createTestPreferencesRepo(async () => {
+      throw new Error("IndexedDB read failed");
+    });
 
     const controller = createShellPreferencesController(repository);
     const hydrationPromise = controller.hydrate();
@@ -249,19 +257,13 @@ describe("shell preferences storage", () => {
 
   it("deduplicates concurrent hydrate calls under React StrictMode", async () => {
     let readCount = 0;
-    const repository: Pick<
-      DepthRepository,
-      "getShellPreferences" | "saveShellPreferences"
-    > = {
-      getShellPreferences: async () => {
-        readCount += 1;
-        return createShellPreferences(
-          { railExpanded: true, rightPanelWidth: 420, minimapVisible: true },
-          "2026-12-25T10:00:00.000Z",
-        );
-      },
-      saveShellPreferences: async () => undefined,
-    };
+    const { repository } = createTestPreferencesRepo(async () => {
+      readCount += 1;
+      return createShellPreferences(
+        { railExpanded: true, rightPanelWidth: 420, minimapVisible: true },
+        "2026-12-25T10:00:00.000Z",
+      );
+    });
 
     const controller = createShellPreferencesController(repository);
     const [first, second] = await Promise.all([

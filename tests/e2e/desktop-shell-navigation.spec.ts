@@ -176,7 +176,7 @@ test.describe("Desktop navigation and application shell", () => {
     await expect(shell).toHaveAttribute("data-preferences-hydrated", "true");
     await expect(canvas).toHaveAttribute("data-viewport-hydrated", "true");
 
-    // Persist expanded rail (208px) and custom panel width (440px), leaving minimap off
+    // Persist expanded rail (208px) and custom panel width (448px), leaving minimap off
     await page.getByTestId("toggle-left-rail").click();
     await expect(rail).toHaveAttribute("data-collapsed", "false");
     await handle.focus();
@@ -184,12 +184,22 @@ test.describe("Desktop navigation and application shell", () => {
     await page.keyboard.press("Shift+ArrowRight"); // 448
     await expect(panel).toHaveAttribute("data-panel-width", "448");
 
-    // Delay the next reload's shell-preferences IndexedDB read so a user click lands before hydration completes
+    // Gate the next reload's shell-preferences read deterministically so the click lands before hydration
     await page.addInitScript(() => {
       if (window.sessionStorage.getItem("delay-shell-prefs-once") !== "1") {
         return;
       }
       window.sessionStorage.removeItem("delay-shell-prefs-once");
+      const pendingDeliveries: Array<() => void> = [];
+      let released = false;
+      (window as unknown as { __releaseShellPrefsLoad?: () => void }).__releaseShellPrefsLoad =
+        () => {
+          released = true;
+          while (pendingDeliveries.length > 0) {
+            pendingDeliveries.shift()?.();
+          }
+        };
+
       const originalGet = IDBObjectStore.prototype.get;
       IDBObjectStore.prototype.get = function (...args) {
         const request = originalGet.apply(this, args);
@@ -205,9 +215,14 @@ test.describe("Desktop navigation and application shell", () => {
             },
           });
           request.addEventListener("success", (event) => {
-            window.setTimeout(() => {
+            const deliver = () => {
               onsuccessHandler?.call(request, event);
-            }, 350);
+            };
+            if (released) {
+              deliver();
+            } else {
+              pendingDeliveries.push(deliver);
+            }
           });
         }
         return request;
@@ -224,7 +239,12 @@ test.describe("Desktop navigation and application shell", () => {
     await page.getByTestId("roadmap-minimap-toggle").click();
     await expect(canvas).toHaveAttribute("data-minimap-visible", "true");
 
-    // Wait for delayed hydration to merge and flush
+    // Release hydration and wait for the merged write to commit
+    await page.evaluate(() => {
+      (
+        window as unknown as { __releaseShellPrefsLoad?: () => void }
+      ).__releaseShellPrefsLoad?.();
+    });
     await expect(shell).toHaveAttribute("data-preferences-hydrated", "true");
     await expect(rail).toHaveAttribute("data-collapsed", "false");
     await expect(panel).toHaveAttribute("data-panel-width", "448");
