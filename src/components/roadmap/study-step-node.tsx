@@ -48,6 +48,7 @@ export function StudyStepNode({
   const { attemptedCount, independentCount, visualState } = buildRoadmapNodeProgress(
     step.questionCount,
     isRecommended,
+    data.counts,
   );
 
   const formattedStep = formatTopicNumber(step.stepNumber);
@@ -159,7 +160,9 @@ export function StudyStepNode({
                 <DueReviewsIndicator visualState={visualState} />
               </div>
 
-              {isRecommended && <RecommendedNextCue />}
+              {data.nextPracticeNumber !== undefined && (
+                <RecommendedNextCue practiceNumber={data.nextPracticeNumber} />
+              )}
 
               {step.isReturnVisit && step.returnRecommendation && (
                 <div className="mt-1">
@@ -182,7 +185,7 @@ export function StudyStepNode({
               visualState={visualState}
               size="detail"
               showCount
-              ariaLabel={`${attemptedCount} of ${step.questionCount} solved in step ${step.stepNumber}`}
+              ariaLabel={`${attemptedCount} of ${step.questionCount} covered, ${independentCount} independent in step ${step.stepNumber}`}
             />
           </div>
         ) : (
@@ -210,7 +213,7 @@ export function StudyStepNode({
               visualState={visualState}
               size="overview"
               showCount={false}
-              ariaLabel={`${attemptedCount} of ${step.questionCount} solved in step ${step.stepNumber}`}
+              ariaLabel={`${attemptedCount} of ${step.questionCount} covered, ${independentCount} independent in step ${step.stepNumber}`}
             />
           </div>
         )}

@@ -68,6 +68,28 @@ body {
   transition: stroke 150ms ease, stroke-width 150ms ease, opacity 150ms ease;
 }
 
+@keyframes roadmap-complete {
+  from { box-shadow: 0 0 0 1px rgb(74 222 128 / 80%); }
+  to { box-shadow: 0 0 0 9px transparent; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    .roadmap-coverage {
+      stroke-dashoffset: 100;
+    }
+  }
+
+  .react-flow__node [data-visual-status="covered"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    animation: roadmap-complete 360ms ease-out;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .react-flow__node-region,
   .react-flow__node-topic,

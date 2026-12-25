@@ -29,6 +29,7 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
   const { attemptedCount, independentCount, visualState } = buildRoadmapNodeProgress(
     step.questionCount,
     false,
+    data.counts,
   );
 
   const formattedOrder = formatTopicNumber(step.order);
@@ -166,9 +167,8 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
               />
 
               <div className="flex items-center justify-between gap-2 text-[11px] text-ink-secondary">
-                <span className="font-mono">
-                  {attemptedCount}/{step.questionCount} ·{" "}
-                  {formatCount(step.questionCount, "problem")}
+                <span className="font-mono text-[10px]">
+                  {formatCount(step.questionCount, "problem")} · Cov {attemptedCount} · Ind {independentCount}
                 </span>
                 {step.priorReviewCount > 0 ? (
                   <PriorSolvesBadge count={step.priorReviewCount} />
@@ -200,7 +200,7 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
               visualState={visualState}
               size="mini"
               showCount={false}
-              ariaLabel={`${attemptedCount} of ${step.questionCount} solved`}
+              ariaLabel={`${attemptedCount} of ${step.questionCount} covered, ${independentCount} independent`}
             />
           </div>
         )}

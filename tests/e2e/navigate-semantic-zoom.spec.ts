@@ -27,6 +27,7 @@ async function waitForViewportStable(page: Page): Promise<ParsedViewport> {
   await expect(canvas).toHaveAttribute("data-viewport-hydrated", "true");
 
   let previous = await readViewport(page);
+  let stableSamples = 0;
   await expect
     .poll(
       async () => {
@@ -36,7 +37,9 @@ async function waitForViewportStable(page: Page): Promise<ParsedViewport> {
           Math.abs(current.y - previous.y) < 0.5 &&
           Math.abs(current.zoom - previous.zoom) < 0.005;
         previous = current;
-        return stable;
+        // The first poll runs immediately and can land in the same animation frame.
+        stableSamples = stable ? stableSamples + 1 : 0;
+        return stableSamples >= 3;
       },
       { intervals: [60, 80, 100], timeout: 5000 },
     )

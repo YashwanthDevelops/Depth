@@ -29,6 +29,7 @@ import {
   type StudyPathTrace,
 } from "@/lib/curriculum/study-path";
 import type { PrerequisiteEdge, TopicDetail } from "@/lib/curriculum/types";
+import type { RoadmapProgress } from "@/lib/roadmap/progress";
 import type { FocusReturnTarget } from "@/lib/shell/context-panel";
 import {
   isStudyStepFlowNode,
@@ -82,8 +83,7 @@ interface RoadmapCanvasProps {
   dependencyLayout: RoadmapLayoutResult;
   studyPathLayout: RoadmapLayoutResult;
   prerequisiteEdges: readonly PrerequisiteEdge[];
-  recommendedTopicId: string | null;
-  recommendedStepId: string | null;
+  progress: RoadmapProgress;
   selectedTopicId: string | null;
   selectedSubtopicId: string | null;
   expandedTopicIds: ReadonlySet<string>;
@@ -164,6 +164,7 @@ function getFlowNodeStudyStepId(node: RoadmapFlowNode): string | null {
 
 function projectFlowNode(
   node: RoadmapFlowNode,
+  progress: RoadmapProgress,
   activeTrace: ActiveTrace,
   selectedTopicId: string | null,
   selectedSubtopicId: string | null,
@@ -171,6 +172,15 @@ function projectFlowNode(
   hasExactSelectedSubtopicNode: boolean,
   measured?: { width?: number; height?: number },
 ): RoadmapFlowNode {
+  const counts = progress.byNode.get(node.id);
+  const next = progress.next;
+  const isRecommended = node.id === next?.topicId || node.id === next?.stepId;
+  const nextPracticeNumber = isRecommended ? next?.question.practiceNumber : undefined;
+  const ariaLabel = counts
+    ? `${node.ariaLabel}, ${counts.coveredCount} covered, ${counts.independentCount} independent` +
+      (isRecommended ? `, recommended next #${nextPracticeNumber}` : "")
+    : node.ariaLabel;
+
   if (isTopicFlowNode(node) && activeTrace.mode === "dependency") {
     const { trace } = activeTrace;
     let traceState: TopicTraceState = "idle";
@@ -191,10 +201,14 @@ function projectFlowNode(
 
     return {
       ...node,
+      ariaLabel,
       ...(measured ? { measured } : {}),
       selected: selectedSubtopicId === null && node.data.topic.id === selectedTopicId,
       data: {
         ...node.data,
+        isRecommended,
+        nextPracticeNumber,
+        counts,
         traceState,
         prerequisiteDepth,
       },
@@ -217,10 +231,14 @@ function projectFlowNode(
 
     return {
       ...node,
+      ariaLabel,
       ...(measured ? { measured } : {}),
       selected: selectedSubtopicId === null && node.data.step.topicId === selectedTopicId,
       data: {
         ...node.data,
+        isRecommended,
+        nextPracticeNumber,
+        counts,
         traceState,
       },
     };
@@ -246,10 +264,12 @@ function projectFlowNode(
 
     return {
       ...node,
+      ariaLabel,
       ...(measured ? { measured } : {}),
       selected: isSelected,
       data: {
         ...node.data,
+        counts,
         traceState,
       },
     };
@@ -266,8 +286,7 @@ export function RoadmapCanvas({
   dependencyLayout,
   studyPathLayout,
   prerequisiteEdges,
-  recommendedTopicId,
-  recommendedStepId,
+  progress,
   selectedTopicId,
   selectedSubtopicId,
   expandedTopicIds,
@@ -277,6 +296,8 @@ export function RoadmapCanvas({
   onClearSelection,
   onToggleExpandTopic,
 }: RoadmapCanvasProps) {
+  const recommendedTopicId = progress.next?.topicId ?? null;
+  const recommendedStepId = progress.next?.stepId ?? null;
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
@@ -318,7 +339,7 @@ export function RoadmapCanvas({
     void layoutDependencyRoadmap(
       topics,
       prerequisiteEdges,
-      recommendedTopicId ?? undefined,
+      undefined,
       expandedTopicIds,
     ).then((layout) => {
       if (!cancelled && requestId === layoutRequestIdRef.current) {
@@ -329,7 +350,7 @@ export function RoadmapCanvas({
     return () => {
       cancelled = true;
     };
-  }, [expandedKey, expandedTopicIds, prerequisiteEdges, recommendedTopicId, topics]);
+  }, [expandedKey, expandedTopicIds, prerequisiteEdges, topics]);
 
   const activeDependencyLayout =
     expandedTopicIds.size === 0
@@ -342,11 +363,11 @@ export function RoadmapCanvas({
         ? studyPathLayout
         : layoutStudyPathRoadmap(
             studyPath,
-            recommendedStepId ?? undefined,
+            undefined,
             topics,
             expandedTopicIds,
           ),
-    [expandedTopicIds, recommendedStepId, studyPath, studyPathLayout, topics],
+    [expandedTopicIds, studyPath, studyPathLayout, topics],
   );
 
   const activeLayout =
@@ -447,6 +468,7 @@ export function RoadmapCanvas({
       activeLayout.nodes.map((node) =>
         projectFlowNode(
           node,
+          progress,
           activeTrace,
           selectedTopicId,
           selectedSubtopicId,
@@ -457,6 +479,7 @@ export function RoadmapCanvas({
       ),
     [
       activeLayout.nodes,
+      progress,
       activeTrace,
       hasExactSelectedSubtopicNode,
       measuredById,

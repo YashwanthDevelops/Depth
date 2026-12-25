@@ -2,12 +2,13 @@
 
 import { CalendarCheck, Clock, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { PracticeQuestion } from "@/lib/curriculum/types";
 
 interface TodayPanelProps {
-  recommendedTopicTitle: string;
+  next: PracticeQuestion | null;
 }
 
-export function TodayPanel({ recommendedTopicTitle }: TodayPanelProps) {
+export function TodayPanel({ next }: TodayPanelProps) {
   return (
     <section
       data-testid="today-panel"
@@ -38,16 +39,16 @@ export function TodayPanel({ recommendedTopicTitle }: TodayPanelProps) {
 
           <div className="rounded-xl border border-dashed border-neutral-800 bg-[#0D0D0D] p-4">
             <p className="text-xs font-medium uppercase tracking-wider text-ink-secondary">
-              Recommended start
+              {next ? "Recommended next" : "Practice complete"}
             </p>
             <p className="mt-1.5 text-sm font-medium text-ink-primary">
-              {recommendedTopicTitle}
+              {next ? `${next.topicTitle} · #${next.practiceNumber}` : "All questions covered"}
             </p>
-            <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
-              Select <span className="text-ink-primary">{recommendedTopicTitle}</span> on the
-              roadmap canvas to inspect its subtopics, practice sequence, and prior review
-              items.
-            </p>
+            {next && (
+              <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
+                {next.subtopicTitle} · {next.title}
+              </p>
+            )}
           </div>
         </div>
 

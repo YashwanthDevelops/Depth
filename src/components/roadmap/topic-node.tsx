@@ -40,6 +40,7 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
   const { attemptedCount, independentCount, visualState } = buildRoadmapNodeProgress(
     topic.questionCount,
     isRecommended,
+    data.counts,
   );
 
   const formattedNumber = formatTopicNumber(topic.number);
@@ -111,7 +112,9 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
                 />
                 <DueReviewsIndicator visualState={visualState} />
               </div>
-              {isRecommended && <RecommendedNextCue />}
+              {data.nextPracticeNumber !== undefined && (
+                <RecommendedNextCue practiceNumber={data.nextPracticeNumber} />
+              )}
             </div>
 
             <RoadmapProgressRing
@@ -120,7 +123,7 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
               visualState={visualState}
               size="detail"
               showCount
-              ariaLabel={`${attemptedCount} of ${topic.questionCount} solved`}
+              ariaLabel={`${attemptedCount} of ${topic.questionCount} covered, ${independentCount} independent`}
             />
           </div>
         ) : (
@@ -143,7 +146,7 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
               visualState={visualState}
               size="overview"
               showCount={false}
-              ariaLabel={`${attemptedCount} of ${topic.questionCount} solved`}
+              ariaLabel={`${attemptedCount} of ${topic.questionCount} covered, ${independentCount} independent`}
             />
           </div>
         )}

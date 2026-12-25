@@ -65,6 +65,10 @@ export function getInternalStudyPathEdgeId(fromStepNodeId: string, toStepNodeId:
   return `edge-internal-${fromStepNodeId}-to-${toStepNodeId}`;
 }
 
+export function getSubtopicNodeId(parentNodeId: string, subtopicId: string): string {
+  return `${parentNodeId}--${subtopicId}`;
+}
+
 export function buildTopicInternalPath(
   topic: TopicDetail,
   scopedQuestions?: readonly PracticeQuestion[],
@@ -88,7 +92,7 @@ export function buildTopicInternalPath(
   const useScopedNodeId = parentNodeId !== topic.id;
 
   const steps: InternalPathStep[] = orderedSubtopics.map(({ subtopic, questions }, index) => {
-    const nodeId = useScopedNodeId ? `${parentNodeId}--${subtopic.id}` : subtopic.id;
+    const nodeId = useScopedNodeId ? getSubtopicNodeId(parentNodeId, subtopic.id) : subtopic.id;
     return {
       id: nodeId,
       subtopicId: subtopic.id,

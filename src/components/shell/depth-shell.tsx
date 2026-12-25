@@ -18,6 +18,7 @@ import {
   User,
 } from "lucide-react";
 import { getPrerequisiteTopicIds } from "@/lib/curriculum/roadmap-graph";
+import { deriveRoadmapProgress } from "@/lib/roadmap/progress";
 import type { StudyPath } from "@/lib/curriculum/study-path";
 import type { PracticeCurriculum, PrerequisiteEdge } from "@/lib/curriculum/types";
 import {
@@ -80,8 +81,6 @@ interface DepthShellProps {
   dependencyLayout: RoadmapLayoutResult;
   studyPathLayout: RoadmapLayoutResult;
   prerequisiteEdges: readonly PrerequisiteEdge[];
-  recommendedTopicId: string | null;
-  recommendedStepId: string | null;
 }
 
 const RAIL_ITEMS = [
@@ -101,8 +100,6 @@ export function DepthShell({
   dependencyLayout,
   studyPathLayout,
   prerequisiteEdges,
-  recommendedTopicId,
-  recommendedStepId,
 }: DepthShellProps) {
   const [activeView, setActiveView] = useState<ShellViewId>("roadmap");
   const [roadmapViewMode, setRoadmapViewMode] = useState<RoadmapViewMode>("dependency");
@@ -164,9 +161,10 @@ export function DepthShell({
     return "Today";
   }, [panelState.previous, topicById]);
 
-  const recommendedTopic =
-    (recommendedTopicId ? topicById.get(recommendedTopicId) : undefined) ??
-    curriculum.topics[0];
+  const roadmapProgress = useMemo(
+    () => deriveRoadmapProgress(studyPath, curriculumProgress),
+    [studyPath, curriculumProgress],
+  );
 
   const selectedPrerequisiteTopics = useMemo(() => {
     if (!selectedTopic) {
@@ -439,8 +437,7 @@ export function DepthShell({
               dependencyLayout={dependencyLayout}
               studyPathLayout={studyPathLayout}
               prerequisiteEdges={prerequisiteEdges}
-              recommendedTopicId={recommendedTopicId}
-              recommendedStepId={recommendedStepId}
+              progress={roadmapProgress}
               selectedTopicId={selectedTopicId}
               selectedSubtopicId={selectedSubtopicId}
               expandedTopicIds={expandedTopicIds}
@@ -524,7 +521,7 @@ export function DepthShell({
                 transition={panelTransition}
                 className="h-full"
               >
-                <TodayPanel recommendedTopicTitle={recommendedTopic?.title ?? "Arrays"} />
+                <TodayPanel next={roadmapProgress.next?.question ?? null} />
               </motion.div>
             )}
           </AnimatePresence>

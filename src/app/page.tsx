@@ -1,10 +1,7 @@
 import { DepthShell } from "@/components/shell/depth-shell";
 import { loadPracticeCurriculum } from "@/lib/curriculum/loader";
 import { PREREQUISITE_EDGES } from "@/lib/curriculum/roadmap-graph";
-import {
-  buildStudyPath,
-  getNextRecommendedStudyTarget,
-} from "@/lib/curriculum/study-path";
+import { buildStudyPath } from "@/lib/curriculum/study-path";
 import {
   layoutDependencyRoadmap,
   layoutStudyPathRoadmap,
@@ -13,16 +10,14 @@ import {
 export default async function HomePage() {
   const curriculum = loadPracticeCurriculum();
   const studyPath = buildStudyPath(curriculum);
-  const recommendedTarget = getNextRecommendedStudyTarget(studyPath);
 
   const dependencyLayout = await layoutDependencyRoadmap(
     curriculum.topics,
     PREREQUISITE_EDGES,
-    recommendedTarget?.topicId,
   );
   const studyPathLayout = layoutStudyPathRoadmap(
     studyPath,
-    recommendedTarget?.stepId,
+    undefined,
     curriculum.topics,
   );
 
@@ -33,8 +28,6 @@ export default async function HomePage() {
       dependencyLayout={dependencyLayout}
       studyPathLayout={studyPathLayout}
       prerequisiteEdges={PREREQUISITE_EDGES}
-      recommendedTopicId={recommendedTarget?.topicId ?? null}
-      recommendedStepId={recommendedTarget?.stepId ?? null}
     />
   );
 }

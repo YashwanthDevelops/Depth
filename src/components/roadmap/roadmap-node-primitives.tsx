@@ -16,6 +16,7 @@ import {
   RotateCcw,
   type LucideIcon,
 } from "lucide-react";
+import type { NodeCounts } from "@/lib/roadmap/progress";
 import { Badge } from "@/components/ui/badge";
 import { ROADMAP_HANDLE_IDS } from "@/lib/roadmap/layout";
 import {
@@ -34,7 +35,6 @@ interface RingDimensions {
   viewBox: string;
   center: number;
   radius: number;
-  circumference: number;
   strokeWidth: number;
 }
 
@@ -44,7 +44,6 @@ const RING_DIMENSIONS: Record<RingSize, RingDimensions> = {
     viewBox: "0 0 28 28",
     center: 14,
     radius: 11,
-    circumference: 2 * Math.PI * 11,
     strokeWidth: 2.5,
   },
   overview: {
@@ -52,7 +51,6 @@ const RING_DIMENSIONS: Record<RingSize, RingDimensions> = {
     viewBox: "0 0 48 48",
     center: 24,
     radius: 20,
-    circumference: 2 * Math.PI * 20,
     strokeWidth: 3,
   },
   detail: {
@@ -60,7 +58,6 @@ const RING_DIMENSIONS: Record<RingSize, RingDimensions> = {
     viewBox: "0 0 44 44",
     center: 22,
     radius: 18,
-    circumference: 2 * Math.PI * 18,
     strokeWidth: 2.5,
   },
 };
@@ -102,15 +99,13 @@ export interface RoadmapNodeProgressSnapshot {
   visualState: NodeVisualState;
 }
 
-/**
- * Shared progress snapshot for roadmap cards until live attempt persistence is wired.
- */
 export function buildRoadmapNodeProgress(
   totalCount: number,
   isRecommended: boolean,
+  counts?: NodeCounts,
 ): RoadmapNodeProgressSnapshot {
-  const attemptedCount = 0;
-  const independentCount = 0;
+  const attemptedCount = counts?.coveredCount ?? 0;
+  const independentCount = counts?.independentCount ?? 0;
   const visualState = deriveNodeVisualState({
     totalCount,
     attemptedCount,
@@ -324,7 +319,7 @@ export function RoadmapProgressRing({
   showCount?: boolean;
 }) {
   const dimensions = RING_DIMENSIONS[size];
-  const strokeDashoffset = dimensions.circumference * (1 - visualState.coverageRatio);
+  const strokeDashoffset = 100 * (1 - visualState.coverageRatio);
   const trackStroke = visualState.status === "recommended" ? "#404040" : "#262626";
   const iconSizeClass = size === "mini" ? "h-3.5 w-3.5" : "h-4 w-4";
 
@@ -359,9 +354,10 @@ export function RoadmapProgressRing({
             stroke="#4ADE80"
             strokeWidth={dimensions.strokeWidth}
             strokeLinecap="round"
-            strokeDasharray={dimensions.circumference}
+            pathLength={100}
+            strokeDasharray={100}
             strokeDashoffset={strokeDashoffset}
-            className="transition-[stroke-dashoffset] duration-200 motion-reduce:transition-none"
+            className="roadmap-coverage transition-[stroke-dashoffset] duration-200 motion-reduce:transition-none"
           />
         )}
       </svg>
@@ -483,11 +479,11 @@ export function RoadmapProgressBars({
   );
 }
 
-export function RecommendedNextCue() {
+export function RecommendedNextCue({ practiceNumber }: { practiceNumber: number }) {
   return (
     <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-ink-primary">
       <ArrowRight className="h-3 w-3 text-ink-primary" aria-hidden="true" />
-      <span>Recommended next</span>
+      <span>Recommended next · #{practiceNumber}</span>
     </p>
   );
 }
