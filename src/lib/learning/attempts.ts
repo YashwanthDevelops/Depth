@@ -48,17 +48,50 @@ const VALID_OUTCOMES: ReadonlySet<string> = new Set<AttemptOutcome>(
   ATTEMPT_OUTCOMES.map((meta) => meta.id),
 );
 
+export type RevisionMode =
+  | "full_solve"
+  | "recall"
+  | "dry_run"
+  | "reconstruction"
+  | "notes_review";
+
+export const REVISION_MODES: readonly {
+  id: RevisionMode;
+  label: string;
+  earnsMastery: boolean;
+}[] = [
+  { id: "full_solve", label: "Full solve", earnsMastery: true },
+  { id: "recall", label: "Recall", earnsMastery: false },
+  { id: "dry_run", label: "Dry run", earnsMastery: false },
+  { id: "reconstruction", label: "Reconstruction", earnsMastery: false },
+  { id: "notes_review", label: "Notes review", earnsMastery: false },
+] as const;
+
+const VALID_REVISION_MODES: ReadonlySet<string> = new Set<RevisionMode>(
+  REVISION_MODES.map((m) => m.id),
+);
+
+export function isRevisionMode(value: unknown): value is RevisionMode {
+  return typeof value === "string" && VALID_REVISION_MODES.has(value);
+}
+
 export interface AttemptDetails {
   assistance?: number;
   tags?: string[];
   note?: string;
   reflection?: string;
   gaveUp?: boolean;
+  mode?: RevisionMode;
+  earlyReassessment?: boolean;
+  blindMode?: boolean;
+  revealedCues?: string[];
 }
 
 export interface AttemptRecord extends AttemptDetails {
   sessionId?: string;
   durationMs?: number;
+  editedAt?: string;
+  deletedAt?: string;
   id: string;
   questionId: string;
   leetcodeId: number;
@@ -158,12 +191,36 @@ export function sanitizeAttemptRecord(value: unknown): AttemptRecord | null {
     return null;
   }
 
+  const details = sanitizeDetails(value);
+  const hasSession =
+    typeof value.sessionId === "string" &&
+    value.sessionId.length > 0 &&
+    typeof value.durationMs === "number" &&
+    Number.isFinite(value.durationMs) &&
+    value.durationMs >= 0;
+  const hasStandaloneDuration =
+    !hasSession &&
+    typeof value.durationMs === "number" &&
+    Number.isFinite(value.durationMs) &&
+    value.durationMs >= 0;
+  const editedAt =
+    typeof value.editedAt === "string" && !Number.isNaN(Date.parse(value.editedAt))
+      ? value.editedAt
+      : undefined;
+  const deletedAt =
+    typeof value.deletedAt === "string" && !Number.isNaN(Date.parse(value.deletedAt))
+      ? value.deletedAt
+      : undefined;
+
   return {
-    ...(typeof value.sessionId === "string" && value.sessionId && typeof value.durationMs === "number" &&
-      Number.isFinite(value.durationMs) && value.durationMs >= 0 ? {
-        sessionId: value.sessionId, durationMs: value.durationMs,
-        ...sanitizeDetails(value),
-      } : {}),
+    ...(hasSession
+      ? { sessionId: value.sessionId as string, durationMs: value.durationMs as number }
+      : hasStandaloneDuration
+        ? { durationMs: value.durationMs as number }
+        : {}),
+    ...details,
+    ...(editedAt ? { editedAt } : {}),
+    ...(deletedAt ? { deletedAt } : {}),
     id,
     questionId,
     leetcodeId,
@@ -177,10 +234,16 @@ function sanitizeDetails(value: Record<string, unknown>): AttemptDetails {
   if (typeof value.assistance === "number" && Number.isInteger(value.assistance) && value.assistance >= 0 && value.assistance <= 4) {
     details.assistance = value.assistance;
   }
-  if (Array.isArray(value.tags)) details.tags = value.tags.filter(tag => typeof tag === "string");
+  if (Array.isArray(value.tags)) details.tags = value.tags.filter((tag): tag is string => typeof tag === "string");
   if (typeof value.note === "string") details.note = value.note;
   if (typeof value.reflection === "string") details.reflection = value.reflection;
   if (typeof value.gaveUp === "boolean") details.gaveUp = value.gaveUp;
+  if (isRevisionMode(value.mode)) details.mode = value.mode;
+  if (typeof value.earlyReassessment === "boolean") details.earlyReassessment = value.earlyReassessment;
+  if (typeof value.blindMode === "boolean") details.blindMode = value.blindMode;
+  if (Array.isArray(value.revealedCues)) {
+    details.revealedCues = value.revealedCues.filter((c): c is string => typeof c === "string");
+  }
   return details;
 }
 
@@ -203,11 +266,31 @@ export function sanitizeAttemptRecords(rawRecords: readonly unknown[]): AttemptR
   return Array.from(deduped.values()).sort(compareAttemptsChronologically);
 }
 
+/**
+ * Merges canonical stored attempts with session snapshots so edits and
+ * soft-deletes in the attempts store override original session snapshots.
+ */
+export function mergeCanonicalAttempts(
+  storedAttempts: readonly AttemptRecord[],
+  sessionAttempts: readonly AttemptRecord[],
+): AttemptRecord[] {
+  const byId = new Map<string, AttemptRecord>();
+  for (const raw of sessionAttempts) {
+    const clean = sanitizeAttemptRecord(raw);
+    if (clean) byId.set(clean.id, clean);
+  }
+  for (const raw of storedAttempts) {
+    const clean = sanitizeAttemptRecord(raw);
+    if (clean) byId.set(clean.id, clean);
+  }
+  return Array.from(byId.values()).sort(compareAttemptsChronologically);
+}
+
 export function deriveCurriculumProgress(
   curriculum: PracticeCurriculum,
   attempts: readonly AttemptRecord[],
 ): CurriculumProgress & { byDifficulty: Record<Difficulty, ProgressCounts> } {
-  const orderedAttempts = sanitizeAttemptRecords(attempts);
+  const orderedAttempts = sanitizeAttemptRecords(attempts).filter((a) => !a.deletedAt);
   const attemptsByQuestion = new Map<string, AttemptRecord[]>();
 
   for (const attempt of orderedAttempts) {

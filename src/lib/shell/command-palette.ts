@@ -10,6 +10,7 @@ export type CommandPaletteActionId =
   | "go-roadmap"
   | "go-today"
   | "go-problems"
+  | "go-revision"
   | "view-dependency"
   | "view-study-path"
   | "toggle-left-rail"
@@ -76,6 +77,7 @@ export type GlobalShortcutAction =
   | { kind: "close-command-palette" }
   | { kind: "open-today" }
   | { kind: "open-roadmap" }
+  | { kind: "open-revision" }
   | { kind: "close-context-panel" }
   | { kind: "toggle-focus-mode" }
   | { kind: "exit-focus-mode" };
@@ -103,6 +105,13 @@ export const DEFAULT_COMMAND_PALETTE_COMMANDS: readonly CommandPaletteCommand[] 
     label: "Go to All Problems",
     description: "Browse the complete ordered practice curriculum",
     keywords: ["all problems", "problems", "curriculum", "list", "table"],
+  },
+  {
+    id: "go-revision",
+    label: "Go to Revision",
+    description: "Open spaced repetition queues, mastery states and overrides",
+    shortcut: "R",
+    keywords: ["revision", "review", "spaced repetition", "due", "overdue", "mastery"],
   },
   {
     id: "view-dependency",
@@ -538,6 +547,10 @@ export function resolveGlobalShortcut(
 
   if (!event.shiftKey && lowerKey === "m") {
     return { kind: "open-roadmap" };
+  }
+
+  if (!event.shiftKey && lowerKey === "r") {
+    return { kind: "open-revision" };
   }
 
   return null;

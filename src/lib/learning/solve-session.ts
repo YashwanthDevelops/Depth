@@ -1,16 +1,22 @@
-import type { AttemptDetails, AttemptOutcome, AttemptRecord } from "./attempts";
+import type { AttemptDetails, AttemptOutcome, AttemptRecord, RevisionMode } from "./attempts";
+import { suggestAssistanceLevel } from "./blind-revision";
 
 import type { Difficulty } from "@/lib/curriculum/types";
 
 export const modes = ["Elapsed", "Stopwatch", "Countdown", "Untimed"] as const;
+export type SessionSource = "New" | "Custom" | "Revision" | "Mixed";
+
 export interface Settings {
   minutes: number;
   mode: (typeof modes)[number];
   breaks: boolean;
   targets: Record<Difficulty, number>;
   budget: number;
-  source: "New" | "Custom";
+  source: SessionSource;
   custom: string[];
+  reviewOrder?: "reviews_first" | "new_first";
+  blindMode?: boolean;
+  revisionMode?: RevisionMode;
 }
 
 export const defaultSettings: Settings = {
@@ -50,6 +56,9 @@ export interface SolveSession {
   reminderAt: number;
   finish?: boolean;
   continued?: string;
+  blind?: boolean;
+  revisionMode?: RevisionMode;
+  reviewIds?: string[];
 }
 
 export function createSession(
@@ -57,18 +66,31 @@ export function createSession(
   queue: string[],
   started: number,
   settings = defaultSettings,
+  options?: { blind?: boolean; revisionMode?: RevisionMode; reviewIds?: string[] },
 ): SolveSession {
+  const isRevisionSource = settings.source === "Revision" || settings.source === "Mixed";
   return {
     id,
     started,
     settings: structuredClone(settings),
     reminderAt: 50 * minute,
     queue: [...queue],
-    activity: "New work",
+    activity: settings.source === "Revision" ? "Revision" : "New work",
     intervals: [],
     drafts: {},
     skips: [],
     attempts: [],
+    ...(options?.blind !== undefined
+      ? { blind: options.blind }
+      : isRevisionSource
+        ? { blind: settings.blindMode ?? true }
+        : {}),
+    ...(options?.revisionMode
+      ? { revisionMode: options.revisionMode }
+      : settings.revisionMode
+        ? { revisionMode: settings.revisionMode }
+        : {}),
+    ...(options?.reviewIds?.length ? { reviewIds: [...options.reviewIds] } : {}),
   };
 }
 
@@ -108,6 +130,9 @@ export type Action =
   | { type: "activity"; kind: Activity }
   | { type: "correct"; duration: number }
   | { type: "draft"; patch: AttemptDetails }
+  | { type: "reveal"; cue: string }
+  | { type: "blind"; enabled: boolean }
+  | { type: "mode"; mode: RevisionMode }
   | { type: "skip"; to: Destination }
   | { type: "record"; outcome: AttemptOutcome; gaveUp?: boolean }
   | { type: "end" | "postpone" | "extend" | "finish" | "continue" }
@@ -122,6 +147,32 @@ export function changeSession(
   if (s.ended !== undefined || !question) return;
   if (action.type === "draft") {
     s.drafts[question] = { ...s.drafts[question], ...action.patch };
+    return;
+  }
+  if (action.type === "blind") {
+    s.blind = action.enabled;
+    return;
+  }
+  if (action.type === "mode") {
+    s.revisionMode = action.mode;
+    s.drafts[question] = { ...s.drafts[question], mode: action.mode };
+    return;
+  }
+  if (action.type === "reveal") {
+    const currentDraft = s.drafts[question] ?? {};
+    const existing = currentDraft.revealedCues ?? [];
+    const revealedCues = existing.includes(action.cue) ? existing : [...existing, action.cue];
+    const suggested = suggestAssistanceLevel(revealedCues);
+    const nextAssistance =
+      suggested !== undefined &&
+      (currentDraft.assistance === undefined || currentDraft.assistance < suggested)
+        ? suggested
+        : currentDraft.assistance;
+    s.drafts[question] = {
+      ...currentDraft,
+      revealedCues,
+      ...(nextAssistance !== undefined ? { assistance: nextAssistance } : {}),
+    };
     return;
   }
   switch (action.type) {
@@ -165,8 +216,12 @@ export function changeSession(
       s.ended = now;
       break;
     case "record": {
+      const draft = s.drafts[question] ?? {};
+      const effectiveMode = draft.mode ?? s.revisionMode;
       const attempt: AttemptRecord = {
-        ...s.drafts[question],
+        ...draft,
+        ...(effectiveMode ? { mode: effectiveMode } : {}),
+        ...(s.blind !== undefined ? { blindMode: s.blind } : {}),
         ...(action.gaveUp && { gaveUp: true }),
         id: s.id + "/" + question,
         sessionId: s.id,

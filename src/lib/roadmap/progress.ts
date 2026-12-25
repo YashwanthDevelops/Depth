@@ -5,11 +5,15 @@ import {
   type StudyPath,
 } from "@/lib/curriculum/study-path";
 import type { CurriculumProgress } from "@/lib/learning/attempts";
+import type { DerivedLearningState } from "@/lib/learning/spaced-repetition";
 
 export interface NodeCounts {
   totalCount: number;
   coveredCount: number;
   independentCount: number;
+  dueCount?: number;
+  masteredCount?: number;
+  weakenedCount?: number;
 }
 
 export interface RoadmapProgress {
@@ -30,22 +34,39 @@ export const EMPTY_ROADMAP_PROGRESS_TRANSITIONS: RoadmapProgressTransitions = {
 export function deriveRoadmapProgress(
   path: StudyPath,
   progress: CurriculumProgress,
+  learning?: DerivedLearningState,
 ): RoadmapProgress {
   const byNode = new Map<string, NodeCounts>();
 
   for (const [topicId, counts] of progress.byTopic) {
+    const lCounts = learning?.byTopic.get(topicId);
     byNode.set(topicId, {
       totalCount: counts.totalCount,
       coveredCount: counts.coveredCount,
       independentCount: counts.independentCount,
+      ...(lCounts
+        ? {
+            dueCount: lCounts.dueCount,
+            masteredCount: lCounts.masteredCount,
+            weakenedCount: lCounts.weakenedCount,
+          }
+        : {}),
     });
   }
 
   for (const [subtopicId, counts] of progress.bySubtopic) {
+    const lCounts = learning?.bySubtopic.get(subtopicId);
     byNode.set(subtopicId, {
       totalCount: counts.totalCount,
       coveredCount: counts.coveredCount,
       independentCount: counts.independentCount,
+      ...(lCounts
+        ? {
+            dueCount: lCounts.dueCount,
+            masteredCount: lCounts.masteredCount,
+            weakenedCount: lCounts.weakenedCount,
+          }
+        : {}),
     });
   }
 
@@ -55,6 +76,7 @@ export function deriveRoadmapProgress(
   for (const step of path.steps) {
     for (const question of step.questions) {
       const result = progress.byQuestion.get(question.id);
+      const qLearning = learning?.byQuestion.get(question.id);
       if (result?.covered) {
         covered.add(question.id);
       }
@@ -63,6 +85,7 @@ export function deriveRoadmapProgress(
           totalCount: 0,
           coveredCount: 0,
           independentCount: 0,
+          ...(learning ? { dueCount: 0, masteredCount: 0, weakenedCount: 0 } : {}),
         };
         counts.totalCount += 1;
         if (result?.covered) {
@@ -70,6 +93,17 @@ export function deriveRoadmapProgress(
         }
         if (result?.independent) {
           counts.independentCount += 1;
+        }
+        if (learning) {
+          if (qLearning?.isDue) {
+            counts.dueCount = (counts.dueCount ?? 0) + 1;
+          }
+          if (qLearning?.masteryState === "mastered") {
+            counts.masteredCount = (counts.masteredCount ?? 0) + 1;
+          }
+          if (qLearning?.masteryState === "weakened") {
+            counts.weakenedCount = (counts.weakenedCount ?? 0) + 1;
+          }
         }
         byNode.set(id, counts);
       }

@@ -18,6 +18,12 @@ import {
 } from "./viewport";
 
 import { emptySessions, type SessionState, type SessionWrite } from "@/lib/learning/session-state";
+import {
+  sanitizeLearningSettings,
+  sanitizeQuestionOverride,
+  type LearningSettings,
+  type QuestionOverride,
+} from "@/lib/learning/spaced-repetition";
 
 export interface DepthRepository {
   getSessions(): Promise<SessionState>;
@@ -29,6 +35,11 @@ export interface DepthRepository {
   saveShellPreferences(preferences: ShellPreferences): Promise<void>;
   getProblemsViewState(): Promise<ProblemsViewState | null>;
   saveProblemsViewState(state: ProblemsViewState): Promise<void>;
+  getLearningSettings(): Promise<LearningSettings | null>;
+  saveLearningSettings(settings: LearningSettings): Promise<void>;
+  getQuestionOverrides(): Promise<QuestionOverride[]>;
+  saveQuestionOverride(override: QuestionOverride): Promise<void>;
+  deleteQuestionOverride(questionId: string): Promise<void>;
   getAttempts(): Promise<AttemptRecord[]>;
   saveAttempt(attempt: AttemptRecord): Promise<void>;
   deleteAttempt(attemptId: string): Promise<void>;
@@ -51,7 +62,31 @@ export class MemoryDepthRepository implements DepthRepository {
   private viewportState: RoadmapViewportState | null = null;
   private shellPreferences: ShellPreferences | null = null;
   private problemsViewState: ProblemsViewState | null = null;
+  private learningSettings: LearningSettings | null = null;
+  private overridesByQuestion = new Map<string, QuestionOverride>();
   private attemptsById = new Map<string, AttemptRecord>();
+
+  async getLearningSettings(): Promise<LearningSettings | null> {
+    return this.learningSettings ? sanitizeLearningSettings(this.learningSettings) : null;
+  }
+
+  async saveLearningSettings(settings: LearningSettings): Promise<void> {
+    this.learningSettings = sanitizeLearningSettings(settings);
+  }
+
+  async getQuestionOverrides(): Promise<QuestionOverride[]> {
+    return Array.from(this.overridesByQuestion.values()).map((o) => structuredClone(o));
+  }
+
+  async saveQuestionOverride(override: QuestionOverride): Promise<void> {
+    const clean = sanitizeQuestionOverride(override);
+    if (!clean) return;
+    this.overridesByQuestion.set(clean.questionId, clean);
+  }
+
+  async deleteQuestionOverride(questionId: string): Promise<void> {
+    this.overridesByQuestion.delete(questionId);
+  }
 
   async getViewportState(): Promise<RoadmapViewportState | null> {
     return this.viewportState ? sanitizeRoadmapViewportState(this.viewportState) : null;

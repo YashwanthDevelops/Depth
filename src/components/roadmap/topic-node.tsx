@@ -92,6 +92,7 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
         data-region={topic.region}
         data-zoom-scale={zoomScale}
         data-visual-status={visualState.status}
+        data-due-count={data.counts?.dueCount ?? 0}
         data-completion-pulse={data.pulseComplete ? "true" : undefined}
         style={{ width: TOPIC_NODE_WIDTH, minHeight: TOPIC_NODE_HEIGHT }}
         className={cn(
@@ -121,12 +122,22 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
         {isDetailScale ? (
           <>
             <div className="pr-6">
-              {isRecommended && (
-                <TopicNextBadge
-                  testId={`topic-next-badge-${topic.id}`}
-                  className="mb-1"
-                />
-              )}
+              <div className="flex flex-wrap items-center gap-1">
+                {isRecommended && (
+                  <TopicNextBadge
+                    testId={`topic-next-badge-${topic.id}`}
+                    className="mb-1"
+                  />
+                )}
+                {(data.counts?.dueCount ?? 0) > 0 && (
+                  <span
+                    data-testid={`topic-due-badge-${topic.id}`}
+                    className="mb-1 inline-flex items-center rounded border border-ink-primary/50 bg-canvas px-1.5 py-0.5 font-mono text-[9px] font-medium text-ink-primary"
+                  >
+                    {data.counts?.dueCount} due
+                  </span>
+                )}
+              </div>
               <h2 className="text-[13px] leading-[1.25] font-semibold tracking-tight text-ink-primary">
                 {topic.title}
               </h2>
@@ -146,12 +157,22 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
         ) : (
           <div className="flex flex-1 items-center justify-between gap-2 pt-3">
             <div className="flex min-w-0 flex-1 flex-col justify-center">
-              {isRecommended && (
-                <TopicNextBadge
-                  testId={`topic-next-badge-${topic.id}`}
-                  className="mb-1 self-start"
-                />
-              )}
+              <div className="flex flex-wrap items-center gap-1">
+                {isRecommended && (
+                  <TopicNextBadge
+                    testId={`topic-next-badge-${topic.id}`}
+                    className="mb-1 self-start"
+                  />
+                )}
+                {(data.counts?.dueCount ?? 0) > 0 && (
+                  <span
+                    data-testid={`topic-due-badge-${topic.id}`}
+                    className="mb-1 inline-flex items-center rounded border border-ink-primary/50 bg-canvas px-1.5 py-0.5 font-mono text-[9px] font-medium text-ink-primary"
+                  >
+                    {data.counts?.dueCount} due
+                  </span>
+                )}
+              </div>
               <h2 className="text-[14px] leading-[1.2] font-semibold tracking-tight text-ink-primary">
                 {topic.title}
               </h2>

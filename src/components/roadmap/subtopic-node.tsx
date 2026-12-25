@@ -133,6 +133,14 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
           >
             {step.title}
           </h3>
+          {(data.counts?.dueCount ?? 0) > 0 && (
+            <span
+              data-testid={`subtopic-due-badge-${step.id}`}
+              className="shrink-0 rounded border border-ink-primary/50 bg-canvas px-1 py-0.5 font-mono text-[9px] font-medium text-ink-primary"
+            >
+              {data.counts?.dueCount} due
+            </span>
+          )}
           {isRecommended && (
             <TopicNextBadge
               testId={`subtopic-next-badge-${step.id}`}

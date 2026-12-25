@@ -64,7 +64,7 @@ function validSettings(s: Settings) {
     Number.isInteger(s.budget) &&
     s.budget > 0 &&
     typeof s.breaks === "boolean" &&
-    (s.source === "New" || s.source === "Custom") &&
+    (s.source === "New" || s.source === "Custom" || s.source === "Revision" || s.source === "Mixed") &&
     Array.isArray(s.custom) &&
     [s.targets?.Easy, s.targets?.Medium, s.targets?.Hard].every((n) => Number.isInteger(n) && n > 0)
   );

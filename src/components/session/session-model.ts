@@ -1,11 +1,22 @@
 import { useEffect, useState } from "react";
 import type { PracticeQuestion } from "@/lib/curriculum/types";
+import type { AttemptRecord, RevisionMode } from "@/lib/learning/attempts";
 import {
   changeSession,
   createSession,
-  totals,
   type SolveSession,
 } from "@/lib/learning/solve-session";
+import type {
+  DerivedLearningState,
+  LearningSettings,
+} from "@/lib/learning/spaced-repetition";
+import {
+  DEFAULT_STUDY_DAY_CONFIG,
+  activeDurationOnStudyDay,
+  studyDayBounds,
+  studyDayKey,
+  type StudyDayConfig,
+} from "@/lib/learning/study-day";
 import type { SessionController } from "@/lib/storage/use-sessions";
 
 export type Screen = "Today" | "Solve" | "History";
@@ -14,13 +25,32 @@ export type Workspace = {
   questions: Map<string, PracticeQuestion>;
   ready: string[];
   unfinished: string[];
+  dueReviewIds: string[];
   covered: number;
+  learning: DerivedLearningState;
+  learningSettings: LearningSettings;
+  canonicalAttempts: readonly AttemptRecord[];
+  onUpdateAttempt: (attemptId: string, patch: Partial<AttemptRecord>) => void;
+  onDeleteAttempt: (attemptId: string) => void;
+  onRestoreAttempt: (attemptId: string) => void;
+  onOpenRevision: () => void;
   show: (screen: Screen | null) => void;
 };
 
-export function directSession(c: SessionController, id: string, launch: boolean) {
+export function directSession(
+  c: SessionController,
+  id: string,
+  launch: boolean,
+  options?: { blind?: boolean; revisionMode?: RevisionMode; reviewIds?: string[] },
+) {
   const now = Date.now();
-  const session = createSession(newId(), [id], now, { ...c.state.settings, minutes: 0 });
+  const session = createSession(
+    newId(),
+    [id],
+    now,
+    { ...c.state.settings, minutes: 0 },
+    options,
+  );
   if (launch) changeSession(session, { type: "start" }, now);
   c.send({ type: "begin", session, direct: true });
 }
@@ -30,7 +60,7 @@ export function newId() {
 }
 
 export function useClock() {
-  const [now, setNow] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const tick = () => setNow(Date.now());
     tick();
@@ -44,8 +74,9 @@ export function useClock() {
   return now;
 }
 
-export function midnight(now: number) {
-  return new Date(now).setHours(0, 0, 0, 0);
+export function midnight(now: number, config: Partial<StudyDayConfig> = DEFAULT_STUDY_DAY_CONFIG) {
+  const key = studyDayKey(now, config);
+  return studyDayBounds(key, config).startMs;
 }
 
 export function clock(ms: number) {
@@ -56,6 +87,14 @@ export function clock(ms: number) {
   );
 }
 
-export function activeToday(sessions: SolveSession[], now: number) {
-  return sessions.reduce((sum, s) => sum + totals(s, now, midnight(now)).active, 0);
+export function activeToday(
+  sessions: SolveSession[],
+  now: number,
+  config: Partial<StudyDayConfig> = DEFAULT_STUDY_DAY_CONFIG,
+) {
+  const today = studyDayKey(now, config);
+  return sessions.reduce(
+    (sum, s) => sum + activeDurationOnStudyDay(s.intervals, today, now, config),
+    0,
+  );
 }

@@ -1,19 +1,28 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUpRight, Check, Clock3, History, X } from "lucide-react";
+import { ArrowUpRight, Check, Clock3, History, RotateCcw, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   activities,
   createSession,
-  minute,
   modes,
   totals,
   type Settings,
   type SolveSession,
 } from "@/lib/learning/solve-session";
-import { getAttemptOutcomeMeta, isIndependentOutcome } from "@/lib/learning/attempts";
+import {
+  ATTEMPT_OUTCOMES,
+  REVISION_MODES,
+  getAttemptOutcomeMeta,
+  isIndependentOutcome,
+  type AttemptOutcome,
+  type AttemptRecord,
+  type RevisionMode,
+} from "@/lib/learning/attempts";
+import { deriveMixedSessionQueue } from "@/lib/learning/revision-queue";
+import { MASTERY_LABELS } from "@/lib/learning/spaced-repetition";
 import {
   activeToday,
   clock,
@@ -28,7 +37,11 @@ import { SolveView, SolveWork } from "./solve-view";
 function DailyTime({ model }: { model: Workspace }) {
   const now = useClock();
   const { history, active, settings } = model.controller.state;
-  const time = activeToday(active ? [...history, active] : history, now);
+  const time = activeToday(
+    active ? [...history, active] : history,
+    now,
+    model.learningSettings.studyDay,
+  );
   return (
     <span className="inline-flex items-center gap-2 font-mono text-xs text-ink-secondary">
       <Clock3 size={14} />
@@ -56,6 +69,7 @@ export function SessionNotice({ model }: { model: Workspace }) {
 
 export function TodayControls({ model }: { model: Workspace }) {
   const { ready, state } = model.controller;
+  const dueCount = model.dueReviewIds.length;
   return (
     <div className="space-y-2 border-b border-border px-4 py-3 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -64,17 +78,53 @@ export function TodayControls({ model }: { model: Workspace }) {
           {state.active ? "Full Today" : "Start session"} <ArrowUpRight size={13} />
         </Button>
       </div>
+      {dueCount > 0 && (
+        <div className="flex items-center justify-between gap-2 text-[11px] text-ink-secondary">
+          <span data-testid="today-due-summary">
+            {dueCount} {dueCount === 1 ? "review" : "reviews"} due ·{" "}
+            {model.learning.overall.masteredCount} mastered
+          </span>
+          <button
+            type="button"
+            onClick={model.onOpenRevision}
+            className="font-medium text-ink-primary underline hover:opacity-80"
+          >
+            Open Revision
+          </button>
+        </div>
+      )}
       <SessionNotice model={model} />
     </div>
   );
 }
 
 function Planner({ model }: { model: Workspace }) {
-  const { controller: c, questions, ready, unfinished, show } = model;
+  const { controller: c, questions, ready, unfinished, dueReviewIds, learningSettings, show } = model;
   const { settings, active } = c.state;
   const [search, setSearch] = useState("");
   const custom = settings.source === "Custom";
-  const ids = (custom ? settings.custom : ready).filter((id) => questions.has(id));
+  const isRevision = settings.source === "Revision";
+  const isMixed = settings.source === "Mixed";
+  const reviewOrder = settings.reviewOrder ?? learningSettings.reviewOrder;
+  const blindMode = settings.blindMode ?? learningSettings.defaultBlindMode;
+  const revisionMode = settings.revisionMode ?? learningSettings.defaultRevisionMode;
+
+  const ids = useMemo(() => {
+    let raw: string[];
+    if (custom) {
+      raw = settings.custom;
+    } else if (isRevision) {
+      raw = dueReviewIds;
+    } else if (isMixed) {
+      raw = deriveMixedSessionQueue(dueReviewIds, ready, reviewOrder);
+    } else {
+      raw = ready;
+    }
+    return raw.filter((id) => questions.has(id));
+  }, [custom, isRevision, isMixed, settings.custom, dueReviewIds, ready, reviewOrder, questions]);
+
+  const dueSet = useMemo(() => new Set(dueReviewIds), [dueReviewIds]);
+
   function update(patch: Partial<Settings>) {
     c.send({ type: "settings", settings: { ...settings, ...patch } });
   }
@@ -89,7 +139,8 @@ function Planner({ model }: { model: Workspace }) {
         <h1>Today</h1>
         <DailyTime model={model} />
         <span>
-          {model.covered} covered · {ready.length} ready · {unfinished.length} unfinished
+          {model.covered} covered · {model.learning.overall.masteredCount} mastered ·{" "}
+          {dueReviewIds.length} due · {ready.length} ready · {unfinished.length} unfinished
         </span>
       </div>
       <div className="grid items-start gap-5 lg:grid-cols-[340px_1fr]">
@@ -102,10 +153,10 @@ function Planner({ model }: { model: Workspace }) {
                 value={settings.source}
                 onChange={(e) => update({ source: e.target.value as Settings["source"] })}
               >
-                <option>New</option>
-                <option>Custom</option>
-                <option disabled>Revision · unavailable</option>
-                <option disabled>Mixed · unavailable</option>
+                <option value="New">New</option>
+                <option value="Revision">Revision ({dueReviewIds.length} due)</option>
+                <option value="Mixed">Mixed (Reviews + New)</option>
+                <option value="Custom">Custom</option>
               </select>
             </label>
             <label>
@@ -137,6 +188,50 @@ function Planner({ model }: { model: Workspace }) {
               <Minutes value={settings.budget} save={(budget) => update({ budget })} />
             </label>
           </div>
+
+          {(isRevision || isMixed) && (
+            <div className="space-y-3 border-t border-border pt-3">
+              {isMixed && (
+                <label>
+                  Mixed order
+                  <select
+                    aria-label="Mixed order"
+                    value={reviewOrder}
+                    onChange={(e) =>
+                      update({ reviewOrder: e.target.value as "reviews_first" | "new_first" })
+                    }
+                  >
+                    <option value="reviews_first">Reviews first (default)</option>
+                    <option value="new_first">New work first</option>
+                  </select>
+                </label>
+              )}
+              <label>
+                Revision mode
+                <select
+                  aria-label="Revision mode"
+                  value={revisionMode}
+                  onChange={(e) => update({ revisionMode: e.target.value as RevisionMode })}
+                >
+                  {REVISION_MODES.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                      {!m.earnsMastery ? " (practice only)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="session-row">
+                <input
+                  type="checkbox"
+                  checked={blindMode}
+                  onChange={(e) => update({ blindMode: e.target.checked })}
+                />
+                Blind revision (conceal patterns, difficulty & prior work)
+              </label>
+            </div>
+          )}
+
           <fieldset className="grid grid-cols-3 gap-2">
             <legend className="mb-2">Question targets (min)</legend>
             {(["Easy", "Medium", "Hard"] as const).map((d) => (
@@ -166,9 +261,18 @@ function Planner({ model }: { model: Workspace }) {
               className="w-full"
               disabled={!ids.length || !c.ready || !!c.error}
               onClick={() => {
+                const reviewIds = isRevision
+                  ? ids
+                  : isMixed
+                    ? ids.filter((id) => dueSet.has(id))
+                    : [];
                 c.send({
                   type: "begin",
-                  session: createSession(newId(), ids, Date.now(), settings),
+                  session: createSession(newId(), ids, Date.now(), settings, {
+                    blind: isRevision || isMixed ? blindMode : false,
+                    revisionMode: isRevision || isMixed ? revisionMode : "full_solve",
+                    reviewIds,
+                  }),
                 });
                 show("Solve");
               }}
@@ -207,17 +311,32 @@ function Planner({ model }: { model: Workspace }) {
               <p>
                 {custom
                   ? "Select questions below."
-                  : "Nothing left in today’s queue. Choose Custom to revisit a problem."}
+                  : isRevision
+                    ? "No due reviews right now. Switch to Mixed or open Revision to browse upcoming items."
+                    : "Nothing left in today’s queue. Choose Custom to revisit a problem."}
               </p>
             )}
             <ol className="max-h-[42vh] overflow-auto">
-              {ids.map((id, i) => (
-                <li key={id} className="session-item">
-                  <span className="font-mono">{i + 1}</span>
-                  <strong>{questions.get(id)?.title}</strong>
-                  <span className="ml-auto">{questions.get(id)?.difficulty}</span>
-                </li>
-              ))}
+              {ids.map((id, i) => {
+                const isConcealed =
+                  blindMode && (isRevision || (isMixed && dueSet.has(id)));
+                return (
+                  <li key={id} className="session-item">
+                    <span className="font-mono">{i + 1}</span>
+                    {isConcealed ? (
+                      <>
+                        <strong>Hidden review item #{i + 1}</strong>
+                        <span className="ml-auto text-xs text-ink-secondary">Blind</span>
+                      </>
+                    ) : (
+                      <>
+                        <strong>{questions.get(id)?.title}</strong>
+                        <span className="ml-auto">{questions.get(id)?.difficulty}</span>
+                      </>
+                    )}
+                  </li>
+                );
+              })}
             </ol>
           </section>
           {custom && (
@@ -273,15 +392,30 @@ function Minutes({ value, save }: { value: number; save: (n: number) => void }) 
 }
 
 function Summary({ session: s, model }: { session: SolveSession; model: Workspace }) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const canonicalById = useMemo(
+    () => new Map(model.canonicalAttempts.map((a) => [a.id, a])),
+    [model.canonicalAttempts],
+  );
+  const effectiveAttempts = s.attempts
+    .map((a) => canonicalById.get(a.id) ?? a)
+    .filter((a) => !a.deletedAt);
+  const deletedAttempts = s.attempts
+    .map((a) => canonicalById.get(a.id) ?? a)
+    .filter((a) => Boolean(a.deletedAt));
+
   const time = totals(s, s.ended!);
-  const count = s.attempts.length;
-  const independent = s.attempts.filter((a) => isIndependentOutcome(a.outcome)).length;
+  const count = effectiveAttempts.length;
+  const independent = effectiveAttempts.filter((a) => isIndependentOutcome(a.outcome)).length;
   const title = (id: string) => model.questions.get(id)?.title;
+
   return (
     <section className="session-card space-y-3">
       <div className="session-row">
         <h2>{new Date(s.started).toLocaleString()}</h2>
         <strong>{clock(time.active)} active</strong> · {clock(time.break)} on break
+        {s.blind && <span className="rounded border border-border px-1.5 py-0.5 text-xs">Blind</span>}
       </div>
       <p>{activities.map((k) => k + " " + clock(time[k])).join(" · ")}</p>
       <p>
@@ -289,18 +423,113 @@ function Summary({ session: s, model }: { session: SolveSession; model: Workspac
         {count ? Math.round((independent * 100) / count) + "% independent" : "No outcomes"} ·{" "}
         {s.skips.length} skipped
       </p>
-      {s.attempts.map((a) => (
-        <div key={a.id} className="space-y-1 border-t border-border pt-3">
-          <div className="session-row">
-            <strong>{title(a.questionId)}</strong>
-            {getAttemptOutcomeMeta(a.outcome).label}
-            <span className="font-mono">{clock(a.durationMs!)}</span>
+      {effectiveAttempts.map((a) => {
+        const qState = model.learning.byQuestion.get(a.questionId);
+        const isEditing = editingId === a.id;
+        return (
+          <div key={a.id} className="space-y-1.5 border-t border-border pt-3">
+            <div className="session-row">
+              <strong>{title(a.questionId)}</strong>
+              <span>{getAttemptOutcomeMeta(a.outcome).label}</span>
+              <span className="font-mono">{clock(a.durationMs ?? 0)}</span>
+              {qState && (
+                <span className="text-xs text-ink-secondary">
+                  {MASTERY_LABELS[qState.masteryState]}
+                  {qState.dueDate ? ` · Next ${qState.dueDate}` : ""}
+                </span>
+              )}
+              <div className="ml-auto flex items-center gap-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setEditingId(isEditing ? null : a.id)}
+                >
+                  {isEditing ? "Cancel" : "Edit"}
+                </Button>
+                {confirmDeleteId === a.id ? (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        model.onDeleteAttempt(a.id);
+                        setConfirmDeleteId(null);
+                      }}
+                    >
+                      Confirm delete
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setConfirmDeleteId(null)}>
+                      Keep
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label="Delete attempt"
+                    onClick={() => setConfirmDeleteId(a.id)}
+                  >
+                    <Trash2 size={14} />
+                  </Button>
+                )}
+              </div>
+            </div>
+            {a.assistance !== undefined && <p>Assistance {a.assistance}</p>}
+            {a.mode && a.mode !== "full_solve" && <p>Mode · {a.mode}</p>}
+            {a.gaveUp && <p>Gave up without viewing a solution</p>}
+            {a.tags?.length ? <p>Mistakes · {a.tags.join(", ")}</p> : null}
+            {a.note && <p>Note · {a.note}</p>}
+            {a.reflection && <p>Reflection · {a.reflection}</p>}
+            {qState && <p className="text-xs text-ink-secondary">{qState.explanation}</p>}
+            {isEditing && (
+              <form
+                className="session-row pt-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const fd = new FormData(e.currentTarget);
+                  const outcome = String(fd.get("outcome")) as AttemptOutcome;
+                  const assistanceRaw = String(fd.get("assistance"));
+                  model.onUpdateAttempt(a.id, {
+                    outcome,
+                    assistance: assistanceRaw === "" ? undefined : Number(assistanceRaw),
+                    editedAt: new Date().toISOString(),
+                  });
+                  setEditingId(null);
+                }}
+              >
+                <select name="outcome" defaultValue={a.outcome} aria-label="Corrected outcome">
+                  {ATTEMPT_OUTCOMES.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  name="assistance"
+                  defaultValue={a.assistance === undefined ? "" : String(a.assistance)}
+                  aria-label="Corrected assistance"
+                >
+                  <option value="">No assistance</option>
+                  {[0, 1, 2, 3, 4].map((lvl) => (
+                    <option key={lvl} value={lvl}>
+                      Help {lvl}
+                    </option>
+                  ))}
+                </select>
+                <Button size="sm" type="submit">
+                  Save
+                </Button>
+              </form>
+            )}
           </div>
-          {a.assistance !== undefined && <p>Assistance {a.assistance}</p>}
-          {a.gaveUp && <p>Gave up without viewing a solution</p>}
-          {a.tags?.length ? <p>Mistakes · {a.tags.join(", ")}</p> : null}
-          {a.note && <p>Note · {a.note}</p>}
-          {a.reflection && <p>Reflection · {a.reflection}</p>}
+        );
+      })}
+      {deletedAttempts.map((a) => (
+        <div key={a.id} className="session-row border-t border-border pt-2 text-xs text-ink-secondary">
+          <span>Deleted attempt on {title(a.questionId)}</span>
+          <Button size="sm" variant="ghost" onClick={() => model.onRestoreAttempt(a.id)}>
+            <RotateCcw size={12} /> Undo delete
+          </Button>
         </div>
       ))}
       {s.skips.map((skip, i) => (

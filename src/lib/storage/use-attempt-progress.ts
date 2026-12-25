@@ -39,7 +39,9 @@ export interface AttemptProgressPersistence extends AttemptProgressSnapshot {
   recordAttempt: (
     question: Pick<PracticeQuestion, "id" | "leetcodeId">,
     outcome: AttemptOutcome,
+    details?: Partial<AttemptRecord>,
   ) => AttemptRecord;
+  upsertAttempt: (attempt: AttemptRecord) => AttemptRecord;
   retryAttempt: (questionId: string) => void;
   retryAllFailed: () => void;
   retryLoad: () => void;
@@ -247,22 +249,36 @@ export function createAttemptProgressController(
   const recordAttempt = (
     question: Pick<PracticeQuestion, "id" | "leetcodeId">,
     outcome: AttemptOutcome,
+    details?: Partial<AttemptRecord>,
   ): AttemptRecord => {
     const nextTimestampMs = Math.max(Date.now(), lastRecordedMs + 1);
     lastRecordedMs = nextTimestampMs;
     sequence += 1;
 
-    const record = createAttemptRecord(
-      question,
-      outcome,
-      new Date(nextTimestampMs).toISOString(),
-      createAttemptId(sequence),
-    );
+    const record: AttemptRecord = {
+      ...details,
+      ...createAttemptRecord(
+        question,
+        outcome,
+        details?.recordedAt ?? new Date(nextTimestampMs).toISOString(),
+        details?.id ?? createAttemptId(sequence),
+      ),
+    };
 
     commitWriteState((current) => beginSaveAttempt(current, record));
     enqueueSave([record]);
 
     return record;
+  };
+
+  const upsertAttempt = (attempt: AttemptRecord): AttemptRecord => {
+    const parsedMs = Date.parse(attempt.recordedAt);
+    if (Number.isFinite(parsedMs)) {
+      lastRecordedMs = Math.max(lastRecordedMs, parsedMs);
+    }
+    commitWriteState((current) => beginSaveAttempt(current, attempt));
+    enqueueSave([attempt]);
+    return attempt;
   };
 
   const retryAttempt = (questionId: string) => {
@@ -351,6 +367,7 @@ export function createAttemptProgressController(
       await saveQueue;
     },
     recordAttempt,
+    upsertAttempt,
     retryAttempt,
     retryAllFailed,
     retryLoad,
@@ -382,6 +399,7 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
     isAttemptsPersisted: snapshot.isAttemptsPersisted,
     storageStatus: snapshot.storageStatus,
     recordAttempt: controller.recordAttempt,
+    upsertAttempt: controller.upsertAttempt,
     retryAttempt: controller.retryAttempt,
     retryAllFailed: controller.retryAllFailed,
     retryLoad: controller.retryLoad,

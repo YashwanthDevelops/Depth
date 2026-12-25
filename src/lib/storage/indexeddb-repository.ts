@@ -18,15 +18,23 @@ import {
 import type { DepthRepository } from "./repository";
 
 import { restoreSessions, type SessionState, type SessionWrite } from "@/lib/learning/session-state";
+import {
+  sanitizeLearningSettings,
+  sanitizeQuestionOverride,
+  type LearningSettings,
+  type QuestionOverride,
+} from "@/lib/learning/spaced-repetition";
 
 const SESSIONS_STORE = "sessions";
 const DB_NAME = "depth-prototype-db";
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const PREFERENCES_STORE = "preferences";
 const ATTEMPTS_STORE = "attempts";
+const OVERRIDES_STORE = "overrides";
 const VIEWPORT_RECORD_KEY = "roadmap-viewport";
 const SHELL_PREFERENCES_RECORD_KEY = "shell-preferences";
 const PROBLEMS_VIEW_RECORD_KEY = "problems-view-state";
+const LEARNING_SETTINGS_RECORD_KEY = "learning-settings";
 
 function openDepthDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -42,6 +50,9 @@ function openDepthDatabase(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(ATTEMPTS_STORE)) {
         db.createObjectStore(ATTEMPTS_STORE, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(OVERRIDES_STORE)) {
+        db.createObjectStore(OVERRIDES_STORE, { keyPath: "questionId" });
       }
     };
 
@@ -164,6 +175,48 @@ export class IndexedDbDepthRepository implements DepthRepository {
 
     await this.writeToStore(PREFERENCES_STORE, (store) => {
       store.put(sanitized, PROBLEMS_VIEW_RECORD_KEY);
+    });
+  }
+
+  async getLearningSettings(): Promise<LearningSettings | null> {
+    const raw = await this.readFromStore<unknown>(PREFERENCES_STORE, (store) =>
+      store.get(LEARNING_SETTINGS_RECORD_KEY),
+    );
+    return raw ? sanitizeLearningSettings(raw) : null;
+  }
+
+  async saveLearningSettings(settings: LearningSettings): Promise<void> {
+    const sanitized = sanitizeLearningSettings(settings);
+    await this.writeToStore(PREFERENCES_STORE, (store) => {
+      store.put(sanitized, LEARNING_SETTINGS_RECORD_KEY);
+    });
+  }
+
+  async getQuestionOverrides(): Promise<QuestionOverride[]> {
+    const raw = await this.readFromStore<unknown[]>(OVERRIDES_STORE, (store) =>
+      store.getAll(),
+    );
+    if (!Array.isArray(raw)) return [];
+    const results: QuestionOverride[] = [];
+    for (const item of raw) {
+      const clean = sanitizeQuestionOverride(item);
+      if (clean) results.push(clean);
+    }
+    return results;
+  }
+
+  async saveQuestionOverride(override: QuestionOverride): Promise<void> {
+    const clean = sanitizeQuestionOverride(override);
+    if (!clean) return;
+    await this.writeToStore(OVERRIDES_STORE, (store) => {
+      store.put(clean);
+    });
+  }
+
+  async deleteQuestionOverride(questionId: string): Promise<void> {
+    if (typeof questionId !== "string" || questionId.trim().length === 0) return;
+    await this.writeToStore(OVERRIDES_STORE, (store) => {
+      store.delete(questionId);
     });
   }
 

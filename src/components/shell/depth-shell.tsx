@@ -21,6 +21,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightOpen,
+  Repeat,
   RotateCcw,
   Search,
 } from "lucide-react";
@@ -34,7 +35,14 @@ import type {
 import {
   createEmptyProgressCounts,
   deriveCurriculumProgress,
+  mergeCanonicalAttempts,
+  type AttemptRecord,
+  type RevisionMode,
 } from "@/lib/learning/attempts";
+import { deriveLearningState } from "@/lib/learning/spaced-repetition";
+import { deriveRevisionWorkspace } from "@/lib/learning/revision-queue";
+import { useLearningStatePersistence } from "@/lib/storage/use-learning-state";
+import { RevisionWorkspace } from "@/components/revision/revision-workspace";
 import type {
   RoadmapLayoutResult,
   RoadmapViewMode,
@@ -106,8 +114,8 @@ import { INITIAL_FOCUS_MODE_STATE, toggleFocusMode } from "@/lib/shell/focus-mod
 import { CommandPalette } from "./command-palette";
 import { SubtopicQuestionDrawer } from "./subtopic-question-drawer";
 import { SessionWorkspace, TodayControls } from "@/components/session/session-workspace";
-import { directSession, midnight, type Screen, type Workspace } from "@/components/session/session-model";
-import { dayQueue, running } from "@/lib/learning/solve-session";
+import { directSession, midnight, newId, type Screen, type Workspace } from "@/components/session/session-model";
+import { createSession, dayQueue, running } from "@/lib/learning/solve-session";
 import { useSessions } from "@/lib/storage/use-sessions";
 import { TodayPanel } from "./today-panel";
 import { TopicDetailPanel } from "./topic-detail-panel";
@@ -148,6 +156,7 @@ const RAIL_ITEMS = [
   { id: "roadmap", label: "Roadmap", icon: GitBranch },
   { id: "today", label: "Today", icon: CalendarCheck },
   { id: "problems", label: "All Problems", icon: List },
+  { id: "revision", label: "Revision", icon: Repeat },
 ] as const;
 
 export function DepthShell({
@@ -206,26 +215,62 @@ export function DepthShell({
   const paletteReturnFocusRef = useRef<HTMLElement | null>(null);
 
   const attemptPersistence = useAttemptProgressPersistence();
+  const learningPersistence = useLearningStatePersistence();
   const problemsViewPersistence = useProblemsViewPersistence(curriculum.topics);
 
   const controller = useSessions();
   const { active, history } = controller.state;
   const [screen, show] = useState<Screen | null>(null);
-  const [day, setDay] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
-    const refresh = () => setDay(midnight(Date.now()));
+    const refresh = () => setNowMs(Date.now());
     refresh();
     const timer = window.setInterval(refresh, 10000);
-    return () => clearInterval(timer);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
   }, []);
+  const day = useMemo(
+    () => midnight(nowMs, learningPersistence.settings.studyDay),
+    [nowMs, learningPersistence.settings.studyDay],
+  );
 
-  const sessions = useMemo(() => active ? [...history, active] : history, [history, active]);
-  const curriculumProgress = useMemo(() => {
-    const attempts = controller.ready
-      ? [...attemptPersistence.attempts.filter(a => !a.sessionId), ...sessions.flatMap(s => s.attempts)]
-      : attemptPersistence.attempts;
-    return deriveCurriculumProgress(curriculum, attempts);
-  }, [curriculum, attemptPersistence.attempts, sessions, controller.ready]);
+  const sessions = useMemo(() => (active ? [...history, active] : history), [history, active]);
+  const canonicalAttempts = useMemo(
+    () =>
+      controller.ready
+        ? mergeCanonicalAttempts(
+            attemptPersistence.attempts,
+            sessions.flatMap((s) => s.attempts),
+          )
+        : attemptPersistence.attempts,
+    [attemptPersistence.attempts, sessions, controller.ready],
+  );
+  const curriculumProgress = useMemo(
+    () => deriveCurriculumProgress(curriculum, canonicalAttempts),
+    [curriculum, canonicalAttempts],
+  );
+  const learningState = useMemo(
+    () =>
+      deriveLearningState(
+        curriculum,
+        canonicalAttempts,
+        learningPersistence.overrides,
+        learningPersistence.settings,
+        nowMs,
+      ),
+    [curriculum, canonicalAttempts, learningPersistence.overrides, learningPersistence.settings, nowMs],
+  );
+  const dueReviewIds = useMemo(
+    () =>
+      deriveRevisionWorkspace(curriculum, learningState, learningPersistence.settings, {
+        view: "due",
+        sort: "priority",
+      }).items.map((item) => item.question.id),
+    [curriculum, learningState, learningPersistence.settings],
+  );
 
   const topicById = useMemo(
     () => new Map(curriculum.topics.map((topic) => [topic.id, topic])),
@@ -275,8 +320,8 @@ export function DepthShell({
   }, [panelState.previous, topicById]);
 
   const roadmapProgress = useMemo(
-    () => deriveRoadmapProgress(studyPath, curriculumProgress),
-    [studyPath, curriculumProgress],
+    () => deriveRoadmapProgress(studyPath, curriculumProgress, learningState),
+    [studyPath, curriculumProgress, learningState],
   );
 
   const questions = useMemo(() => new Map(studyPath.steps.flatMap(step =>
@@ -288,8 +333,91 @@ export function DepthShell({
     const held = new Set(remaining.filter(id => !available.has(id)));
     return { ...work, todayQueue: deriveTodayPracticeQueue(studyPath, curriculumProgress, TODAY_PANEL_QUEUE_LIMIT, held) };
   }, [questions, studyPath, curriculumProgress, sessions, day]);
+
+  const handleUpdateAttempt = useCallback(
+    (attemptId: string, patch: Partial<AttemptRecord>) => {
+      const existing = canonicalAttempts.find((a) => a.id === attemptId);
+      if (!existing) return;
+      attemptPersistence.upsertAttempt({
+        ...existing,
+        ...patch,
+        editedAt: patch.editedAt ?? new Date().toISOString(),
+      });
+    },
+    [canonicalAttempts, attemptPersistence],
+  );
+
+  const handleDeleteAttempt = useCallback(
+    (attemptId: string) => {
+      const existing = canonicalAttempts.find((a) => a.id === attemptId);
+      if (!existing) return;
+      attemptPersistence.upsertAttempt({
+        ...existing,
+        deletedAt: new Date().toISOString(),
+      });
+    },
+    [canonicalAttempts, attemptPersistence],
+  );
+
+  const handleRestoreAttempt = useCallback(
+    (attemptId: string) => {
+      const existing = canonicalAttempts.find((a) => a.id === attemptId);
+      if (!existing) return;
+      const { deletedAt: _removed, ...restored } = existing;
+      attemptPersistence.upsertAttempt(restored);
+    },
+    [canonicalAttempts, attemptPersistence],
+  );
+
+  const handleStartRevisionSession = useCallback(
+    (questionIds: string[], options: { blind: boolean; revisionMode: RevisionMode }) => {
+      if (!questionIds.length) return;
+      if (!controller.ready || controller.error) {
+        show("Today");
+        return;
+      }
+      if (active) {
+        show("Solve");
+        return;
+      }
+      const nextSettings = {
+        ...controller.state.settings,
+        source: "Revision" as const,
+        blindMode: options.blind,
+        revisionMode: options.revisionMode,
+      };
+      controller.send({
+        type: "begin",
+        session: createSession(newId(), questionIds, Date.now(), nextSettings, {
+          blind: options.blind,
+          revisionMode: options.revisionMode,
+          reviewIds: questionIds,
+        }),
+      });
+      show("Solve");
+    },
+    [controller, active],
+  );
+
   const workspace: Workspace = {
-    controller, questions, ready, unfinished, covered: todayQueue.coveredCount, show,
+    controller,
+    questions,
+    ready,
+    unfinished,
+    dueReviewIds,
+    covered: todayQueue.coveredCount,
+    learning: learningState,
+    learningSettings: learningPersistence.settings,
+    canonicalAttempts,
+    onUpdateAttempt: handleUpdateAttempt,
+    onDeleteAttempt: handleDeleteAttempt,
+    onRestoreAttempt: handleRestoreAttempt,
+    onOpenRevision: () => {
+      show(null);
+      setFocusMode(INITIAL_FOCUS_MODE_STATE);
+      setActiveView("revision");
+    },
+    show,
   };
 
   function practice(id: string, launch = false) {
@@ -632,6 +760,10 @@ export function DepthShell({
           setFocusMode(INITIAL_FOCUS_MODE_STATE);
           setActiveView("problems");
           break;
+        case "go-revision":
+          setFocusMode(INITIAL_FOCUS_MODE_STATE);
+          setActiveView("revision");
+          break;
         case "view-dependency":
           setActiveView("roadmap");
           setRoadmapViewMode("dependency");
@@ -779,6 +911,10 @@ export function DepthShell({
           break;
         case "open-roadmap":
           setActiveView("roadmap");
+          break;
+        case "open-revision":
+          setFocusMode(INITIAL_FOCUS_MODE_STATE);
+          setActiveView("revision");
           break;
         case "toggle-focus-mode":
         case "exit-focus-mode":
@@ -1079,7 +1215,8 @@ export function DepthShell({
           <nav aria-label="Primary navigation" className="space-y-1 px-2">
             {RAIL_ITEMS.map((item) => {
               const Icon = item.icon;
-              const isViewItem = item.id === "roadmap" || item.id === "problems";
+              const isViewItem =
+                item.id === "roadmap" || item.id === "problems" || item.id === "revision";
               const isActive = isViewItem && activeView === item.id;
               const isTodayActive =
                 item.id === "today" &&
@@ -1156,6 +1293,33 @@ export function DepthShell({
               onToggleExpandTopic={handleToggleExpandTopic}
               onToggleMinimap={handleToggleMinimap}
               onToggleFocusMode={handleToggleFocus}
+            />
+          ) : activeView === "revision" ? (
+            <RevisionWorkspace
+              curriculum={curriculum}
+              progress={curriculumProgress}
+              learning={learningState}
+              settings={learningPersistence.settings}
+              attempts={canonicalAttempts}
+              isLoading={!attemptPersistence.attemptsHydrated || !learningPersistence.hydrated}
+              error={learningPersistence.error}
+              onRetry={learningPersistence.retry}
+              onSaveSettings={learningPersistence.saveSettings}
+              onSaveOverride={learningPersistence.saveOverride}
+              onClearOverride={learningPersistence.clearOverride}
+              onUpdateAttempt={handleUpdateAttempt}
+              onDeleteAttempt={handleDeleteAttempt}
+              onRestoreAttempt={handleRestoreAttempt}
+              onStartRevisionSession={handleStartRevisionSession}
+              onOpenQuestion={(question) =>
+                handleSelectSubtopic(
+                  question.topicId,
+                  question.subtopicId,
+                  undefined,
+                  question.id,
+                  "today",
+                )
+              }
             />
           ) : (
             <PracticeCurriculumView

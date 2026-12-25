@@ -1,9 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Pause, Play, PanelsTopLeft } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ExternalLink, Eye, EyeOff, Pause, Play, PanelsTopLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ATTEMPT_OUTCOMES } from "@/lib/learning/attempts";
+import {
+  ATTEMPT_OUTCOMES,
+  REVISION_MODES,
+  getAttemptOutcomeMeta,
+  type RevisionMode,
+} from "@/lib/learning/attempts";
+import {
+  BLIND_REVEAL_OPTIONS,
+  createBlindCueState,
+  isCueConcealed,
+  type BlindCueKind,
+} from "@/lib/learning/blind-revision";
+import { MASTERY_LABELS } from "@/lib/learning/spaced-repetition";
 import {
   activities,
   destinations,
@@ -36,13 +48,30 @@ export type SolveViewProps = {
   companionError?: string;
 };
 
-export function SolveWork({ model, session: s, focus }: { model: Workspace; session: SolveSession; focus: boolean }) {
+function isBlindQuestion(session: SolveSession, questionId: string): boolean {
+  if (!session.blind) return false;
+  if (session.reviewIds && session.reviewIds.length > 0) {
+    return session.reviewIds.includes(questionId);
+  }
+  return true;
+}
+
+export function SolveWork({
+  model,
+  session: s,
+  focus,
+}: {
+  model: Workspace;
+  session: SolveSession;
+  focus: boolean;
+}) {
   const { send, error } = model.controller;
   const now = useClock();
   const note = useRef<HTMLInputElement>(null);
   const [destination, setDestination] = useState<(typeof destinations)[number]>("Queue end");
-  const question = model.questions.get(s.queue[0]);
-  const draft = s.drafts[s.queue[0]] ?? {};
+  const questionId = s.queue[0];
+  const question = model.questions.get(questionId);
+  const draft = s.drafts[questionId] ?? {};
   const tags = draft.tags ?? [];
   const open = running(s);
   const onBreak = open?.kind === "break";
@@ -52,6 +81,31 @@ export function SolveWork({ model, session: s, focus }: { model: Workspace; sess
   const timed = mode !== "Untimed";
   const toggle = () => send({ type: open && !onBreak ? "pause" : "start" });
   const skip = () => send({ type: "skip", to: destination });
+
+  const blindActive = Boolean(questionId && isBlindQuestion(s, questionId));
+  const blindState = createBlindCueState(
+    blindActive,
+    (draft.revealedCues ?? []) as BlindCueKind[],
+  );
+  const hideDifficulty = isCueConcealed(blindState, "difficulty");
+  const hidePattern = isCueConcealed(blindState, "pattern");
+  const hideNotes = isCueConcealed(blindState, "notes_mistakes");
+  const hidePreviousWork = isCueConcealed(blindState, "previous_work");
+
+  const qLearning = questionId ? model.learning.byQuestion.get(questionId) : undefined;
+  const priorAttempts = useMemo(
+    () =>
+      model.canonicalAttempts.filter(
+        (a) => a.questionId === questionId && !a.deletedAt,
+      ),
+    [model.canonicalAttempts, questionId],
+  );
+  const priorNotes = priorAttempts.filter((a) => a.note || (a.tags && a.tags.length > 0));
+  const currentRevisionMode: RevisionMode = draft.mode ?? s.revisionMode ?? "full_solve";
+  const isFutureDue = Boolean(
+    qLearning?.dueDate && qLearning.dueDate > model.learning.todayKey,
+  );
+
   useEffect(() => {
     const doc = note.current?.ownerDocument;
     function shortcut(event: KeyboardEvent) {
@@ -75,20 +129,143 @@ export function SolveWork({ model, session: s, focus }: { model: Workspace; sess
     doc?.addEventListener("keydown", shortcut, true);
     return () => doc?.removeEventListener("keydown", shortcut, true);
   });
+
   if (!question) return <Button onClick={() => send({ type: "end" })}>End session</Button>;
+
   return (
-    <fieldset disabled={!!error} className="session-card min-w-0 space-y-4" tabIndex={-1}>
+    <fieldset
+      disabled={!!error}
+      className="session-card min-w-0 space-y-4"
+      tabIndex={-1}
+      data-testid="solve-work"
+      data-blind={blindActive ? "true" : "false"}
+    >
       <div className="session-row">
-        <span className="font-mono">
-          LC {question.leetcodeId} · {question.difficulty}
+        <span className="font-mono" data-testid="solve-question-meta">
+          LC {question.leetcodeId}
+          {!hideDifficulty && ` · ${question.difficulty}`}
+          {!hidePattern && ` · #${question.practiceNumber}`}
         </span>
+        {blindActive && (
+          <span
+            data-testid="blind-mode-badge"
+            className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-xs"
+          >
+            <EyeOff size={12} /> Blind
+          </span>
+        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          data-testid="toggle-blind-mode"
+          onClick={() => send({ type: "blind", enabled: !s.blind })}
+        >
+          {s.blind ? (
+            <>
+              <Eye size={13} /> Switch to guided
+            </>
+          ) : (
+            <>
+              <EyeOff size={13} /> Switch to blind
+            </>
+          )}
+        </Button>
         {!focus && (
           <span className="ml-auto">
             {clock(time.active)} active / {minutes ? minutes + " min" : "Open"}
           </span>
         )}
       </div>
+
       <h1>{question.title}</h1>
+
+      {!hidePattern ? (
+        <p className="text-xs text-ink-secondary" data-testid="solve-pattern-info">
+          {question.topicTitle} · {question.subtopicTitle}
+          {qLearning ? ` · ${MASTERY_LABELS[qLearning.masteryState]}` : ""}
+        </p>
+      ) : (
+        <p className="text-xs text-ink-secondary" data-testid="solve-pattern-hidden">
+          Pattern, topic, difficulty and prior history are concealed in blind revision.
+        </p>
+      )}
+
+      {/* Explicit blind reveal controls */}
+      {blindActive && (
+        <div
+          data-testid="blind-reveal-controls"
+          className="space-y-2 rounded-control border border-border bg-canvas p-3 text-xs"
+        >
+          <div className="flex flex-wrap items-center gap-1.5">
+            {BLIND_REVEAL_OPTIONS.map((opt) => {
+              const revealed = blindState.revealedCues.includes(opt.cue);
+              return (
+                <Button
+                  key={opt.cue}
+                  size="sm"
+                  variant={revealed ? "ghost" : "secondary"}
+                  disabled={revealed}
+                  data-testid={`reveal-${opt.cue}`}
+                  onClick={() => send({ type: "reveal", cue: opt.cue })}
+                >
+                  {revealed ? `${opt.label.replace("Reveal ", "")} revealed` : opt.label}
+                </Button>
+              );
+            })}
+          </div>
+          {blindState.suggestedAssistance !== undefined && (
+            <p data-testid="suggested-assistance-notice" className="text-ink-secondary">
+              Revealed cues suggest assistance level{" "}
+              <strong className="font-mono text-ink-primary">
+                {blindState.suggestedAssistance}
+              </strong>{" "}
+              (you can adjust it below before recording).
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Revealed or guided prior notes & mistakes */}
+      {!hideNotes && priorNotes.length > 0 && (
+        <div
+          data-testid="prior-notes-panel"
+          className="space-y-1 rounded-control border border-border bg-canvas p-3 text-xs"
+        >
+          <strong className="text-ink-primary">Prior notes & mistakes</strong>
+          {priorNotes.slice(-3).map((a) => (
+            <p key={a.id} className="text-ink-secondary">
+              {a.tags?.length ? `[${a.tags.join(", ")}] ` : ""}
+              {a.note ?? ""}
+            </p>
+          ))}
+        </div>
+      )}
+
+      {/* Revealed or guided previous work & scheduling context */}
+      {!hidePreviousWork && qLearning && qLearning.effectiveAttemptCount > 0 && (
+        <div
+          data-testid="previous-work-panel"
+          className="space-y-1 rounded-control border border-border bg-canvas p-3 text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="text-ink-primary">
+              Previous work · {MASTERY_LABELS[qLearning.masteryState]}
+            </strong>
+            <span className="font-mono text-ink-secondary">
+              {qLearning.intervalDays ? `Interval ${qLearning.intervalDays}d` : ""}
+              {qLearning.dueDate ? ` · Due ${qLearning.dueDate}` : ""}
+            </span>
+          </div>
+          <p className="text-ink-secondary">{qLearning.explanation}</p>
+          {priorAttempts.slice(-3).map((a) => (
+            <p key={a.id} className="text-[11px] text-ink-secondary">
+              {a.recordedAt.slice(0, 10)} · {getAttemptOutcomeMeta(a.outcome).label}
+              {a.reflection ? ` — ${a.reflection}` : ""}
+            </p>
+          ))}
+        </div>
+      )}
+
       <div className="session-row">
         <a
           href={question.url}
@@ -111,6 +288,7 @@ export function SolveWork({ model, session: s, focus }: { model: Workspace; sess
           </Button>
         )}
       </div>
+
       <div className="session-row rounded-control bg-canvas p-4">
         <strong className="font-mono text-3xl tabular-nums" data-testid="problem-time">
           {onBreak
@@ -138,6 +316,7 @@ export function SolveWork({ model, session: s, focus }: { model: Workspace; sess
           </select>
         )}
       </div>
+
       {alerts.expired && (
         <div className="session-row" role="status">
           <strong>Session time reached</strong>
@@ -221,6 +400,42 @@ export function SolveWork({ model, session: s, focus }: { model: Workspace; sess
           </Button>
         </form>
       </details>
+
+      {/* Revision mode & early reassessment */}
+      <div className="flex flex-wrap items-end gap-3">
+        <label>
+          Revision mode
+          <select
+            aria-label="Attempt revision mode"
+            value={currentRevisionMode}
+            onChange={(e) => send({ type: "mode", mode: e.target.value as RevisionMode })}
+          >
+            {REVISION_MODES.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {currentRevisionMode !== "full_solve" && (
+          <span className="text-xs text-ink-secondary">
+            Practice mode — recorded without advancing mastery.
+          </span>
+        )}
+        {isFutureDue && (
+          <label className="session-row text-xs">
+            <input
+              type="checkbox"
+              checked={Boolean(draft.earlyReassessment)}
+              onChange={(e) =>
+                send({ type: "draft", patch: { earlyReassessment: e.target.checked } })
+              }
+            />
+            Early reassessment (reschedule without advancing mastery)
+          </label>
+        )}
+      </div>
+
       <div className="flex flex-wrap items-end gap-3">
         <label className="min-w-40 flex-1">
           Quick note
@@ -234,6 +449,7 @@ export function SolveWork({ model, session: s, focus }: { model: Workspace; sess
         <label>
           Assistance
           <select
+            aria-label="Assistance"
             value={draft.assistance ?? ""}
             onChange={(e) =>
               send({
@@ -342,6 +558,10 @@ export function SolveView({
   onLaunchCompanion,
   companionError,
 }: SolveViewProps) {
+  const lastRecorded = session.attempts.at(-1);
+  const lastState = lastRecorded ? model.learning.byQuestion.get(lastRecorded.questionId) : undefined;
+  const lastQuestion = lastRecorded ? model.questions.get(lastRecorded.questionId) : undefined;
+
   return (
     <>
       {!focus && onLaunchCompanion && (
@@ -357,21 +577,45 @@ export function SolveView({
         </div>
       )}
       <div className="mx-auto max-w-3xl space-y-3">
+        {lastRecorded && lastState && lastQuestion && (
+          <div
+            role="status"
+            data-testid="solve-mastery-feedback"
+            className="session-card text-xs space-y-1"
+          >
+            <div className="session-row">
+              <strong>{lastQuestion.title}</strong>
+              <span>{MASTERY_LABELS[lastState.masteryState]}</span>
+              {lastState.dueDate && (
+                <span className="font-mono">
+                  Next review {lastState.dueDate} ({lastState.intervalDays}d)
+                </span>
+              )}
+            </div>
+            <p className="text-ink-secondary">{lastState.explanation}</p>
+          </div>
+        )}
         {!focus && (
           <details className="session-card">
             <summary>Session queue · {session.queue.length} left</summary>
             <div className="max-h-60 overflow-auto">
-              {session.queue.map((id, i) => (
-                <button
-                  key={id}
-                  className="session-item"
-                  aria-current={i === 0}
-                  disabled={!i || session.finish}
-                  onClick={() => model.controller.send({ type: "switch", id })}
-                >
-                  {model.questions.get(id)?.title} {i === 0 && <span>Current</span>}
-                </button>
-              ))}
+              {session.queue.map((id, i) => {
+                const concealUpcoming = i > 0 && isBlindQuestion(session, id);
+                return (
+                  <button
+                    key={id}
+                    className="session-item"
+                    aria-current={i === 0}
+                    disabled={!i || session.finish}
+                    onClick={() => model.controller.send({ type: "switch", id })}
+                  >
+                    {concealUpcoming
+                      ? `Hidden revision item #${i + 1}`
+                      : model.questions.get(id)?.title}{" "}
+                    {i === 0 && <span>Current</span>}
+                  </button>
+                );
+              })}
             </div>
           </details>
         )}

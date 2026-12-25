@@ -151,6 +151,14 @@ export function StudyStepNode({
                 {isRecommended && (
                   <TopicNextBadge testId={`study-step-next-badge-${step.stepNumber}`} />
                 )}
+                {(data.counts?.dueCount ?? 0) > 0 && (
+                  <span
+                    data-testid={`study-step-due-badge-${step.stepNumber}`}
+                    className="rounded border border-ink-primary/50 bg-canvas px-1 py-0.5 font-mono text-[9px] font-medium text-ink-primary"
+                  >
+                    {data.counts?.dueCount} due
+                  </span>
+                )}
               </div>
 
               <div className="mt-1 flex items-baseline gap-1.5">
@@ -205,6 +213,14 @@ export function StudyStepNode({
                 )}
                 {isRecommended && (
                   <TopicNextBadge testId={`study-step-next-badge-${step.stepNumber}`} />
+                )}
+                {(data.counts?.dueCount ?? 0) > 0 && (
+                  <span
+                    data-testid={`study-step-due-badge-${step.stepNumber}`}
+                    className="rounded border border-ink-primary/50 bg-canvas px-1 py-0.5 font-mono text-[9px] font-medium text-ink-primary"
+                  >
+                    {data.counts?.dueCount} due
+                  </span>
                 )}
               </div>
               <h2 className="mt-1 text-[14px] leading-[1.2] font-semibold tracking-tight text-ink-primary">
