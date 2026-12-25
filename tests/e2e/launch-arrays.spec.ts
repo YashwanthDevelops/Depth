@@ -44,17 +44,21 @@ test.describe("Depth launch and Arrays topic interaction", () => {
     expect(paletteAndFonts.monoFont.toLowerCase()).toContain("mono");
     expect(paletteAndFonts.monoFont).not.toBe(paletteAndFonts.bodyFont);
 
-    // Verify shell chrome opens on Today panel (budget, tasks, Start Session) and left rail can collapse
+    // Verify shell chrome opens on Today panel (budget, tasks, Start Session) and compact left rail can expand and collapse
     const todayPanel = page.getByTestId("today-panel");
     await expect(todayPanel).toBeVisible();
     await expect(todayPanel).toContainText("0m budget");
     await expect(todayPanel).toContainText("Tasks");
     await expect(todayPanel.getByRole("button", { name: "Start Session" })).toBeVisible();
-    await expect(page.getByRole("navigation")).toContainText("Roadmap");
+    await expect(
+      page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Roadmap" }),
+    ).toBeVisible();
 
+    await page.getByRole("button", { name: "Expand navigation rail" }).click();
+    await expect(page.getByRole("button", { name: "Collapse navigation rail" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Primary navigation" })).toContainText("Roadmap");
     await page.getByRole("button", { name: "Collapse navigation rail" }).click();
     await expect(page.getByRole("button", { name: "Expand navigation rail" })).toBeVisible();
-    await page.getByRole("button", { name: "Expand navigation rail" }).click();
 
     // Verify real Arrays node renders compact overview first, then reveals detail counts & bars when centered
     const arraysNode = page.getByTestId("topic-node-topic-1");

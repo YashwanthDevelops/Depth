@@ -4,6 +4,10 @@ import {
   type AttemptRecord,
 } from "@/lib/learning/attempts";
 import {
+  sanitizeShellPreferences,
+  type ShellPreferences,
+} from "./shell-preferences";
+import {
   sanitizeRoadmapViewportState,
   type RoadmapViewportState,
 } from "./viewport";
@@ -14,6 +18,7 @@ const DB_VERSION = 2;
 const PREFERENCES_STORE = "preferences";
 const ATTEMPTS_STORE = "attempts";
 const VIEWPORT_RECORD_KEY = "roadmap-viewport";
+const SHELL_PREFERENCES_RECORD_KEY = "shell-preferences";
 
 function openDepthDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -108,6 +113,24 @@ export class IndexedDbDepthRepository implements DepthRepository {
 
     await this.writeToStore(PREFERENCES_STORE, (store) => {
       store.put(sanitized, VIEWPORT_RECORD_KEY);
+    });
+  }
+
+  async getShellPreferences(): Promise<ShellPreferences | null> {
+    const raw = await this.readFromStore<unknown>(PREFERENCES_STORE, (store) =>
+      store.get(SHELL_PREFERENCES_RECORD_KEY),
+    );
+    return sanitizeShellPreferences(raw);
+  }
+
+  async saveShellPreferences(preferences: ShellPreferences): Promise<void> {
+    const sanitized = sanitizeShellPreferences(preferences);
+    if (!sanitized) {
+      return;
+    }
+
+    await this.writeToStore(PREFERENCES_STORE, (store) => {
+      store.put(sanitized, SHELL_PREFERENCES_RECORD_KEY);
     });
   }
 

@@ -5,6 +5,10 @@ import {
 } from "@/lib/learning/attempts";
 import { IndexedDbDepthRepository } from "./indexeddb-repository";
 import {
+  sanitizeShellPreferences,
+  type ShellPreferences,
+} from "./shell-preferences";
+import {
   sanitizeRoadmapViewportState,
   type RoadmapViewportState,
 } from "./viewport";
@@ -13,6 +17,8 @@ export interface DepthRepository {
   readonly durable: boolean;
   getViewportState(): Promise<RoadmapViewportState | null>;
   saveViewportState(state: RoadmapViewportState): Promise<void>;
+  getShellPreferences(): Promise<ShellPreferences | null>;
+  saveShellPreferences(preferences: ShellPreferences): Promise<void>;
   getAttempts(): Promise<AttemptRecord[]>;
   saveAttempt(attempt: AttemptRecord): Promise<void>;
 }
@@ -20,6 +26,7 @@ export interface DepthRepository {
 export class MemoryDepthRepository implements DepthRepository {
   readonly durable = false;
   private viewportState: RoadmapViewportState | null = null;
+  private shellPreferences: ShellPreferences | null = null;
   private attemptsById = new Map<string, AttemptRecord>();
 
   async getViewportState(): Promise<RoadmapViewportState | null> {
@@ -28,6 +35,16 @@ export class MemoryDepthRepository implements DepthRepository {
 
   async saveViewportState(state: RoadmapViewportState): Promise<void> {
     this.viewportState = sanitizeRoadmapViewportState(state);
+  }
+
+  async getShellPreferences(): Promise<ShellPreferences | null> {
+    return this.shellPreferences
+      ? sanitizeShellPreferences(this.shellPreferences)
+      : null;
+  }
+
+  async saveShellPreferences(preferences: ShellPreferences): Promise<void> {
+    this.shellPreferences = sanitizeShellPreferences(preferences);
   }
 
   async getAttempts(): Promise<AttemptRecord[]> {

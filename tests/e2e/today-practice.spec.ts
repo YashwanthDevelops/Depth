@@ -193,41 +193,41 @@ test.describe("Start practice from the Today panel", () => {
 
     await expect(shell).toHaveAttribute("data-attempts-hydrated", "true");
     await expect(canvas).toHaveAttribute("data-viewport-hydrated", "true");
-    await expect(leftRail).toHaveAttribute("data-collapsed", "false");
+    await expect(leftRail).toHaveAttribute("data-collapsed", "true");
     await expect(rightAside).toHaveAttribute("data-collapsed", "false");
     await expect(page.getByTestId("today-panel")).toBeVisible();
 
     const initialMainWidth = (await main.boundingBox())!.width;
 
-    // 1. Collapse right panel only: left rail stays expanded and main grows
+    // 1. Collapse right panel only: left rail stays collapsed and main grows
     await page.getByRole("button", { name: "Collapse right panel" }).click();
     await expect(rightAside).toHaveAttribute("data-collapsed", "true");
-    await expect(leftRail).toHaveAttribute("data-collapsed", "false");
+    await expect(leftRail).toHaveAttribute("data-collapsed", "true");
     await expect(page.getByTestId("today-panel")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Expand right panel" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Collapse navigation rail" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Expand navigation rail" })).toBeVisible();
 
     const rightCollapsedMainWidth = (await main.boundingBox())!.width;
     expect(rightCollapsedMainWidth).toBeGreaterThan(initialMainWidth + 300);
 
-    // 2. Collapse left rail while right panel stays collapsed: both panels collapsed
-    await page.getByRole("button", { name: "Collapse navigation rail" }).click();
-    await expect(leftRail).toHaveAttribute("data-collapsed", "true");
-    await expect(rightAside).toHaveAttribute("data-collapsed", "true");
-
-    const bothCollapsedMainWidth = (await main.boundingBox())!.width;
-    expect(bothCollapsedMainWidth).toBeGreaterThan(rightCollapsedMainWidth + 100);
-
-    // 3. Expand right panel while left rail stays collapsed
-    await page.getByRole("button", { name: "Expand right panel" }).click();
-    await expect(rightAside).toHaveAttribute("data-collapsed", "false");
-    await expect(leftRail).toHaveAttribute("data-collapsed", "true");
-    await expect(page.getByTestId("today-panel")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Expand navigation rail" })).toBeVisible();
-
-    // 4. Expand left rail while right panel stays expanded
+    // 2. Expand left rail while right panel stays collapsed
     await page.getByRole("button", { name: "Expand navigation rail" }).click();
     await expect(leftRail).toHaveAttribute("data-collapsed", "false");
+    await expect(rightAside).toHaveAttribute("data-collapsed", "true");
+
+    const leftExpandedMainWidth = (await main.boundingBox())!.width;
+    expect(leftExpandedMainWidth).toBeLessThan(rightCollapsedMainWidth - 100);
+
+    // 3. Expand right panel while left rail stays expanded
+    await page.getByRole("button", { name: "Expand right panel" }).click();
+    await expect(rightAside).toHaveAttribute("data-collapsed", "false");
+    await expect(leftRail).toHaveAttribute("data-collapsed", "false");
+    await expect(page.getByTestId("today-panel")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Collapse navigation rail" })).toBeVisible();
+
+    // 4. Collapse left rail while right panel stays expanded
+    await page.getByRole("button", { name: "Collapse navigation rail" }).click();
+    await expect(leftRail).toHaveAttribute("data-collapsed", "true");
     await expect(rightAside).toHaveAttribute("data-collapsed", "false");
     const restoredMainWidth = (await main.boundingBox())!.width;
     expect(Math.abs(restoredMainWidth - initialMainWidth)).toBeLessThan(2);
@@ -257,7 +257,7 @@ test.describe("Start practice from the Today panel", () => {
     await expect(page.getByTestId("topic-detail-panel")).toBeVisible();
 
     // 7. Clicking Today in the left navigation rail restores the Today panel directly
-    await page.getByRole("navigation").getByRole("button", { name: "Today" }).click();
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Today" }).click();
     await expect(page.getByTestId("today-panel")).toBeVisible();
     await expect(page.getByTestId("topic-detail-panel")).toHaveCount(0);
 

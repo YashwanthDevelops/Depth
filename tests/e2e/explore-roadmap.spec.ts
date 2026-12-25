@@ -194,7 +194,7 @@ test.describe("Dependency roadmap exploration", () => {
     expect(focusTrace).toEqual(hoverTrace);
 
     // Blurring keyboard focus clears the trace cleanly
-    await page.getByRole("button", { name: "Collapse navigation rail" }).focus();
+    await page.getByTestId("toggle-left-rail").focus();
     await expect(canvas).toHaveAttribute("data-traced-topic", "");
 
     // 3. Open any topic regardless of prior completion (0% solved across the roadmap)

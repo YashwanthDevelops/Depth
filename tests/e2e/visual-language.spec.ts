@@ -77,9 +77,9 @@ test.describe("Refined visual language", () => {
     expect(metrics.monoFont.toLowerCase()).toContain("geist");
     expect(metrics.monoFont.toLowerCase()).toContain("mono");
 
-    // Agreed starting dimensions & radii
+    // Agreed starting dimensions & radii (compact 56px icon rail by default)
     expect(metrics.headerHeight).toBe(52);
-    expect(metrics.railWidth).toBe(208);
+    expect(metrics.railWidth).toBe(56);
     expect(metrics.asideWidth).toBe(360);
     expect(metrics.buttonHeight).toBe(36);
     expect(metrics.buttonRadius).toBe("6px");
@@ -100,11 +100,11 @@ test.describe("Refined visual language", () => {
       }
     }
 
-    // Collapsed rail is 56px
+    // Expanded rail is 208px
     await page.getByTestId("toggle-left-rail").click();
     await expect(page.getByTestId("primary-nav-rail")).toHaveAttribute(
       "data-collapsed",
-      "true",
+      "false",
     );
     await expect
       .poll(async () =>
@@ -112,7 +112,7 @@ test.describe("Refined visual language", () => {
           (await page.getByTestId("primary-nav-rail").boundingBox())?.width ?? 0,
         ),
       )
-      .toBe(56);
+      .toBe(208);
 
     // 2. Distinguish hover, selection, and keyboard focus
     const searchTrigger = page.getByTestId("command-palette-trigger");

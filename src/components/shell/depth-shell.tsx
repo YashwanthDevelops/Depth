@@ -3,10 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  BarChart3,
-  BookOpen,
   CalendarCheck,
-  Flame,
+  ChevronRight,
   Focus,
   GitBranch,
   Layers,
@@ -14,11 +12,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightOpen,
-  RotateCcw,
   Search,
-  Settings,
-  Timer,
-  User,
 } from "lucide-react";
 import { getPrerequisiteTopicIds } from "@/lib/curriculum/roadmap-graph";
 import type { StudyPath } from "@/lib/curriculum/study-path";
@@ -36,6 +30,11 @@ import type {
   RoadmapViewMode,
 } from "@/lib/roadmap/layout";
 import { deriveRoadmapProgress } from "@/lib/roadmap/progress";
+import {
+  deriveShellBreadcrumbs,
+  type ShellBreadcrumbAction,
+  type ShellViewId,
+} from "@/lib/shell/breadcrumbs";
 import {
   resolveGlobalShortcut,
   type CommandPaletteActionId,
@@ -64,6 +63,7 @@ import {
 } from "@/lib/shell/today-queue";
 import { useAttemptProgressPersistence } from "@/lib/storage/use-attempt-progress";
 import { useRoadmapViewportPersistence } from "@/lib/storage/use-roadmap-viewport-persistence";
+import { useShellPreferences } from "@/lib/storage/use-shell-preferences";
 import { PracticeCurriculumView } from "@/components/curriculum/practice-curriculum-view";
 import { RoadmapCanvas } from "@/components/roadmap/roadmap-canvas";
 import { Button } from "@/components/ui/button";
@@ -74,8 +74,6 @@ import { CommandPalette } from "./command-palette";
 import { SubtopicQuestionDrawer } from "./subtopic-question-drawer";
 import { TodayPanel } from "./today-panel";
 import { TopicDetailPanel } from "./topic-detail-panel";
-
-type ShellViewId = "roadmap" | "problems";
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -106,14 +104,9 @@ interface DepthShellProps {
 }
 
 const RAIL_ITEMS = [
-  { id: "roadmap", label: "Roadmap", icon: GitBranch, enabled: true },
-  { id: "today", label: "Today", icon: CalendarCheck, enabled: true },
-  { id: "problems", label: "All Problems", icon: List, enabled: true },
-  { id: "revision", label: "Revision", icon: RotateCcw, enabled: false },
-  { id: "mocks", label: "Mocks", icon: Timer, enabled: false },
-  { id: "analytics", label: "Analytics", icon: BarChart3, enabled: false },
-  { id: "knowledge", label: "Knowledge Base", icon: BookOpen, enabled: false },
-  { id: "settings", label: "Settings", icon: Settings, enabled: false },
+  { id: "roadmap", label: "Roadmap", icon: GitBranch },
+  { id: "today", label: "Today", icon: CalendarCheck },
+  { id: "problems", label: "All Problems", icon: List },
 ] as const;
 
 export function DepthShell({
@@ -125,7 +118,12 @@ export function DepthShell({
 }: DepthShellProps) {
   const [activeView, setActiveView] = useState<ShellViewId>("roadmap");
   const [roadmapViewMode, setRoadmapViewMode] = useState<RoadmapViewMode>("dependency");
-  const [railCollapsed, setRailCollapsed] = useState(false);
+  const {
+    railCollapsed,
+    preferencesHydrated,
+    setRailCollapsed,
+    restoreRailCollapsed,
+  } = useShellPreferences();
   const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
   const [focusMode, setFocusMode] = useState(INITIAL_FOCUS_MODE_STATE);
   const focusButton = useRef<HTMLButtonElement>(null);
@@ -210,6 +208,16 @@ export function DepthShell({
   const todayQueue = useMemo(
     () => deriveTodayPracticeQueue(studyPath, curriculumProgress),
     [studyPath, curriculumProgress],
+  );
+
+  const breadcrumbs = useMemo(
+    () =>
+      deriveShellBreadcrumbs({
+        activeView,
+        panel: panelState.current,
+        topicById,
+      }),
+    [activeView, panelState.current, topicById],
   );
 
   const selectedPrerequisiteTopics = useMemo(() => {
@@ -422,6 +430,17 @@ export function DepthShell({
     commitPanelState(clearContextPanel());
   }, [commitPanelState, commitRightPanelCollapsed]);
 
+  const handleBreadcrumbAction = useCallback(
+    (action: ShellBreadcrumbAction) => {
+      if (action.kind === "clear-selection") {
+        handleClearSelection();
+        return;
+      }
+      handleSelectTopic(action.topicId);
+    },
+    [handleClearSelection, handleSelectTopic],
+  );
+
   const handleToggleFocus = useCallback(() => {
     const { nextState, restored } = toggleFocusMode(focusMode, {
       railCollapsed,
@@ -429,13 +448,19 @@ export function DepthShell({
     });
     setFocusMode(nextState);
     if (restored) {
-      setRailCollapsed(restored.railCollapsed);
+      restoreRailCollapsed(restored.railCollapsed);
       commitRightPanelCollapsed(restored.rightPanelCollapsed);
     } else {
       setActiveView("roadmap");
     }
     focusButton.current?.focus();
-  }, [focusMode, railCollapsed, rightPanelCollapsed, commitRightPanelCollapsed]);
+  }, [
+    focusMode,
+    railCollapsed,
+    rightPanelCollapsed,
+    restoreRailCollapsed,
+    commitRightPanelCollapsed,
+  ]);
 
   const handleExecuteCommandFromPalette = useCallback(
     (actionId: CommandPaletteActionId) => {
@@ -578,11 +603,12 @@ export function DepthShell({
       data-testid="depth-shell"
       data-attempts-hydrated={attemptPersistence.attemptsHydrated ? "true" : "false"}
       data-attempts-persisted={attemptPersistence.isAttemptsPersisted ? "true" : "false"}
+      data-preferences-hydrated={preferencesHydrated ? "true" : "false"}
       data-storage-status={attemptPersistence.storageStatus}
       className="flex h-screen w-screen flex-col overflow-hidden bg-canvas text-ink-primary"
     >
-      <header className="flex h-[52px] shrink-0 items-center justify-between border-b border-border bg-sidebar px-4">
-        <div className="flex min-w-0 items-center gap-3">
+      <header className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-border bg-sidebar px-4">
+        <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex shrink-0 items-center gap-2">
             <span
               aria-hidden="true"
@@ -594,9 +620,50 @@ export function DepthShell({
               Depth
             </span>
           </div>
-          <span className="truncate text-xs text-ink-secondary">
-            {activeView === "roadmap" ? "Roadmap" : "All Problems"}
-          </span>
+
+          <span aria-hidden="true" className="h-4 w-px shrink-0 bg-border" />
+
+          <nav
+            aria-label="Breadcrumb"
+            data-testid="shell-breadcrumbs"
+            className="min-w-0"
+          >
+            <ol className="flex min-w-0 items-center gap-1 text-xs">
+              {breadcrumbs.map((crumb, index) => (
+                <li key={crumb.id} className="flex min-w-0 items-center gap-1">
+                  {index > 0 && (
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="h-3.5 w-3.5 shrink-0 text-ink-secondary/60"
+                    />
+                  )}
+                  {crumb.action ? (
+                    <button
+                      type="button"
+                      data-testid={`breadcrumb-${crumb.id}`}
+                      onClick={() => handleBreadcrumbAction(crumb.action!)}
+                      className="max-w-[180px] cursor-pointer truncate rounded-control px-1.5 py-1 text-ink-secondary transition-[background-color,color] duration-[180ms] ease-out hover:bg-surface-elevated hover:text-ink-primary motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+                    >
+                      {crumb.label}
+                    </button>
+                  ) : (
+                    <span
+                      aria-current="page"
+                      data-testid={`breadcrumb-${crumb.id}`}
+                      className={cn(
+                        "max-w-[220px] truncate px-1.5 py-1",
+                        breadcrumbs.length > 1
+                          ? "font-medium text-ink-primary"
+                          : "text-ink-secondary",
+                      )}
+                    >
+                      {crumb.label}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </nav>
         </div>
 
         {storageNotice && (
@@ -647,21 +714,6 @@ export function DepthShell({
             <Focus className="size-4" aria-hidden="true" />
             {focusMode.active ? "Exit focus" : "Focus"}
           </button>
-
-          <div
-            aria-label="Current streak"
-            className="inline-flex h-9 items-center gap-2 rounded-control border border-border bg-surface px-3 font-mono text-xs text-ink-primary"
-          >
-            <Flame className="h-3.5 w-3.5 text-ink-secondary" />
-            <span>0d</span>
-          </div>
-
-          <div
-            aria-label="Account"
-            className="flex h-9 w-9 items-center justify-center rounded-control border border-border bg-surface text-ink-secondary"
-          >
-            <User className="h-3.5 w-3.5" />
-          </div>
         </div>
       </header>
 
@@ -672,31 +724,52 @@ export function DepthShell({
           data-collapsed={railCollapsed ? "true" : "false"}
           aria-label="Primary navigation"
           className={cn(
-            "flex shrink-0 flex-col border-r border-border bg-sidebar py-2 transition-[width] duration-200 ease-out motion-reduce:transition-none",
+            "relative z-30 flex shrink-0 flex-col border-r border-border bg-sidebar py-2 transition-[width] duration-200 ease-out motion-reduce:transition-none",
             railCollapsed ? "w-14" : "w-52",
           )}
         >
           <div className="mb-2 border-b border-border px-2 pb-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              data-testid="toggle-left-rail"
-              onClick={() => setRailCollapsed((prev) => !prev)}
-              aria-label={railCollapsed ? "Expand navigation rail" : "Collapse navigation rail"}
-              className={cn("w-full justify-start", railCollapsed && "justify-center px-0")}
-            >
-              {railCollapsed ? (
-                <PanelLeftOpen className="h-4 w-4" />
-              ) : (
-                <>
-                  <PanelLeftClose className="h-4 w-4" />
-                  <span>Collapse</span>
-                </>
+            <div className="relative">
+              <Button
+                variant="ghost"
+                size="sm"
+                data-testid="toggle-left-rail"
+                onClick={() => setRailCollapsed((prev) => !prev)}
+                aria-label={
+                  railCollapsed
+                    ? "Expand navigation rail"
+                    : "Collapse navigation rail"
+                }
+                aria-expanded={!railCollapsed}
+                aria-describedby={railCollapsed ? "rail-tooltip-toggle" : undefined}
+                className={cn(
+                  "peer w-full justify-start",
+                  railCollapsed && "justify-center px-0",
+                )}
+              >
+                {railCollapsed ? (
+                  <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <>
+                    <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+                    <span>Collapse</span>
+                  </>
+                )}
+              </Button>
+              {railCollapsed && (
+                <span
+                  id="rail-tooltip-toggle"
+                  role="tooltip"
+                  data-testid="rail-tooltip-toggle"
+                  className="pointer-events-none invisible absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-control border border-border bg-surface-elevated px-2.5 py-1 text-xs font-medium text-ink-primary opacity-0 shadow-md transition-[opacity,visibility] duration-[180ms] ease-out peer-hover:visible peer-hover:opacity-100 peer-focus-visible:visible peer-focus-visible:opacity-100 motion-reduce:transition-none"
+                >
+                  Expand navigation
+                </span>
               )}
-            </Button>
+            </div>
           </div>
 
-          <nav className="space-y-1 px-2">
+          <nav aria-label="Primary navigation" className="space-y-1 px-2">
             {RAIL_ITEMS.map((item) => {
               const Icon = item.icon;
               const isViewItem = item.id === "roadmap" || item.id === "problems";
@@ -706,39 +779,49 @@ export function DepthShell({
                 !rightPanelCollapsed &&
                 panelState.current.kind === "today";
               return (
-                <button
-                  key={item.id}
-                  type="button"
-                  disabled={!item.enabled}
-                  aria-current={isActive ? "page" : undefined}
-                  title={railCollapsed ? item.label : undefined}
-                  onClick={
-                    item.id === "today"
-                      ? handleOpenTodayPanel
-                      : isViewItem
-                        ? () => setActiveView(item.id)
-                        : undefined
-                  }
-                  className={cn(
-                    "flex h-9 w-full items-center gap-3 rounded-control border px-3 text-xs font-medium transition-[background-color,border-color,color,transform] duration-[180ms] ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary motion-reduce:transition-none",
-                    isActive
-                      ? "border-accent/60 bg-accent/15 text-ink-primary"
-                      : isTodayActive
-                        ? "cursor-pointer border-border bg-surface text-ink-primary hover:border-[#364152] hover:bg-surface-elevated active:scale-[0.98] motion-reduce:active:scale-100"
-                        : item.enabled
-                          ? "cursor-pointer border-transparent text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.98] motion-reduce:active:scale-100"
-                          : "cursor-default border-transparent text-ink-secondary/50",
-                    railCollapsed && "justify-center px-0",
-                  )}
-                >
-                  <Icon
+                <div key={item.id} className="relative">
+                  <button
+                    type="button"
+                    aria-label={railCollapsed ? item.label : undefined}
+                    aria-current={isActive ? "page" : undefined}
+                    aria-describedby={
+                      railCollapsed ? `rail-tooltip-${item.id}` : undefined
+                    }
+                    onClick={
+                      item.id === "today"
+                        ? handleOpenTodayPanel
+                        : () => setActiveView(item.id)
+                    }
                     className={cn(
-                      "h-4 w-4 shrink-0",
-                      isActive && "text-accent",
+                      "peer flex h-9 w-full cursor-pointer items-center gap-3 rounded-control border px-3 text-xs font-medium transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary motion-reduce:transition-none motion-reduce:active:scale-100",
+                      isActive
+                        ? "border-accent/60 bg-accent/15 text-ink-primary"
+                        : isTodayActive
+                          ? "border-border bg-surface text-ink-primary hover:border-[#364152] hover:bg-surface-elevated"
+                          : "border-transparent text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary",
+                      railCollapsed && "justify-center px-0",
                     )}
-                  />
-                  {!railCollapsed && <span className="truncate">{item.label}</span>}
-                </button>
+                  >
+                    <Icon
+                      aria-hidden="true"
+                      className={cn(
+                        "h-4 w-4 shrink-0",
+                        isActive && "text-accent",
+                      )}
+                    />
+                    {!railCollapsed && <span className="truncate">{item.label}</span>}
+                  </button>
+                  {railCollapsed && (
+                    <span
+                      id={`rail-tooltip-${item.id}`}
+                      role="tooltip"
+                      data-testid={`rail-tooltip-${item.id}`}
+                      className="pointer-events-none invisible absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-control border border-border bg-surface-elevated px-2.5 py-1 text-xs font-medium text-ink-primary opacity-0 shadow-md transition-[opacity,visibility] duration-[180ms] ease-out peer-hover:visible peer-hover:opacity-100 peer-focus-visible:visible peer-focus-visible:opacity-100 motion-reduce:transition-none"
+                    >
+                      {item.label}
+                    </span>
+                  )}
+                </div>
               );
             })}
           </nav>

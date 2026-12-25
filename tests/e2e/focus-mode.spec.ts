@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("focus mode keeps hidden panels out of tab order and restores the collapsed rail", async ({ page }) => {
+test("focus mode keeps hidden panels out of tab order and restores the expanded rail", async ({ page }) => {
   await page.goto("/");
   const canvas = page.getByTestId("roadmap-canvas");
   await expect(canvas).toHaveAttribute("data-viewport-hydrated", "true");
@@ -8,6 +8,7 @@ test("focus mode keeps hidden panels out of tab order and restores the collapsed
   const panel = page.getByTestId("context-panel-aside");
   const toggle = page.getByRole("button", { name: "Focus mode", exact: true });
   await page.getByTestId("toggle-left-rail").click();
+  await expect(rail).toHaveAttribute("data-collapsed", "false");
   await page.keyboard.press("f");
   await expect(toggle).toBeFocused();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
@@ -17,7 +18,7 @@ test("focus mode keeps hidden panels out of tab order and restores the collapsed
   await expect(canvas.locator(":focus")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(rail).toBeVisible();
-  await expect(rail).toHaveAttribute("data-collapsed", "true");
+  await expect(rail).toHaveAttribute("data-collapsed", "false");
   await expect(panel).toBeVisible();
   await expect(panel).toHaveAttribute("data-collapsed", "false");
   await expect(panel).toHaveCSS("transition-property", "width");
@@ -82,7 +83,7 @@ test("Escape dismisses the palette before focus mode and preserves a collapsed d
   await expect(toggle).toBeFocused();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("primary-nav-rail")).toHaveAttribute("data-collapsed", "false");
+  await expect(page.getByTestId("primary-nav-rail")).toHaveAttribute("data-collapsed", "true");
   await page.getByRole("button", { name: "Expand right panel" }).click();
   await expect(drawer.getByTestId("question-row-lc-485")).toHaveAttribute("data-active-question", "true");
 });

@@ -19,7 +19,7 @@ test.describe("Complete practice curriculum browsing", () => {
     expect(/blind assessments/i.test(initialHtml)).toBe(false);
 
     // Navigate to All Problems from the left rail
-    await page.getByRole("navigation").getByRole("button", { name: "All Problems" }).click();
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "All Problems" }).click();
 
     const curriculumView = page.getByTestId("practice-curriculum-view");
     await expect(curriculumView).toBeVisible();

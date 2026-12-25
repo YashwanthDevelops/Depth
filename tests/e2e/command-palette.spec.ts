@@ -200,9 +200,9 @@ test.describe("Command palette search and keyboard navigation", () => {
     // 1. Native button activation with Space and Enter stays completely unaffected
     await toggleLeftRail.focus();
     await page.keyboard.press("Space");
-    await expect(leftRail).toHaveAttribute("data-collapsed", "true");
-    await page.keyboard.press("Space");
     await expect(leftRail).toHaveAttribute("data-collapsed", "false");
+    await page.keyboard.press("Space");
+    await expect(leftRail).toHaveAttribute("data-collapsed", "true");
 
     const startSessionButton = page.getByTestId("today-start-session");
     await startSessionButton.focus();

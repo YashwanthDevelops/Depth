@@ -132,7 +132,7 @@ test.describe("Record attempts and persist local progress", () => {
     await expect(topicPanel.getByTestId("topic-prior-summary")).toContainText("5");
 
     // Verify All Problems reflects the exact same shared progress and keeps all 30 prior solves separate
-    await page.getByRole("navigation").getByRole("button", { name: "All Problems" }).click();
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "All Problems" }).click();
     await expect(page.getByTestId("summary-this-pass")).toContainText("3 / 288");
     await expect(page.getByTestId("summary-independent")).toContainText("2 independent");
     await expect(page.getByTestId("summary-prior-solves")).toContainText("30");
@@ -189,7 +189,7 @@ test.describe("Record attempts and persist local progress", () => {
     await expect(restoredLc152).toHaveAttribute("data-attempt-count", "1");
 
     // Confirm restored counts in All Problems after reload as well
-    await page.getByRole("navigation").getByRole("button", { name: "All Problems" }).click();
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "All Problems" }).click();
     await expect(page.getByTestId("summary-this-pass")).toContainText("3 / 288");
     await expect(page.getByTestId("summary-independent")).toContainText("2 independent");
     await expect(page.getByTestId("summary-prior-solves")).toContainText("30");

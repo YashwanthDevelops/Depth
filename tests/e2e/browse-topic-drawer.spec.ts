@@ -267,7 +267,7 @@ test.describe("Browse questions through the topic drawer", () => {
     ).toBeFocused();
 
     // 3. All Problems -> By topic: selecting a subtopic opens the drawer and Escape restores previous panel and focus
-    await page.getByRole("navigation").getByRole("button", { name: "All Problems" }).click();
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "All Problems" }).click();
     await page.getByRole("tab", { name: "By topic" }).click();
 
     // Close existing Strings TopicDetailPanel first so Today is active
