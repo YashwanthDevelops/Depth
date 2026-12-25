@@ -1,11 +1,38 @@
 "use client";
 
-import { useState } from "react";
-import { Layers, ListOrdered } from "lucide-react";
-import type { PracticeCurriculum, TopicDetail } from "@/lib/curriculum/types";
-import type { CurriculumProgress } from "@/lib/learning/attempts";
+import { useMemo, useRef, useState } from "react";
+import { FilterX, Layers, ListOrdered, RotateCcw, X } from "lucide-react";
+import {
+  ATTEMPT_STATUS_FILTER_OPTIONS,
+  clearAllProblemsFilters,
+  deriveActiveFilterChips,
+  filterAndSortProblems,
+  hasActiveProblemsFilters,
+  PREVIOUS_EXPERIENCE_FILTER_OPTIONS,
+  removeProblemsFilter,
+  setTopicFilter,
+  toggleProblemsSort,
+  type AttemptStatusFilter,
+  type PreviousExperienceFilter,
+  type ProblemsFilterFacet,
+  type ProblemsSortField,
+} from "@/lib/curriculum/problems-filter";
+import type {
+  Difficulty,
+  PracticeCurriculum,
+  PracticeQuestion,
+  SubtopicDetail,
+  TopicDetail,
+} from "@/lib/curriculum/types";
+import {
+  ATTEMPT_OUTCOMES,
+  type AttemptOutcome,
+  type CurriculumProgress,
+} from "@/lib/learning/attempts";
 import type { FocusReturnTarget } from "@/lib/shell/context-panel";
+import type { ProblemsViewPersistence } from "@/lib/storage/use-problems-view-persistence";
 import { cn } from "@/lib/utils";
+import { formatTopicNumber } from "./curriculum-badges";
 import { CurriculumSequenceTable } from "./curriculum-sequence-table";
 import { CurriculumTopicList } from "./curriculum-topic-list";
 
@@ -15,15 +42,23 @@ interface PracticeCurriculumViewProps {
   topicById: ReadonlyMap<string, TopicDetail>;
   selectedTopicId: string | null;
   selectedSubtopicId: string | null;
+  selectedQuestionId: string | null;
+  problemsView: ProblemsViewPersistence;
   onSelectTopic: (topicId: string, returnFocusTo?: FocusReturnTarget) => void;
   onSelectSubtopic: (
     topicId: string,
     subtopicId: string,
     returnFocusTo?: FocusReturnTarget,
   ) => void;
+  onOpenQuestionDrawer: (question: PracticeQuestion, scrollTop: number) => void;
 }
 
 type BrowseMode = "sequence" | "topics";
+
+const DIFFICULTY_OPTIONS: readonly Difficulty[] = ["Easy", "Medium", "Hard"];
+
+const SELECT_CLASS =
+  "h-8 w-full cursor-pointer rounded-control border border-border bg-surface px-2.5 text-xs text-ink-primary transition-colors duration-[180ms] ease-out hover:border-[#364152] hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary";
 
 export function PracticeCurriculumView({
   curriculum,
@@ -31,15 +66,118 @@ export function PracticeCurriculumView({
   topicById,
   selectedTopicId,
   selectedSubtopicId,
+  selectedQuestionId,
+  problemsView,
   onSelectTopic,
   onSelectSubtopic,
+  onOpenQuestionDrawer,
 }: PracticeCurriculumViewProps) {
   const [browseMode, setBrowseMode] = useState<BrowseMode>("sequence");
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const { coveredCount, independentCount, priorReviewCount } = progress.overall;
+  const { filters, sort, hydrated, setFilters, setSort } = problemsView;
+
+  const subtopicById = useMemo(() => {
+    const map = new Map<string, SubtopicDetail>();
+    for (const topic of curriculum.topics) {
+      for (const subtopic of topic.subtopics) {
+        map.set(subtopic.id, subtopic);
+      }
+    }
+    return map;
+  }, [curriculum.topics]);
+
+  const availableSubtopics = useMemo(() => {
+    if (filters.topicId) {
+      const selectedTopic = topicById.get(filters.topicId);
+      if (selectedTopic) {
+        return selectedTopic.subtopics.map((subtopic) => ({
+          id: subtopic.id,
+          label: subtopic.title,
+        }));
+      }
+    }
+    return curriculum.topics.flatMap((topic) =>
+      topic.subtopics.map((subtopic) => ({
+        id: subtopic.id,
+        label: `${formatTopicNumber(topic.number)} ${topic.title} · ${subtopic.title}`,
+      })),
+    );
+  }, [curriculum.topics, filters.topicId, topicById]);
+
+  const filteredQuestions = useMemo(
+    () =>
+      filterAndSortProblems(
+        curriculum.orderedQuestions,
+        progress.byQuestion,
+        filters,
+        sort,
+      ),
+    [curriculum.orderedQuestions, progress.byQuestion, filters, sort],
+  );
+
+  const filteredTopics = useMemo(() => {
+    if (!hasActiveProblemsFilters(filters)) {
+      return curriculum.topics;
+    }
+    const matchingIds = new Set(filteredQuestions.map((q) => q.id));
+    return curriculum.topics
+      .map((topic) => {
+        const matchingSubtopics = topic.subtopics
+          .map((subtopic) => ({
+            ...subtopic,
+            questions: subtopic.questions.filter((q) => matchingIds.has(q.id)),
+          }))
+          .filter((subtopic) => subtopic.questions.length > 0);
+        return {
+          ...topic,
+          subtopics: matchingSubtopics,
+          questionCount: matchingSubtopics.reduce(
+            (sum, subtopic) => sum + subtopic.questions.length,
+            0,
+          ),
+        };
+      })
+      .filter((topic) => topic.subtopics.length > 0);
+  }, [curriculum.topics, filteredQuestions, filters]);
+
+  const activeChips = useMemo(
+    () => deriveActiveFilterChips(filters, topicById, subtopicById),
+    [filters, topicById, subtopicById],
+  );
+
+  const hasFilters = activeChips.length > 0;
+
+  const handleTopicChange = (nextTopicId: string) => {
+    const resolvedTopicId = nextTopicId === "" ? null : nextTopicId;
+    const validSubtopicIds = resolvedTopicId
+      ? new Set(
+          (topicById.get(resolvedTopicId)?.subtopics ?? []).map((s) => s.id),
+        )
+      : undefined;
+    setFilters((prev) => setTopicFilter(prev, resolvedTopicId, validSubtopicIds));
+  };
+
+  const handleRemoveChip = (facet: ProblemsFilterFacet) => {
+    setFilters((prev) => removeProblemsFilter(prev, facet));
+  };
+
+  const handleClearAll = () => {
+    setFilters(clearAllProblemsFilters());
+  };
+
+  const handleSortChange = (field: ProblemsSortField) => {
+    setSort((prev) => toggleProblemsSort(prev, field));
+  };
+
+  const handleOpenRowDrawer = (question: PracticeQuestion) => {
+    onOpenQuestionDrawer(question, scrollContainerRef.current?.scrollTop ?? 0);
+  };
 
   return (
     <section
       data-testid="practice-curriculum-view"
+      data-problems-hydrated={hydrated ? "true" : "false"}
       aria-label="Complete practice curriculum"
       className="flex h-full flex-col overflow-hidden bg-canvas"
     >
@@ -47,7 +185,7 @@ export function PracticeCurriculumView({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-base font-semibold tracking-tight text-ink-primary">
-              Practice Curriculum
+              All Problems
             </h1>
             <p className="mt-1 text-xs text-ink-secondary">
               Curated practice sequence · Prior solves tracked separately from this pass
@@ -92,13 +230,13 @@ export function PracticeCurriculumView({
           </div>
         </div>
 
-        <div data-testid="curriculum-summary" className="mt-4 grid grid-cols-5 gap-3">
+        <div data-testid="curriculum-summary" className="mt-3 grid grid-cols-5 gap-3">
           <div
             data-testid="summary-topics"
             className="rounded-card border border-border bg-surface px-3 py-2"
           >
             <div className="text-[11px] text-ink-secondary">Topics</div>
-            <div className="mt-1 font-mono text-sm font-medium text-ink-primary">
+            <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
               {curriculum.topicCount}
             </div>
           </div>
@@ -108,7 +246,7 @@ export function PracticeCurriculumView({
             className="rounded-card border border-border bg-surface px-3 py-2"
           >
             <div className="text-[11px] text-ink-secondary">Subtopics</div>
-            <div className="mt-1 font-mono text-sm font-medium text-ink-primary">
+            <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
               {curriculum.subtopicCount}
             </div>
           </div>
@@ -118,7 +256,7 @@ export function PracticeCurriculumView({
             className="rounded-card border border-border bg-surface px-3 py-2"
           >
             <div className="text-[11px] text-ink-secondary">Practice questions</div>
-            <div className="mt-1 font-mono text-sm font-medium text-ink-primary">
+            <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
               {curriculum.questionCount}
             </div>
           </div>
@@ -139,7 +277,7 @@ export function PracticeCurriculumView({
                 {independentCount} independent
               </span>
             </div>
-            <div className="mt-1 font-mono text-sm font-medium text-ink-primary">
+            <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
               {coveredCount} / {curriculum.questionCount}
             </div>
           </div>
@@ -152,24 +290,287 @@ export function PracticeCurriculumView({
               <span>Prior solves</span>
               <span className="text-[10px]">Not credited</span>
             </div>
-            <div className="mt-1 font-mono text-sm font-medium text-ink-primary">
+            <div className="mt-0.5 font-mono text-sm font-medium text-ink-primary">
               {priorReviewCount}
             </div>
           </div>
         </div>
+
+        <div
+          data-testid="problems-filter-bar"
+          aria-label="Filter problems"
+          className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+        >
+          <label className="flex flex-col gap-1">
+            <span className="text-[10px] font-medium uppercase tracking-wider text-ink-secondary">
+              Topic
+            </span>
+            <select
+              aria-label="Topic"
+              data-testid="filter-topic"
+              value={filters.topicId ?? ""}
+              onChange={(event) => handleTopicChange(event.target.value)}
+              className={SELECT_CLASS}
+            >
+              <option value="">All topics</option>
+              {curriculum.topics.map((topic) => (
+                <option key={topic.id} value={topic.id}>
+                  {formatTopicNumber(topic.number)} {topic.title}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <span className="text-[10px] font-medium uppercase tracking-wider text-ink-secondary">
+              Subtopic
+            </span>
+            <select
+              aria-label="Subtopic"
+              data-testid="filter-subtopic"
+              value={filters.subtopicId ?? ""}
+              onChange={(event) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  subtopicId: event.target.value === "" ? null : event.target.value,
+                }))
+              }
+              className={SELECT_CLASS}
+            >
+              <option value="">All subtopics</option>
+              {availableSubtopics.map((subtopic) => (
+                <option key={subtopic.id} value={subtopic.id}>
+                  {subtopic.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <span className="text-[10px] font-medium uppercase tracking-wider text-ink-secondary">
+              Difficulty
+            </span>
+            <select
+              aria-label="Difficulty"
+              data-testid="filter-difficulty"
+              value={filters.difficulty ?? ""}
+              onChange={(event) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  difficulty:
+                    event.target.value === ""
+                      ? null
+                      : (event.target.value as Difficulty),
+                }))
+              }
+              className={SELECT_CLASS}
+            >
+              <option value="">All difficulties</option>
+              {DIFFICULTY_OPTIONS.map((difficulty) => (
+                <option key={difficulty} value={difficulty}>
+                  {difficulty}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <span className="text-[10px] font-medium uppercase tracking-wider text-ink-secondary">
+              Attempt status
+            </span>
+            <select
+              aria-label="Attempt status"
+              data-testid="filter-attempt-status"
+              value={filters.attemptStatus}
+              onChange={(event) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  attemptStatus: event.target.value as AttemptStatusFilter,
+                }))
+              }
+              className={SELECT_CLASS}
+            >
+              {ATTEMPT_STATUS_FILTER_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <span className="text-[10px] font-medium uppercase tracking-wider text-ink-secondary">
+              Latest outcome
+            </span>
+            <select
+              aria-label="Latest outcome"
+              data-testid="filter-latest-outcome"
+              value={filters.latestOutcome ?? ""}
+              onChange={(event) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  latestOutcome:
+                    event.target.value === ""
+                      ? null
+                      : (event.target.value as AttemptOutcome),
+                }))
+              }
+              className={SELECT_CLASS}
+            >
+              <option value="">All outcomes</option>
+              {ATTEMPT_OUTCOMES.map((outcome) => (
+                <option key={outcome.id} value={outcome.id}>
+                  {outcome.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <span className="text-[10px] font-medium uppercase tracking-wider text-ink-secondary">
+              Previous experience
+            </span>
+            <select
+              aria-label="Previous experience"
+              data-testid="filter-previous-experience"
+              value={filters.previousExperience}
+              onChange={(event) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  previousExperience: event.target
+                    .value as PreviousExperienceFilter,
+                }))
+              }
+              className={SELECT_CLASS}
+            >
+              {PREVIOUS_EXPERIENCE_FILTER_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              data-testid="problems-match-count"
+              aria-live="polite"
+              className="font-mono text-xs text-ink-secondary"
+            >
+              Showing{" "}
+              <span className="font-medium text-ink-primary">
+                {filteredQuestions.length}
+              </span>{" "}
+              of{" "}
+              <span className="font-medium text-ink-primary">
+                {curriculum.questionCount}
+              </span>{" "}
+              {filteredQuestions.length === 1 ? "problem" : "problems"}
+            </span>
+
+            {hasFilters && (
+              <div
+                data-testid="active-filter-chips"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {activeChips.map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    data-testid={`filter-chip-${chip.facet}`}
+                    aria-label={`Remove ${chip.label} filter: ${chip.valueLabel}`}
+                    onClick={() => handleRemoveChip(chip.facet)}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-control border border-border bg-surface px-2 py-0.5 text-[11px] text-ink-primary transition-colors duration-[180ms] ease-out hover:border-[#364152] hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+                  >
+                    <span className="text-ink-secondary">{chip.label}:</span>
+                    <span>{chip.valueLabel}</span>
+                    <X
+                      aria-hidden="true"
+                      className="h-3 w-3 text-ink-secondary"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {hasFilters && (
+            <button
+              type="button"
+              data-testid="clear-all-filters"
+              onClick={handleClearAll}
+              className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-control border border-border bg-surface px-2.5 text-xs font-medium text-ink-secondary transition-colors duration-[180ms] ease-out hover:border-[#364152] hover:bg-surface-elevated hover:text-ink-primary motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+            >
+              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+              <span>Clear all</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-4">
-        {browseMode === "sequence" ? (
+      <div
+        ref={scrollContainerRef}
+        data-testid="problems-scroll-container"
+        className="flex-1 overflow-y-auto px-6 pb-6 pt-3"
+      >
+        {filteredQuestions.length === 0 ? (
+          <div
+            data-testid="problems-empty-state"
+            className="flex flex-col items-center justify-center rounded-card border border-dashed border-border bg-surface px-6 py-12 text-center"
+          >
+            <FilterX
+              aria-hidden="true"
+              className="h-7 w-7 text-ink-secondary/70"
+            />
+            <h2 className="mt-3 text-sm font-semibold text-ink-primary">
+              No problems match these filters
+            </h2>
+            <p className="mt-1 max-w-md text-xs text-ink-secondary">
+              Remove one of the active filters below or clear all filters to return to the full {curriculum.questionCount}-problem curriculum.
+            </p>
+            {activeChips.length > 0 && (
+              <div className="mt-4 flex flex-wrap justify-center gap-1.5">
+                {activeChips.map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    data-testid={`empty-remove-chip-${chip.facet}`}
+                    onClick={() => handleRemoveChip(chip.facet)}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-control border border-border bg-canvas px-2.5 py-1 text-xs text-ink-primary transition-colors duration-[180ms] hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+                  >
+                    <span className="text-ink-secondary">{chip.label}:</span>
+                    <span>{chip.valueLabel}</span>
+                    <X className="h-3 w-3 text-ink-secondary" aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              data-testid="empty-clear-all-filters"
+              onClick={handleClearAll}
+              className="mt-4 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border border-accent/60 bg-accent/15 px-3 text-xs font-medium text-ink-primary transition-colors duration-[180ms] hover:bg-accent/25 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Clear all filters</span>
+            </button>
+          </div>
+        ) : browseMode === "sequence" ? (
           <CurriculumSequenceTable
-            questions={curriculum.orderedQuestions}
+            questions={filteredQuestions}
             questionProgressById={progress.byQuestion}
             topicById={topicById}
+            sort={sort}
+            selectedQuestionId={selectedQuestionId}
+            onSortChange={handleSortChange}
             onSelectTopic={onSelectTopic}
+            onOpenQuestionDrawer={handleOpenRowDrawer}
           />
         ) : (
           <CurriculumTopicList
-            topics={curriculum.topics}
+            topics={filteredTopics}
             progress={progress}
             topicById={topicById}
             selectedTopicId={selectedTopicId}

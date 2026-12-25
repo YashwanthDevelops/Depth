@@ -1,4 +1,8 @@
 import {
+  sanitizeProblemsViewState,
+  type ProblemsViewState,
+} from "@/lib/curriculum/problems-filter";
+import {
   sanitizeAttemptRecord,
   sanitizeAttemptRecords,
   type AttemptRecord,
@@ -19,6 +23,7 @@ const PREFERENCES_STORE = "preferences";
 const ATTEMPTS_STORE = "attempts";
 const VIEWPORT_RECORD_KEY = "roadmap-viewport";
 const SHELL_PREFERENCES_RECORD_KEY = "shell-preferences";
+const PROBLEMS_VIEW_RECORD_KEY = "problems-view-state";
 
 function openDepthDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -131,6 +136,24 @@ export class IndexedDbDepthRepository implements DepthRepository {
 
     await this.writeToStore(PREFERENCES_STORE, (store) => {
       store.put(sanitized, SHELL_PREFERENCES_RECORD_KEY);
+    });
+  }
+
+  async getProblemsViewState(): Promise<ProblemsViewState | null> {
+    const raw = await this.readFromStore<unknown>(PREFERENCES_STORE, (store) =>
+      store.get(PROBLEMS_VIEW_RECORD_KEY),
+    );
+    return sanitizeProblemsViewState(raw);
+  }
+
+  async saveProblemsViewState(state: ProblemsViewState): Promise<void> {
+    const sanitized = sanitizeProblemsViewState(state);
+    if (!sanitized) {
+      return;
+    }
+
+    await this.writeToStore(PREFERENCES_STORE, (store) => {
+      store.put(sanitized, PROBLEMS_VIEW_RECORD_KEY);
     });
   }
 

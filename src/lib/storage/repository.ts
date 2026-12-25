@@ -1,4 +1,8 @@
 import {
+  sanitizeProblemsViewState,
+  type ProblemsViewState,
+} from "@/lib/curriculum/problems-filter";
+import {
   sanitizeAttemptRecord,
   sanitizeAttemptRecords,
   type AttemptRecord,
@@ -19,6 +23,8 @@ export interface DepthRepository {
   saveViewportState(state: RoadmapViewportState): Promise<void>;
   getShellPreferences(): Promise<ShellPreferences | null>;
   saveShellPreferences(preferences: ShellPreferences): Promise<void>;
+  getProblemsViewState(): Promise<ProblemsViewState | null>;
+  saveProblemsViewState(state: ProblemsViewState): Promise<void>;
   getAttempts(): Promise<AttemptRecord[]>;
   saveAttempt(attempt: AttemptRecord): Promise<void>;
   deleteAttempt(attemptId: string): Promise<void>;
@@ -28,6 +34,7 @@ export class MemoryDepthRepository implements DepthRepository {
   readonly durable = false;
   private viewportState: RoadmapViewportState | null = null;
   private shellPreferences: ShellPreferences | null = null;
+  private problemsViewState: ProblemsViewState | null = null;
   private attemptsById = new Map<string, AttemptRecord>();
 
   async getViewportState(): Promise<RoadmapViewportState | null> {
@@ -46,6 +53,16 @@ export class MemoryDepthRepository implements DepthRepository {
 
   async saveShellPreferences(preferences: ShellPreferences): Promise<void> {
     this.shellPreferences = sanitizeShellPreferences(preferences);
+  }
+
+  async getProblemsViewState(): Promise<ProblemsViewState | null> {
+    return this.problemsViewState
+      ? sanitizeProblemsViewState(this.problemsViewState)
+      : null;
+  }
+
+  async saveProblemsViewState(state: ProblemsViewState): Promise<void> {
+    this.problemsViewState = sanitizeProblemsViewState(state);
   }
 
   async getAttempts(): Promise<AttemptRecord[]> {

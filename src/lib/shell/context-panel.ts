@@ -5,7 +5,7 @@ import type {
   TopicDetail,
 } from "@/lib/curriculum/types";
 
-export type FocusQuestionSource = "today" | "search";
+export type FocusQuestionSource = "today" | "search" | "problems";
 
 export type ContextPanel =
   | { kind: "today" }
@@ -32,6 +32,7 @@ export type FocusReturnTarget =
   | { kind: "topic-panel-subtopic"; subtopicId: string }
   | { kind: "curriculum-subtopic"; subtopicId: string }
   | { kind: "curriculum-topic"; topicId: string }
+  | { kind: "problems-row"; questionId: string; scrollTop?: number }
   | { kind: "command-palette-trigger" }
   | TodayFocusReturnTarget
   | { kind: "element"; element: HTMLElement };

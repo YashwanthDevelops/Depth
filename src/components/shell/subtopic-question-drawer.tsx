@@ -664,7 +664,9 @@ export function SubtopicQuestionDrawer({
                             >
                               {activeQuestionSource === "search"
                                 ? "From Search"
-                                : "From Today"}
+                                : activeQuestionSource === "problems"
+                                  ? "From All Problems"
+                                  : "From Today"}
                             </span>
                           )}
                         </div>

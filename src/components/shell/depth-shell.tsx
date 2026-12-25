@@ -82,6 +82,7 @@ import {
   MIN_RIGHT_PANEL_WIDTH,
 } from "@/lib/storage/shell-preferences";
 import { useAttemptProgressPersistence } from "@/lib/storage/use-attempt-progress";
+import { useProblemsViewPersistence } from "@/lib/storage/use-problems-view-persistence";
 import { useRoadmapViewportPersistence } from "@/lib/storage/use-roadmap-viewport-persistence";
 import { useShellPreferences } from "@/lib/storage/use-shell-preferences";
 import { PracticeCurriculumView } from "@/components/curriculum/practice-curriculum-view";
@@ -189,6 +190,7 @@ export function DepthShell({
   const paletteReturnFocusRef = useRef<HTMLElement | null>(null);
 
   const attemptPersistence = useAttemptProgressPersistence();
+  const problemsViewPersistence = useProblemsViewPersistence();
 
   const curriculumProgress = useMemo(
     () => deriveCurriculumProgress(curriculum, attemptPersistence.attempts),
@@ -330,6 +332,20 @@ export function DepthShell({
           return;
         }
 
+        if (target.kind === "problems-row") {
+          if (typeof target.scrollTop === "number") {
+            const scrollContainer = document.querySelector<HTMLElement>(
+              '[data-testid="problems-scroll-container"]',
+            );
+            if (scrollContainer) {
+              scrollContainer.scrollTop = target.scrollTop;
+            }
+          }
+          const escapedQuestionId = CSS.escape(target.questionId);
+          focusElementBySelector(`[data-problems-row-trigger="${escapedQuestionId}"]`);
+          return;
+        }
+
         if (target.kind === "command-palette-trigger") {
           focusElementBySelector('[data-testid="command-palette-trigger"]');
           return;
@@ -389,6 +405,19 @@ export function DepthShell({
         returnFocusTo,
         item.question.id,
         "today",
+      );
+    },
+    [handleSelectSubtopic],
+  );
+
+  const handleOpenProblemFromAllProblems = useCallback(
+    (question: PracticeQuestion, scrollTop: number) => {
+      handleSelectSubtopic(
+        question.topicId,
+        question.subtopicId,
+        { kind: "problems-row", questionId: question.id, scrollTop },
+        question.id,
+        "problems",
       );
     },
     [handleSelectSubtopic],
@@ -981,8 +1010,11 @@ export function DepthShell({
               topicById={topicById}
               selectedTopicId={selectedTopicId}
               selectedSubtopicId={selectedSubtopicId}
+              selectedQuestionId={selectedQuestionId}
+              problemsView={problemsViewPersistence}
               onSelectTopic={handleSelectTopic}
               onSelectSubtopic={handleSelectSubtopic}
+              onOpenQuestionDrawer={handleOpenProblemFromAllProblems}
             />
           )}
         </main>
