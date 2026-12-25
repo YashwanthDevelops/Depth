@@ -25,11 +25,7 @@ function openDepthDatabase(): Promise<IDBDatabase> {
         db.createObjectStore(PREFERENCES_STORE);
       }
       if (!db.objectStoreNames.contains(ATTEMPTS_STORE)) {
-        const attemptStore = db.createObjectStore(ATTEMPTS_STORE, {
-          keyPath: "id",
-        });
-        attemptStore.createIndex("by_question", "questionId", { unique: false });
-        attemptStore.createIndex("by_recorded_at", "recordedAt", { unique: false });
+        db.createObjectStore(ATTEMPTS_STORE, { keyPath: "id" });
       }
     };
 
@@ -52,17 +48,44 @@ export class IndexedDbDepthRepository implements DepthRepository {
     return this.dbPromise;
   }
 
+  private async readFromStore<T>(
+    storeName: string,
+    read: (store: IDBObjectStore) => IDBRequest<T>,
+  ): Promise<T> {
+    const db = await this.getDatabase();
+    return new Promise<T>((resolve, reject) => {
+      const transaction = db.transaction(storeName, "readonly");
+      const store = transaction.objectStore(storeName);
+      const request = read(store);
+
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error ?? new Error(`IndexedDB read failed: ${storeName}`));
+    });
+  }
+
+  private async writeToStore(
+    storeName: string,
+    write: (store: IDBObjectStore) => void,
+  ): Promise<void> {
+    const db = await this.getDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(storeName, "readwrite");
+      const store = transaction.objectStore(storeName);
+      write(store);
+
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () =>
+        reject(transaction.error ?? new Error(`IndexedDB write failed: ${storeName}`));
+      transaction.onabort = () =>
+        reject(transaction.error ?? new Error("IndexedDB transaction aborted"));
+    });
+  }
+
   async getViewportState(): Promise<RoadmapViewportState | null> {
     try {
-      const db = await this.getDatabase();
-      const raw = await new Promise<unknown>((resolve, reject) => {
-        const transaction = db.transaction(PREFERENCES_STORE, "readonly");
-        const store = transaction.objectStore(PREFERENCES_STORE);
-        const request = store.get(VIEWPORT_RECORD_KEY);
-
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
+      const raw = await this.readFromStore<unknown>(PREFERENCES_STORE, (store) =>
+        store.get(VIEWPORT_RECORD_KEY),
+      );
       return sanitizeRoadmapViewportState(raw);
     } catch {
       return null;
@@ -76,15 +99,8 @@ export class IndexedDbDepthRepository implements DepthRepository {
     }
 
     try {
-      const db = await this.getDatabase();
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(PREFERENCES_STORE, "readwrite");
-        const store = transaction.objectStore(PREFERENCES_STORE);
+      await this.writeToStore(PREFERENCES_STORE, (store) => {
         store.put(sanitized, VIEWPORT_RECORD_KEY);
-
-        transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error);
-        transaction.onabort = () => reject(transaction.error ?? new Error("Transaction aborted"));
       });
     } catch {
       // Non-fatal in private browsing or storage-restricted contexts
@@ -93,16 +109,10 @@ export class IndexedDbDepthRepository implements DepthRepository {
 
   async getAttempts(): Promise<AttemptRecord[]> {
     try {
-      const db = await this.getDatabase();
-      const raw = await new Promise<unknown[]>((resolve, reject) => {
-        const transaction = db.transaction(ATTEMPTS_STORE, "readonly");
-        const store = transaction.objectStore(ATTEMPTS_STORE);
-        const request = store.getAll();
-
-        request.onsuccess = () => resolve(Array.isArray(request.result) ? request.result : []);
-        request.onerror = () => reject(request.error);
-      });
-      return sanitizeAttemptRecords(raw);
+      const raw = await this.readFromStore<unknown[]>(ATTEMPTS_STORE, (store) =>
+        store.getAll(),
+      );
+      return sanitizeAttemptRecords(Array.isArray(raw) ? raw : []);
     } catch {
       return [];
     }
@@ -114,19 +124,8 @@ export class IndexedDbDepthRepository implements DepthRepository {
       return;
     }
 
-    try {
-      const db = await this.getDatabase();
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(ATTEMPTS_STORE, "readwrite");
-        const store = transaction.objectStore(ATTEMPTS_STORE);
-        store.put(sanitized);
-
-        transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error);
-        transaction.onabort = () => reject(transaction.error ?? new Error("Transaction aborted"));
-      });
-    } catch {
-      // Non-fatal in private browsing or storage-restricted contexts
-    }
+    await this.writeToStore(ATTEMPTS_STORE, (store) => {
+      store.put(sanitized);
+    });
   }
 }

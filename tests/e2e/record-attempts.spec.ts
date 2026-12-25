@@ -205,4 +205,96 @@ test.describe("Record attempts and persist local progress", () => {
     expect(/blind assessments/i.test(visibleBodyText)).toBe(false);
     expect(runtimeErrors).toEqual([]);
   });
+
+  test("upgrades an existing v1 IndexedDB database cleanly without losing saved viewport preferences while persisting new attempts", async ({
+    page,
+  }) => {
+    const runtimeErrors: string[] = [];
+    page.on("pageerror", (error) => runtimeErrors.push(error.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") {
+        runtimeErrors.push(msg.text());
+      }
+    });
+
+    // Use a lightweight same-origin route to seed a clean v1 depth-prototype-db before the app opens it
+    await page.route("**/__seed-v1-db", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "text/html",
+        body: "<!doctype html><html><body>seed</body></html>",
+      });
+    });
+
+    await page.goto("/__seed-v1-db");
+
+    await page.evaluate(async () => {
+      await new Promise<void>((resolve, reject) => {
+        const openReq = window.indexedDB.open("depth-prototype-db", 1);
+        openReq.onupgradeneeded = () => {
+          const db = openReq.result;
+          if (!db.objectStoreNames.contains("preferences")) {
+            db.createObjectStore("preferences");
+          }
+        };
+        openReq.onsuccess = () => {
+          const db = openReq.result;
+          const tx = db.transaction("preferences", "readwrite");
+          tx.objectStore("preferences").put(
+            {
+              viewMode: "study-path",
+              viewports: {
+                "study-path": { x: -40, y: 20, zoom: 0.9 },
+              },
+              updatedAt: "2026-12-25T09:00:00.000Z",
+            },
+            "roadmap-viewport",
+          );
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+        openReq.onerror = () => reject(openReq.error);
+      });
+    });
+
+    await page.goto("/");
+
+    const shell = page.getByTestId("depth-shell");
+    const canvas = page.getByTestId("roadmap-canvas");
+    await expect(shell).toHaveAttribute("data-attempts-hydrated", "true");
+    await expect(canvas).toHaveAttribute("data-viewport-hydrated", "true");
+    // Saved v1 study-path preference is preserved across the v1 -> v2 upgrade
+    await expect(canvas).toHaveAttribute("data-view-mode", "study-path");
+
+    // Record an attempt in the upgraded v2 database and verify it restores on reload alongside the study-path view
+    await canvas.getByTestId("study-step-expand-toggle-1").click();
+    await canvas.getByTestId("subtopic-node-study-step-1--topic-1-index-placement").click();
+
+    const drawer = page.getByTestId("subtopic-question-drawer");
+    await expect(drawer).toBeVisible();
+    await drawer
+      .getByTestId("question-row-lc-41")
+      .getByRole("button", { name: "Confident and optimal" })
+      .click();
+    await expect(shell).toHaveAttribute("data-attempts-persisted", "true");
+
+    await page.reload();
+    await expect(shell).toHaveAttribute("data-attempts-hydrated", "true");
+    await expect(canvas).toHaveAttribute("data-viewport-hydrated", "true");
+    await expect(canvas).toHaveAttribute("data-view-mode", "study-path");
+
+    await canvas.getByTestId("study-step-expand-toggle-1").click();
+    await canvas.getByTestId("subtopic-node-study-step-1--topic-1-index-placement").click();
+    await expect(drawer.getByTestId("drawer-coverage-summary")).toContainText("1 / 3");
+    await expect(drawer.getByTestId("drawer-independent-summary")).toContainText("1 / 3");
+    await expect(drawer.getByTestId("question-row-lc-41")).toHaveAttribute(
+      "data-latest-outcome",
+      "confident_and_optimal",
+    );
+
+    expect(runtimeErrors).toEqual([]);
+  });
 });

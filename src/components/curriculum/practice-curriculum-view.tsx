@@ -170,9 +170,7 @@ export function PracticeCurriculumView({
         ) : (
           <CurriculumTopicList
             topics={curriculum.topics}
-            topicProgressById={progress.byTopic}
-            subtopicProgressById={progress.bySubtopic}
-            questionProgressById={progress.byQuestion}
+            progress={progress}
             topicById={topicById}
             selectedTopicId={selectedTopicId}
             selectedSubtopicId={selectedSubtopicId}

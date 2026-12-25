@@ -84,6 +84,18 @@ export const EMPTY_QUESTION_PROGRESS: QuestionProgress = {
   latestAttempt: null,
 };
 
+export function createEmptyProgressCounts(
+  totalCount: number,
+  priorReviewCount: number,
+): ProgressCounts {
+  return {
+    totalCount,
+    coveredCount: 0,
+    independentCount: 0,
+    priorReviewCount,
+  };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -100,25 +112,18 @@ export function getAttemptOutcomeMeta(outcome: AttemptOutcome): AttemptOutcomeMe
   return OUTCOME_BY_ID.get(outcome) ?? ATTEMPT_OUTCOMES[0];
 }
 
-function generateAttemptId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `attempt-${crypto.randomUUID()}`;
-  }
-  return `attempt-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
 export function createAttemptRecord(
   question: Pick<PracticeQuestion, "id" | "leetcodeId">,
   outcome: AttemptOutcome,
-  nowIso: string = new Date().toISOString(),
-  id: string = generateAttemptId(),
+  recordedAt: string,
+  id: string,
 ): AttemptRecord {
   return {
     id,
     questionId: question.id,
     leetcodeId: question.leetcodeId,
     outcome,
-    recordedAt: nowIso,
+    recordedAt,
   };
 }
 

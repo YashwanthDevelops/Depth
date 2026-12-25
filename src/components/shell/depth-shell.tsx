@@ -20,7 +20,10 @@ import {
 import { getPrerequisiteTopicIds } from "@/lib/curriculum/roadmap-graph";
 import type { StudyPath } from "@/lib/curriculum/study-path";
 import type { PracticeCurriculum, PrerequisiteEdge } from "@/lib/curriculum/types";
-import { deriveCurriculumProgress } from "@/lib/learning/attempts";
+import {
+  createEmptyProgressCounts,
+  deriveCurriculumProgress,
+} from "@/lib/learning/attempts";
 import type {
   RoadmapLayoutResult,
   RoadmapViewMode,
@@ -474,12 +477,11 @@ export function DepthShell({
                   subtopicProgress={
                     curriculumProgress.bySubtopic.get(
                       selectedSubtopicDrawer.subtopic.id,
-                    ) ?? {
-                      totalCount: selectedSubtopicDrawer.subtopic.questions.length,
-                      coveredCount: 0,
-                      independentCount: 0,
-                      priorReviewCount: selectedSubtopicDrawer.priorReviewCount,
-                    }
+                    ) ??
+                    createEmptyProgressCounts(
+                      selectedSubtopicDrawer.subtopic.questions.length,
+                      selectedSubtopicDrawer.priorReviewCount,
+                    )
                   }
                   questionProgressById={curriculumProgress.byQuestion}
                   returnLabel={subtopicReturnLabel}
@@ -500,16 +502,7 @@ export function DepthShell({
                   topic={selectedTopic}
                   prerequisiteTopics={selectedPrerequisiteTopics}
                   topicById={topicById}
-                  topicProgress={
-                    curriculumProgress.byTopic.get(selectedTopic.id) ?? {
-                      totalCount: selectedTopic.questionCount,
-                      coveredCount: 0,
-                      independentCount: 0,
-                      priorReviewCount: selectedTopic.priorReviewCount,
-                    }
-                  }
-                  subtopicProgressById={curriculumProgress.bySubtopic}
-                  questionProgressById={curriculumProgress.byQuestion}
+                  progress={curriculumProgress}
                   focusSubtopicTriggerId={pendingTopicPanelFocusSubtopicId}
                   onFocusSubtopicTriggerRestored={handleFocusSubtopicTriggerRestored}
                   onSelectSubtopic={handleSelectSubtopic}

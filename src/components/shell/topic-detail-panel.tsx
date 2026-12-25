@@ -4,9 +4,9 @@ import { useEffect, useRef } from "react";
 import { ChevronRight, ExternalLink, Layers, X } from "lucide-react";
 import type { TopicDetail } from "@/lib/curriculum/types";
 import {
+  createEmptyProgressCounts,
   EMPTY_QUESTION_PROGRESS,
-  type ProgressCounts,
-  type QuestionProgress,
+  type CurriculumProgress,
 } from "@/lib/learning/attempts";
 import type { FocusReturnTarget } from "@/lib/shell/context-panel";
 import {
@@ -23,9 +23,7 @@ interface TopicDetailPanelProps {
   topic: TopicDetail;
   prerequisiteTopics: TopicDetail[];
   topicById: ReadonlyMap<string, TopicDetail>;
-  topicProgress: ProgressCounts;
-  subtopicProgressById: ReadonlyMap<string, ProgressCounts>;
-  questionProgressById: ReadonlyMap<string, QuestionProgress>;
+  progress: CurriculumProgress;
   focusSubtopicTriggerId?: string | null;
   onFocusSubtopicTriggerRestored?: () => void;
   onSelectSubtopic: (
@@ -40,14 +38,17 @@ export function TopicDetailPanel({
   topic,
   prerequisiteTopics,
   topicById,
-  topicProgress,
-  subtopicProgressById,
-  questionProgressById,
+  progress,
   focusSubtopicTriggerId,
   onFocusSubtopicTriggerRestored,
   onSelectSubtopic,
   onClose,
 }: TopicDetailPanelProps) {
+  const topicProgress =
+    progress.byTopic.get(topic.id) ??
+    createEmptyProgressCounts(topic.questionCount, topic.priorReviewCount);
+  const subtopicProgressById = progress.bySubtopic;
+  const questionProgressById = progress.byQuestion;
   const formattedNumber = formatTopicNumber(topic.number);
   const panelRef = useRef<HTMLElement | null>(null);
 

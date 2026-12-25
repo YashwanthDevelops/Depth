@@ -4,8 +4,7 @@ import { ArrowUpRight, ChevronRight, ExternalLink, Layers, RotateCcw } from "luc
 import type { TopicDetail } from "@/lib/curriculum/types";
 import {
   EMPTY_QUESTION_PROGRESS,
-  type ProgressCounts,
-  type QuestionProgress,
+  type CurriculumProgress,
 } from "@/lib/learning/attempts";
 import type { FocusReturnTarget } from "@/lib/shell/context-panel";
 import { Badge } from "@/components/ui/badge";
@@ -21,9 +20,7 @@ import {
 
 interface CurriculumTopicListProps {
   topics: TopicDetail[];
-  topicProgressById: ReadonlyMap<string, ProgressCounts>;
-  subtopicProgressById: ReadonlyMap<string, ProgressCounts>;
-  questionProgressById: ReadonlyMap<string, QuestionProgress>;
+  progress: CurriculumProgress;
   topicById: ReadonlyMap<string, TopicDetail>;
   selectedTopicId: string | null;
   selectedSubtopicId: string | null;
@@ -37,15 +34,18 @@ interface CurriculumTopicListProps {
 
 export function CurriculumTopicList({
   topics,
-  topicProgressById,
-  subtopicProgressById,
-  questionProgressById,
+  progress,
   topicById,
   selectedTopicId,
   selectedSubtopicId,
   onSelectTopic,
   onSelectSubtopic,
 }: CurriculumTopicListProps) {
+  const {
+    byTopic: topicProgressById,
+    bySubtopic: subtopicProgressById,
+    byQuestion: questionProgressById,
+  } = progress;
   return (
     <div data-testid="curriculum-topics-view" className="space-y-4">
       {topics.map((topic) => {

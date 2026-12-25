@@ -6,6 +6,7 @@ import type { PracticeQuestion, TopicDetail } from "@/lib/curriculum/types";
 import {
   ATTEMPT_OUTCOMES,
   EMPTY_QUESTION_PROGRESS,
+  isIndependentOutcome,
   type AttemptOutcome,
   type ProgressCounts,
   type QuestionProgress,
@@ -239,8 +240,7 @@ export function SubtopicQuestionDrawer({
                           {formatCount(questionProgress.attemptCount, "attempt")}
                         </span>
                         {questionProgress.independent &&
-                          latestOutcome !== "independent_with_difficulty" &&
-                          latestOutcome !== "confident_and_optimal" && (
+                          !isIndependentOutcome(latestOutcome) && (
                             <span className="text-[10px] text-success">
                               · Unaided pass
                             </span>
@@ -282,15 +282,12 @@ export function SubtopicQuestionDrawer({
                         onClick={() => onRecordAttempt(question, outcome.id)}
                         className={cn(
                           "inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1.5 text-left text-[11px] font-medium leading-tight transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400",
+                          outcome.id === "could_not_solve" && "border-dashed",
                           isLatest && outcome.independent
                             ? "border-success/60 bg-success/15 text-success"
                             : isLatest
-                              ? outcome.id === "could_not_solve"
-                                ? "border-dashed border-neutral-400 bg-neutral-900 text-ink-primary"
-                                : "border-neutral-400 bg-neutral-900 text-ink-primary"
-                              : outcome.id === "could_not_solve"
-                                ? "border-dashed border-neutral-800 bg-[#0A0A0A] text-ink-secondary hover:border-neutral-600 hover:bg-neutral-900 hover:text-ink-primary"
-                                : "border-neutral-800 bg-[#0A0A0A] text-ink-secondary hover:border-neutral-600 hover:bg-neutral-900 hover:text-ink-primary",
+                              ? "border-neutral-400 bg-neutral-900 text-ink-primary"
+                              : "border-neutral-800 bg-[#0A0A0A] text-ink-secondary hover:border-neutral-600 hover:bg-neutral-900 hover:text-ink-primary",
                         )}
                       >
                         <AttemptOutcomeIcon
