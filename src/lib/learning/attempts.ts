@@ -48,7 +48,17 @@ const VALID_OUTCOMES: ReadonlySet<string> = new Set<AttemptOutcome>(
   ATTEMPT_OUTCOMES.map((meta) => meta.id),
 );
 
-export interface AttemptRecord {
+export interface AttemptDetails {
+  assistance?: number;
+  tags?: string[];
+  note?: string;
+  reflection?: string;
+  gaveUp?: boolean;
+}
+
+export interface AttemptRecord extends AttemptDetails {
+  sessionId?: string;
+  durationMs?: number;
   id: string;
   questionId: string;
   leetcodeId: number;
@@ -149,12 +159,29 @@ export function sanitizeAttemptRecord(value: unknown): AttemptRecord | null {
   }
 
   return {
+    ...(typeof value.sessionId === "string" && value.sessionId && typeof value.durationMs === "number" &&
+      Number.isFinite(value.durationMs) && value.durationMs >= 0 ? {
+        sessionId: value.sessionId, durationMs: value.durationMs,
+        ...sanitizeDetails(value),
+      } : {}),
     id,
     questionId,
     leetcodeId,
     outcome,
     recordedAt,
   };
+}
+
+function sanitizeDetails(value: Record<string, unknown>): AttemptDetails {
+  const details: AttemptDetails = {};
+  if (typeof value.assistance === "number" && Number.isInteger(value.assistance) && value.assistance >= 0 && value.assistance <= 4) {
+    details.assistance = value.assistance;
+  }
+  if (Array.isArray(value.tags)) details.tags = value.tags.filter(tag => typeof tag === "string");
+  if (typeof value.note === "string") details.note = value.note;
+  if (typeof value.reflection === "string") details.reflection = value.reflection;
+  if (typeof value.gaveUp === "boolean") details.gaveUp = value.gaveUp;
+  return details;
 }
 
 function compareAttemptsChronologically(a: AttemptRecord, b: AttemptRecord): number {

@@ -109,3 +109,63 @@ body {
     transition: none;
   }
 }
+
+.session-dialog {
+  margin: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  overflow-y: auto;
+  background: var(--color-canvas);
+  color: var(--color-ink-primary);
+}
+
+.session-ui {
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: var(--color-ink-secondary);
+}
+
+.session-ui :is(h1,h2,strong) { color: var(--color-ink-primary); font-weight: 600; }
+.session-ui h1 { font-size: 24px; letter-spacing: -0.035em; }
+.session-ui h2 { font-size: 16px; }
+.session-ui summary, .session-ui button:enabled { cursor: pointer; }
+.session-ui :focus-visible { outline: 2px solid var(--color-ink-primary); outline-offset: 2px; }
+.session-ui label, .session-ui legend { font-size: 12px; }
+.session-ui :is(input:not([type="checkbox"]),select,textarea), .session-tag {
+  padding: 7px 10px;
+  background: var(--color-sidebar);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  color: var(--color-ink-primary);
+  font-size: 13px;
+  min-width: 0;
+}
+.session-ui :is(input:not([type="checkbox"]), label select, textarea) {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+.session-ui input { accent-color: var(--color-accent); }
+.session-card {
+  padding: clamp(14px, 2vw, 22px);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.session-row, .session-item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.session-item {
+  width: 100%;
+  font-size: 13px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+button.session-item { justify-content: space-between; }
+.session-ui button.session-item:hover, .session-ui .session-tag:hover { background: var(--color-surface-elevated); }
+.session-ui [aria-pressed="true"], .session-ui [aria-current="true"] {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}

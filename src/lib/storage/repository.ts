@@ -17,7 +17,11 @@ import {
   type RoadmapViewportState,
 } from "./viewport";
 
+import { emptySessions, type SessionState, type SessionWrite } from "@/lib/learning/session-state";
+
 export interface DepthRepository {
+  getSessions(): Promise<SessionState>;
+  commitSession(write: SessionWrite): Promise<boolean>;
   readonly durable: boolean;
   getViewportState(): Promise<RoadmapViewportState | null>;
   saveViewportState(state: RoadmapViewportState): Promise<void>;
@@ -32,6 +36,18 @@ export interface DepthRepository {
 
 export class MemoryDepthRepository implements DepthRepository {
   readonly durable = false;
+  private sessions = emptySessions();
+
+  async getSessions() {
+    return structuredClone(this.sessions);
+  }
+
+  async commitSession({ revision, settings, active, history, attempt }: SessionWrite) {
+    if (revision !== this.sessions.revision + 1) return false;
+    this.sessions = structuredClone({ revision, settings, active, history });
+    if (attempt) this.attemptsById.set(attempt.id, structuredClone(attempt));
+    return true;
+  }
   private viewportState: RoadmapViewportState | null = null;
   private shellPreferences: ShellPreferences | null = null;
   private problemsViewState: ProblemsViewState | null = null;

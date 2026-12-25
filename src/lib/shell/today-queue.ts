@@ -25,6 +25,7 @@ export function deriveTodayPracticeQueue(
   studyPath: StudyPath,
   progress: CurriculumProgress,
   previewLimit: number = DEFAULT_TODAY_QUEUE_PREVIEW_LIMIT,
+  held: ReadonlySet<string> = new Set(),
 ): TodayPracticeQueue {
   const safeLimit = Math.max(0, Math.floor(previewLimit));
   const items: TodayQueueItem[] = [];
@@ -42,6 +43,7 @@ export function deriveTodayPracticeQueue(
         continue;
       }
 
+      if (held.has(question.id)) continue;
       remainingCount += 1;
       const item: TodayQueueItem = {
         position: remainingCount,

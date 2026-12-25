@@ -105,6 +105,10 @@ import { cn } from "@/lib/utils";
 import { INITIAL_FOCUS_MODE_STATE, toggleFocusMode } from "@/lib/shell/focus-mode";
 import { CommandPalette } from "./command-palette";
 import { SubtopicQuestionDrawer } from "./subtopic-question-drawer";
+import { SessionWorkspace, TodayControls } from "@/components/session/session-workspace";
+import { directSession, midnight, type Screen, type Workspace } from "@/components/session/session-model";
+import { dayQueue, running } from "@/lib/learning/solve-session";
+import { useSessions } from "@/lib/storage/use-sessions";
 import { TodayPanel } from "./today-panel";
 import { TopicDetailPanel } from "./topic-detail-panel";
 
@@ -204,10 +208,24 @@ export function DepthShell({
   const attemptPersistence = useAttemptProgressPersistence();
   const problemsViewPersistence = useProblemsViewPersistence(curriculum.topics);
 
-  const curriculumProgress = useMemo(
-    () => deriveCurriculumProgress(curriculum, attemptPersistence.attempts),
-    [curriculum, attemptPersistence.attempts],
-  );
+  const controller = useSessions();
+  const { active, history } = controller.state;
+  const [screen, show] = useState<Screen | null>(null);
+  const [day, setDay] = useState(0);
+  useEffect(() => {
+    const refresh = () => setDay(midnight(Date.now()));
+    refresh();
+    const timer = window.setInterval(refresh, 10000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const sessions = useMemo(() => active ? [...history, active] : history, [history, active]);
+  const curriculumProgress = useMemo(() => {
+    const attempts = controller.ready
+      ? [...attemptPersistence.attempts.filter(a => !a.sessionId), ...sessions.flatMap(s => s.attempts)]
+      : attemptPersistence.attempts;
+    return deriveCurriculumProgress(curriculum, attempts);
+  }, [curriculum, attemptPersistence.attempts, sessions, controller.ready]);
 
   const topicById = useMemo(
     () => new Map(curriculum.topics.map((topic) => [topic.id, topic])),
@@ -261,15 +279,31 @@ export function DepthShell({
     [studyPath, curriculumProgress],
   );
 
-  const todayQueue = useMemo(
-    () =>
-      deriveTodayPracticeQueue(
-        studyPath,
-        curriculumProgress,
-        TODAY_PANEL_QUEUE_LIMIT,
-      ),
-    [studyPath, curriculumProgress],
-  );
+  const questions = useMemo(() => new Map(studyPath.steps.flatMap(step =>
+    step.questions.map(q => [q.id, q] as const))), [studyPath]);
+  const { ready, unfinished, todayQueue } = useMemo(() => {
+    const remaining = [...questions.keys()].filter(id => !curriculumProgress.byQuestion.get(id)?.covered);
+    const work = dayQueue(remaining, sessions, day);
+    const available = new Set(work.ready);
+    const held = new Set(remaining.filter(id => !available.has(id)));
+    return { ...work, todayQueue: deriveTodayPracticeQueue(studyPath, curriculumProgress, TODAY_PANEL_QUEUE_LIMIT, held) };
+  }, [questions, studyPath, curriculumProgress, sessions, day]);
+  const workspace: Workspace = {
+    controller, questions, ready, unfinished, covered: todayQueue.coveredCount, show,
+  };
+
+  function practice(id: string, launch = false) {
+    if (!controller.ready || controller.error) return show("Today");
+    if (!active) directSession(controller, id, launch);
+    else if (active.queue[0] !== id) {
+      if (active.queue.includes(id) && !active.finish) controller.send({ type: "switch", id, launch });
+      show("Solve");
+      return;
+    } else if (launch && (!running(active) || running(active)?.kind === "break")) {
+      controller.send({ type: "start" });
+    }
+    if (!launch) show("Solve");
+  }
 
   const breadcrumbs = useMemo(
     () =>
@@ -716,6 +750,7 @@ export function DepthShell({
 
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (document.querySelector(".session-dialog[open]")) return;
       const action = resolveGlobalShortcut(event, {
         isFocusModeActive: focusMode.active,
         isEditableTarget: isEditableTargetElement(event.target),
@@ -821,6 +856,13 @@ export function DepthShell({
   return (
     <div
       data-testid="depth-shell"
+      onClickCapture={event => {
+        if (screen || !(event.target instanceof Element)) return;
+        const url = event.target.closest("a")?.getAttribute("href");
+        if (!url) return;
+        const question = curriculum.orderedQuestions.find(q => q.url === url);
+        if (question) practice(question.id, true);
+      }}
       data-attempts-hydrated={attemptPersistence.attemptsHydrated ? "true" : "false"}
       data-attempts-persisted={attemptPersistence.isAttemptsPersisted ? "true" : "false"}
       data-preferences-hydrated={preferencesHydrated ? "true" : "false"}
@@ -929,6 +971,11 @@ export function DepthShell({
         )}
 
         <div className="flex shrink-0 items-center gap-2">
+          {(active || controller.error) && <button
+            className="rounded-control border border-accent/50 px-3 py-2 text-xs text-accent"
+            onClick={() => show(active ? "Solve" : "Today")}>
+            {controller.error ? "Session needs attention" : "Resume session"}
+          </button>}
           <PracticeProgress
             progress={curriculumProgress}
             isLoading={!attemptPersistence.attemptsHydrated}
@@ -1255,7 +1302,11 @@ export function DepthShell({
                     isCommandPaletteOpen={commandPalette.open}
                     isFocusModeActive={focusMode.active}
                     returnLabel={subtopicReturnLabel}
-                    onRecordAttempt={attemptPersistence.recordAttempt}
+                    onPractice={practice}
+                    onRecordAttempt={(question, outcome) => {
+                      if (active?.queue[0] === question.id) controller.send({ type: "record", outcome });
+                      else attemptPersistence.recordAttempt(question, outcome);
+                    }}
                     onRetryAttempt={attemptPersistence.retryAttempt}
                     onUndoAttempt={attemptPersistence.undoAttempt}
                     onAdvanceToTodayItem={handleAdvanceToTodayItem}
@@ -1294,6 +1345,7 @@ export function DepthShell({
                   className="h-full"
                 >
                   <TodayPanel
+                    sessionControls={<TodayControls model={workspace} />}
                     queue={todayQueue}
                     topicById={topicById}
                     isLoading={!attemptPersistence.attemptsHydrated}
@@ -1318,6 +1370,7 @@ export function DepthShell({
         </aside>
       </div>
 
+      <SessionWorkspace screen={screen} model={workspace}/>
       <CommandPalette
         open={commandPalette.open}
         focusActive={focusMode.active}

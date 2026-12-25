@@ -100,7 +100,7 @@ test.describe("Reliable attempt recording, undo, and keyboard-driven practice", 
 
     const storedAfterRetry = await page.evaluate(async () => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const req = indexedDB.open("depth-prototype-db", 2);
+        const req = indexedDB.open("depth-prototype-db");
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });

@@ -129,7 +129,7 @@ test("lets another tab upgrade IndexedDB without losing saved attempts or prefer
   await upgradeTab.goto("/");
   const preserved = await upgradeTab.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("depth-prototype-db", 3);
+      const request = indexedDB.open("depth-prototype-db", 4);
       request.onupgradeneeded = () => request.result.createObjectStore("upgrade-marker");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);

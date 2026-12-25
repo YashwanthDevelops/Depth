@@ -12,6 +12,14 @@ Depth is a personal desktop DSA roadmap and practice companion. It helps you dec
 - **Today queue, subtopic drawer & attempt persistence** — Start directly from `Today`, open any subtopic's questions in the right drawer, launch LeetCode in a new tab (`noopener, noreferrer`), and record manual outcomes (`Could not solve`, `Solved with help`, `Independent with difficulty`, `Confident and optimal`). Autosaves locally in IndexedDB with separate **Coverage**, **Independent**, and uncredited **30 prior solves** counts.
 - **Complete practice curriculum (`All Problems`)** — Browse all **25 topics**, **46 subtopics**, and **288 unique practice questions** in **Original sequence (`#1–#288`)** or **By topic** views behind a practice-only allowlist.
 
+## Solve a session
+
+Choose **Start session** in Today. Pick a duration and timer, then use **Quick Start** for the current queue. Choose **Custom** to select specific questions. Opening a LeetCode link directly starts a single-question session when none is active.
+
+Timing begins with **Open on LeetCode** or **Start timer**. Use Space to pause or resume and N to focus the quick note. The floating companion shares the session controls. Choose **Separate window** if the browser does not support Document Picture-in-Picture.
+
+After an interruption, choose **Resume session**. Use **Adjust time** to correct the current question before recording an outcome. Pauses and breaks stay out of active time. End the session to see the summary, or revisit it through **History** in Today. Sessions and settings are local to this browser.
+
 ## Tech Stack
 
 - **Framework:** Next.js 16 (App Router) & React 19
@@ -48,6 +56,7 @@ src/
 ├── components/
 │   ├── curriculum/              # Practice curriculum browser, sequence table, topic list, badges
 │   ├── roadmap/                 # React Flow canvas, topic/subtopic nodes, camera controls, edges
+│   ├── session/                 # Full Today, solve controls, companion and history
 │   ├── shell/                   # Desktop shell, Today panel, topic details, subtopic drawer, command palette
 │   └── ui/                      # Shared UI primitives
 └── lib/

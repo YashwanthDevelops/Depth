@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { SkeletonBlock, TodayPanelSkeleton } from "./skeletons";
 
 interface TodayPanelProps {
+  sessionControls: React.ReactNode;
   queue: TodayPracticeQueue;
   topicById: ReadonlyMap<string, TopicDetail>;
   isLoading?: boolean;
@@ -61,6 +62,7 @@ function findPrimaryTodayAction(panel: HTMLElement): HTMLElement | null {
 }
 
 export function TodayPanel({
+  sessionControls,
   queue,
   topicById,
   isLoading = false,
@@ -224,6 +226,7 @@ export function TodayPanel({
         </div>
       </div>
 
+      {sessionControls}
       {isLoading ? (
         <TodayPanelSkeleton />
       ) : queue.next ? (
@@ -412,15 +415,15 @@ export function TodayPanel({
           >
             <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-success">
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              <span>Practice complete</span>
+              <span>{queue.coveredCount === queue.totalCount ? "Practice complete" : "Queue clear"}</span>
             </div>
-            <h3 className="mt-2.5 text-base font-semibold text-ink-primary">
+            {queue.coveredCount < queue.totalCount ? <p>No more questions scheduled today. Open Today to see unfinished work.</p> : <><h3 className="mt-2.5 text-base font-semibold text-ink-primary">
               All {queue.totalCount} questions covered
             </h3>
             <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
               Every problem in the curated queue has an attempt recorded. Browse
               All Problems to revisit difficult items or explore the roadmap.
-            </p>
+            </p></>}
 
             <div className="mt-4 space-y-2">
               <Button

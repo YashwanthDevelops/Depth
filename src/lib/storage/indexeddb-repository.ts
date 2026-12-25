@@ -17,8 +17,11 @@ import {
 } from "./viewport";
 import type { DepthRepository } from "./repository";
 
+import { restoreSessions, type SessionState, type SessionWrite } from "@/lib/learning/session-state";
+
+const SESSIONS_STORE = "sessions";
 const DB_NAME = "depth-prototype-db";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const PREFERENCES_STORE = "preferences";
 const ATTEMPTS_STORE = "attempts";
 const VIEWPORT_RECORD_KEY = "roadmap-viewport";
@@ -31,6 +34,9 @@ function openDepthDatabase(): Promise<IDBDatabase> {
 
     request.onupgradeneeded = () => {
       const db = request.result;
+      if (!db.objectStoreNames.contains(SESSIONS_STORE)) {
+        db.createObjectStore(SESSIONS_STORE);
+      }
       if (!db.objectStoreNames.contains(PREFERENCES_STORE)) {
         db.createObjectStore(PREFERENCES_STORE);
       }
@@ -39,6 +45,10 @@ function openDepthDatabase(): Promise<IDBDatabase> {
       }
     };
 
+    request.onblocked = () => {
+      request.onsuccess = () => request.result.close();
+      reject(new Error("Close older Depth tabs and retry."));
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("Failed to open IndexedDB"));
   });
@@ -154,6 +164,49 @@ export class IndexedDbDepthRepository implements DepthRepository {
 
     await this.writeToStore(PREFERENCES_STORE, (store) => {
       store.put(sanitized, PROBLEMS_VIEW_RECORD_KEY);
+    });
+  }
+
+  async getSessions(): Promise<SessionState> {
+    const db = await this.getDatabase();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(SESSIONS_STORE, "readonly");
+      const store = tx.objectStore(SESSIONS_STORE);
+      const head = store.get(0);
+      const history = store.getAll(IDBKeyRange.lowerBound(1));
+      tx.onabort = () => reject(tx.error);
+      tx.oncomplete = () => {
+        try {
+          resolve(restoreSessions(head.result, history.result));
+        } catch (error) {
+          reject(error);
+        }
+      };
+    });
+  }
+
+  async commitSession({ revision, settings, active, attempt, completed }: SessionWrite): Promise<boolean> {
+    const db = await this.getDatabase();
+    return new Promise((resolve, reject) => {
+      const stores = attempt ? [SESSIONS_STORE, ATTEMPTS_STORE] : [SESSIONS_STORE];
+      const tx = db.transaction(stores, "readwrite");
+      const store = tx.objectStore(SESSIONS_STORE);
+      const head = store.get(0);
+      let accepted = false;
+      // All writers check the same head inside the transaction, including other tabs.
+      head.onsuccess = () => {
+        if ((head.result?.revision ?? 0) !== revision - 1) return;
+        try {
+          store.put({ revision, settings, active }, 0);
+          if (completed) store.add(completed, revision);
+          if (attempt) tx.objectStore(ATTEMPTS_STORE).add(attempt);
+          accepted = true;
+        } catch {
+          tx.abort();
+        }
+      };
+      tx.oncomplete = () => resolve(accepted);
+      tx.onabort = () => reject(tx.error ?? new Error("Session save failed"));
     });
   }
 
