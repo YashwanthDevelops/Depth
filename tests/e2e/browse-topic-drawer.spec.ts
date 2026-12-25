@@ -119,6 +119,10 @@ test.describe("Browse questions through the topic drawer", () => {
     ).toEqual([1, 4]);
 
     await drawer.getByTestId("drawer-filter-independent").click();
+    // The expanded row keeps its feedback and Undo available across filters.
+    await expect(drawer.getByTestId("undo-attempt-lc-485")).toBeVisible();
+    await drawer.getByTestId("question-trigger-lc-485").click();
+    await expect(drawer.getByTestId("question-row-lc-485")).toHaveCount(0);
     expect(
       await drawer
         .locator('[data-testid^="question-row-"]')
