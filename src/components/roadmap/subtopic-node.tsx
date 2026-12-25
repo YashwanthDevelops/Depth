@@ -10,14 +10,27 @@ import {
 } from "@/lib/roadmap/layout";
 import { cn } from "@/lib/utils";
 import {
+  buildRoadmapNodeProgress,
+  DueReviewsIndicator,
   getRoadmapHandleClassName,
+  NodeStatusBadge,
   PriorSolvesBadge,
   RoadmapNodeHalo,
+  RoadmapProgressBars,
+  RoadmapProgressRing,
+  useSemanticZoomScale,
 } from "./roadmap-node-primitives";
 
 export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
   const { step, parentNodeId, isMultiStep, traceState } = data;
-  const completedCount = 0;
+  const zoomScale = useSemanticZoomScale();
+  const isDetailScale = zoomScale === "detail";
+
+  const { attemptedCount, independentCount, visualState } = buildRoadmapNodeProgress(
+    step.questionCount,
+    false,
+  );
+
   const formattedOrder = formatTopicNumber(step.order);
 
   const isActive = traceState === "active";
@@ -103,6 +116,8 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
         data-multi-step={isMultiStep ? "true" : "false"}
         data-selected={selected ? "true" : "false"}
         data-trace-state={traceState}
+        data-zoom-scale={zoomScale}
+        data-visual-status={visualState.status}
         style={{ width: SUBTOPIC_NODE_WIDTH, height: SUBTOPIC_NODE_HEIGHT }}
         className={cn(
           "relative flex cursor-pointer flex-col justify-between rounded-lg border bg-[#0E0E0E] px-3 py-2.5 text-left transition-[border-color,opacity,box-shadow] duration-150 motion-reduce:transition-none",
@@ -115,34 +130,80 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
                 : "border-neutral-800 hover:border-neutral-600",
         )}
       >
-        <div className="flex items-center justify-between gap-2 text-[11px] text-ink-secondary">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className="inline-flex h-4 min-w-5 shrink-0 items-center justify-center rounded border border-neutral-700/90 bg-canvas px-1 font-mono text-[10px] text-ink-primary">
-              {formattedOrder}
-            </span>
-            <span className="truncate font-mono text-ink-secondary">
-              {step.practiceRangeLabel}
-            </span>
+        {isDetailScale ? (
+          <>
+            <div className="flex items-center justify-between gap-2 text-[11px] text-ink-secondary">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="inline-flex h-4 min-w-5 shrink-0 items-center justify-center rounded border border-neutral-700/90 bg-canvas px-1 font-mono text-[10px] text-ink-primary">
+                  {formattedOrder}
+                </span>
+                <span className="truncate font-mono text-ink-secondary">
+                  {step.practiceRangeLabel}
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <NodeStatusBadge
+                  testId={`subtopic-status-badge-${step.id}`}
+                  visualState={visualState}
+                  compact
+                />
+                <DueReviewsIndicator visualState={visualState} compact />
+              </div>
+            </div>
+
+            <h3 className="mt-0.5 line-clamp-2 text-[13px] leading-snug font-medium text-ink-primary">
+              {step.title}
+            </h3>
+
+            <div className="space-y-1.5">
+              <RoadmapProgressBars
+                testId={`subtopic-progress-bars-${step.id}`}
+                attemptedCount={attemptedCount}
+                independentCount={independentCount}
+                totalCount={step.questionCount}
+                visualState={visualState}
+                compact
+              />
+
+              <div className="flex items-center justify-between gap-2 text-[11px] text-ink-secondary">
+                <span className="font-mono">
+                  {attemptedCount}/{step.questionCount} ·{" "}
+                  {formatCount(step.questionCount, "problem")}
+                </span>
+                {step.priorReviewCount > 0 ? (
+                  <PriorSolvesBadge count={step.priorReviewCount} />
+                ) : isMultiStep ? (
+                  <span className="font-mono text-[10px] text-neutral-500">
+                    {step.order}/{step.totalSteps}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-1 items-center justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded border border-neutral-700/90 bg-canvas px-1 font-mono text-[10px] text-ink-primary">
+                  {formattedOrder}
+                </span>
+                <DueReviewsIndicator visualState={visualState} compact />
+              </div>
+              <h3 className="mt-1.5 line-clamp-2 text-sm leading-snug font-semibold text-ink-primary">
+                {step.title}
+              </h3>
+            </div>
+
+            <RoadmapProgressRing
+              completedCount={attemptedCount}
+              totalCount={step.questionCount}
+              visualState={visualState}
+              size="mini"
+              showCount={false}
+              ariaLabel={`${attemptedCount} of ${step.questionCount} solved`}
+            />
           </div>
-          <span className="shrink-0 font-mono text-[11px] text-ink-primary/90">
-            {completedCount}/{step.questionCount}
-          </span>
-        </div>
-
-        <h3 className="mt-1 line-clamp-2 text-[13px] leading-snug font-medium text-ink-primary">
-          {step.title}
-        </h3>
-
-        <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-neutral-800/70 pt-1.5 text-[11px] text-ink-secondary">
-          <span className="font-mono">{formatCount(step.questionCount, "problem")}</span>
-          {step.priorReviewCount > 0 ? (
-            <PriorSolvesBadge count={step.priorReviewCount} />
-          ) : isMultiStep ? (
-            <span className="font-mono text-[10px] text-neutral-500">
-              {step.order}/{step.totalSteps}
-            </span>
-          ) : null}
-        </div>
+        )}
       </div>
     </div>
   );

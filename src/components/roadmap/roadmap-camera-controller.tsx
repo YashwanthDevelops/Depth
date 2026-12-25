@@ -1,0 +1,429 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  type RefObject,
+} from "react";
+import {
+  Panel,
+  useNodesInitialized,
+  useReactFlow,
+  useStore,
+} from "@xyflow/react";
+import {
+  isSubtopicFlowNode,
+  TOPIC_NODE_HEIGHT,
+  TOPIC_NODE_WIDTH,
+  type RoadmapLayoutResult,
+  type RoadmapViewMode,
+} from "@/lib/roadmap/layout";
+import {
+  BUTTON_PAN_STEP_PX,
+  computePannedViewport,
+  computeSteppedZoom,
+  DETAIL_FOCUS_ZOOM,
+  getSemanticZoomScale,
+  KEYBOARD_PAN_STEP_PX,
+  type CanvasViewport,
+  type CurrentTopicTarget,
+  type PanDirection,
+  type SemanticZoomScale,
+} from "@/lib/roadmap/semantic-zoom";
+import type { RoadmapViewportPersistence } from "@/lib/storage/use-roadmap-viewport-persistence";
+import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
+import { RoadmapNavigationControls } from "./roadmap-navigation-controls";
+
+export interface BranchCameraRequest {
+  seq: number;
+  mode: RoadmapViewMode;
+  anchorNodeId: string;
+  action: "expand" | "collapse";
+  restoreToggleFocus: boolean;
+}
+
+const DEFAULT_FIT_VIEW_OPTIONS = {
+  padding: 0.08,
+  maxZoom: 1,
+} as const;
+
+const ARROW_KEY_TO_DIRECTION: Partial<Record<string, PanDirection>> = {
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  ArrowUp: "up",
+  ArrowDown: "down",
+};
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  const tagName = target.tagName;
+  if (tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT") {
+    return true;
+  }
+  return target.isContentEditable || Boolean(target.closest('[contenteditable="true"]'));
+}
+
+interface RoadmapCameraControllerProps {
+  canvasRef: RefObject<HTMLDivElement | null>;
+  viewMode: RoadmapViewMode;
+  activeLayout: RoadmapLayoutResult;
+  currentTopicTarget: CurrentTopicTarget | null;
+  selectedTopicId: string | null;
+  branchCameraRequest: BranchCameraRequest | null;
+  viewportPersistence: RoadmapViewportPersistence;
+  canPersistViewportRef: RefObject<boolean>;
+  getViewportRef: RefObject<(() => CanvasViewport) | null>;
+  onClearSelection: () => void;
+  onScaleChange: (scale: SemanticZoomScale) => void;
+  onInitialViewportReady: () => void;
+}
+
+export function RoadmapCameraController({
+  canvasRef,
+  viewMode,
+  activeLayout,
+  currentTopicTarget,
+  selectedTopicId,
+  branchCameraRequest,
+  viewportPersistence,
+  canPersistViewportRef,
+  getViewportRef,
+  onClearSelection,
+  onScaleChange,
+  onInitialViewportReady,
+}: RoadmapCameraControllerProps) {
+  const { fitView, setCenter, setViewport, zoomTo, getZoom, getViewport } =
+    useReactFlow();
+  const nodesInitialized = useNodesInitialized();
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const scale = useStore((state) => getSemanticZoomScale(state.transform[2]));
+
+  const didApplyInitialViewportRef = useRef(false);
+  const previousViewModeRef = useRef<RoadmapViewMode>(viewMode);
+  const handledSeqRef = useRef<number>(0);
+  const pendingPanTargetRef = useRef<CanvasViewport | null>(null);
+  const panSeqRef = useRef(0);
+
+  const { savedViewportState, viewportHydrated, commitViewport } = viewportPersistence;
+
+  useEffect(() => {
+    onScaleChange(scale);
+  }, [onScaleChange, scale]);
+
+  useEffect(() => {
+    getViewportRef.current = () => pendingPanTargetRef.current ?? getViewport();
+    return () => {
+      getViewportRef.current = null;
+    };
+  }, [getViewport, getViewportRef]);
+
+  const commitAfterCameraMove = useCallback(
+    (mode: RoadmapViewMode, movePromise: Promise<boolean>, expectedViewport?: CanvasViewport) => {
+      void movePromise.then(() => {
+        if (!canPersistViewportRef.current) {
+          return;
+        }
+        commitViewport(mode, expectedViewport ?? getViewport());
+      });
+    },
+    [canPersistViewportRef, commitViewport, getViewport],
+  );
+
+  const handlePan = useCallback(
+    (direction: PanDirection, stepPx: number = BUTTON_PAN_STEP_PX) => {
+      const baseViewport = pendingPanTargetRef.current ?? getViewport();
+      const nextViewport = computePannedViewport(baseViewport, direction, stepPx);
+      pendingPanTargetRef.current = nextViewport;
+      const seq = ++panSeqRef.current;
+
+      const duration = prefersReducedMotion ? 0 : 140;
+      void setViewport(nextViewport, { duration }).then(() => {
+        if (panSeqRef.current === seq) {
+          pendingPanTargetRef.current = null;
+          if (canPersistViewportRef.current) {
+            commitViewport(viewMode, nextViewport);
+          }
+        }
+      });
+    },
+    [canPersistViewportRef, commitViewport, getViewport, prefersReducedMotion, setViewport, viewMode],
+  );
+
+  const handleZoomIn = useCallback(() => {
+    pendingPanTargetRef.current = null;
+    const targetZoom = computeSteppedZoom(getZoom(), "in");
+    const duration = prefersReducedMotion ? 0 : 160;
+    commitAfterCameraMove(viewMode, zoomTo(targetZoom, { duration }));
+  }, [commitAfterCameraMove, getZoom, prefersReducedMotion, viewMode, zoomTo]);
+
+  const handleZoomOut = useCallback(() => {
+    pendingPanTargetRef.current = null;
+    const targetZoom = computeSteppedZoom(getZoom(), "out");
+    const duration = prefersReducedMotion ? 0 : 160;
+    commitAfterCameraMove(viewMode, zoomTo(targetZoom, { duration }));
+  }, [commitAfterCameraMove, getZoom, prefersReducedMotion, viewMode, zoomTo]);
+
+  const handleFitView = useCallback(() => {
+    pendingPanTargetRef.current = null;
+    const duration = prefersReducedMotion ? 0 : 200;
+    commitAfterCameraMove(
+      viewMode,
+      fitView({ ...DEFAULT_FIT_VIEW_OPTIONS, duration }),
+    );
+  }, [commitAfterCameraMove, fitView, prefersReducedMotion, viewMode]);
+
+  const handleCenterCurrent = useCallback(() => {
+    if (!currentTopicTarget) {
+      return;
+    }
+    pendingPanTargetRef.current = null;
+    const duration = prefersReducedMotion ? 0 : 220;
+    commitAfterCameraMove(
+      viewMode,
+      setCenter(currentTopicTarget.centerX, currentTopicTarget.centerY, {
+        zoom: DETAIL_FOCUS_ZOOM,
+        duration,
+      }),
+    );
+  }, [commitAfterCameraMove, currentTopicTarget, prefersReducedMotion, setCenter, viewMode]);
+
+  // Initial viewport setup: restore persisted IndexedDB viewport if present,
+  // otherwise fit the entire roadmap once nodes are measured.
+  useEffect(() => {
+    if (!viewportHydrated || didApplyInitialViewportRef.current) {
+      return;
+    }
+
+    const savedViewport = savedViewportState?.viewports[viewMode];
+    if (!savedViewport && !nodesInitialized) {
+      return;
+    }
+
+    const frameId = requestAnimationFrame(() => {
+      if (didApplyInitialViewportRef.current) {
+        return;
+      }
+      didApplyInitialViewportRef.current = true;
+      previousViewModeRef.current = viewMode;
+
+      const applyPromise = savedViewport
+        ? setViewport(savedViewport, { duration: 0 })
+        : fitView({ ...DEFAULT_FIT_VIEW_OPTIONS, duration: 0 });
+
+      void applyPromise.then(() => {
+        canPersistViewportRef.current = true;
+        onInitialViewportReady();
+      });
+    });
+
+    return () => cancelAnimationFrame(frameId);
+  }, [
+    canPersistViewportRef,
+    fitView,
+    nodesInitialized,
+    onInitialViewportReady,
+    savedViewportState,
+    setViewport,
+    viewMode,
+    viewportHydrated,
+  ]);
+
+  // View-mode switch: restore that view's saved viewport if available, otherwise fit view.
+  useEffect(() => {
+    if (!didApplyInitialViewportRef.current) {
+      return;
+    }
+    if (previousViewModeRef.current === viewMode) {
+      return;
+    }
+    previousViewModeRef.current = viewMode;
+    pendingPanTargetRef.current = null;
+
+    const frameId = requestAnimationFrame(() => {
+      const duration = prefersReducedMotion ? 0 : 180;
+      const savedForMode = savedViewportState?.viewports[viewMode];
+      const movePromise = savedForMode
+        ? setViewport(savedForMode, { duration })
+        : fitView({ ...DEFAULT_FIT_VIEW_OPTIONS, duration });
+      commitAfterCameraMove(viewMode, movePromise, savedForMode);
+    });
+
+    return () => cancelAnimationFrame(frameId);
+  }, [
+    commitAfterCameraMove,
+    fitView,
+    prefersReducedMotion,
+    savedViewportState,
+    setViewport,
+    viewMode,
+  ]);
+
+  // Branch expand / collapse framing
+  useEffect(() => {
+    if (!branchCameraRequest || branchCameraRequest.mode !== viewMode) {
+      return;
+    }
+    if (branchCameraRequest.seq <= handledSeqRef.current) {
+      return;
+    }
+
+    const { seq, anchorNodeId, action, restoreToggleFocus } = branchCameraRequest;
+    const anchorNode = activeLayout.nodes.find((node) => node.id === anchorNodeId);
+    if (!anchorNode) {
+      return;
+    }
+
+    const branchSubtopics = activeLayout.nodes.filter(
+      (node) => isSubtopicFlowNode(node) && node.data.parentNodeId === anchorNodeId,
+    );
+
+    if (action === "expand" && branchSubtopics.length === 0) {
+      return;
+    }
+    if (action === "collapse" && branchSubtopics.length > 0) {
+      return;
+    }
+
+    handledSeqRef.current = seq;
+    pendingPanTargetRef.current = null;
+
+    const frameId = requestAnimationFrame(() => {
+      const duration = prefersReducedMotion ? 0 : 200;
+
+      if (action === "expand") {
+        commitAfterCameraMove(
+          viewMode,
+          fitView({
+            nodes: [
+              { id: anchorNodeId },
+              ...branchSubtopics.map((subtopic) => ({ id: subtopic.id })),
+            ],
+            padding: 0.22,
+            maxZoom: 0.92,
+            duration,
+          }),
+        );
+      } else {
+        const width = anchorNode.initialWidth ?? TOPIC_NODE_WIDTH;
+        const height = anchorNode.initialHeight ?? TOPIC_NODE_HEIGHT;
+        const targetZoom = Math.min(Math.max(getZoom(), 0.55), 0.92);
+
+        commitAfterCameraMove(
+          viewMode,
+          setCenter(
+            anchorNode.position.x + width / 2,
+            anchorNode.position.y + height / 2,
+            {
+              zoom: targetZoom,
+              duration,
+            },
+          ),
+        );
+      }
+
+      if (restoreToggleFocus) {
+        const activeEl = document.activeElement;
+        if (!activeEl || activeEl === document.body) {
+          const toggleButton = document.querySelector<HTMLButtonElement>(
+            `[data-expand-toggle-for="${anchorNodeId}"]`,
+          );
+          toggleButton?.focus({ preventScroll: true });
+        }
+      }
+    });
+
+    return () => cancelAnimationFrame(frameId);
+  }, [
+    activeLayout.nodes,
+    branchCameraRequest,
+    commitAfterCameraMove,
+    fitView,
+    getZoom,
+    prefersReducedMotion,
+    setCenter,
+    viewMode,
+  ]);
+
+  // Keyboard navigation shortcuts for panning, zooming, fitting, and centering current topic
+  useEffect(() => {
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      if (isEditableElement(event.target)) {
+        return;
+      }
+
+      const targetElement = event.target instanceof HTMLElement ? event.target : null;
+      const isInTablist = Boolean(targetElement?.closest('[role="tablist"]'));
+      const isInCanvasOrBody =
+        !targetElement ||
+        targetElement === document.body ||
+        Boolean(canvasRef.current?.contains(targetElement));
+
+      const panDirection = ARROW_KEY_TO_DIRECTION[event.key];
+      if (panDirection && isInCanvasOrBody && !isInTablist) {
+        event.preventDefault();
+        const step = event.shiftKey ? KEYBOARD_PAN_STEP_PX * 2 : KEYBOARD_PAN_STEP_PX;
+        handlePan(panDirection, step);
+        return;
+      }
+
+      if (event.key === "+" || event.key === "=") {
+        event.preventDefault();
+        handleZoomIn();
+        return;
+      }
+
+      if (event.key === "-" || event.key === "_") {
+        event.preventDefault();
+        handleZoomOut();
+        return;
+      }
+
+      if (event.key === "0") {
+        event.preventDefault();
+        handleFitView();
+        return;
+      }
+
+      if (event.key === "c" || event.key === "C") {
+        event.preventDefault();
+        handleCenterCurrent();
+        return;
+      }
+
+      if (event.key === "Escape" && selectedTopicId) {
+        onClearSelection();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    canvasRef,
+    handleCenterCurrent,
+    handleFitView,
+    handlePan,
+    handleZoomIn,
+    handleZoomOut,
+    onClearSelection,
+    selectedTopicId,
+  ]);
+
+  return (
+    <Panel position="bottom-left" className="m-4">
+      <RoadmapNavigationControls
+        currentTopicTitle={currentTopicTarget?.title ?? null}
+        onPan={handlePan}
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
+        onFitView={handleFitView}
+        onCenterCurrentTopic={handleCenterCurrent}
+      />
+    </Panel>
+  );
+}

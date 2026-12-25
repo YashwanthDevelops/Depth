@@ -35,7 +35,7 @@ test.describe("Roadmap dependency and study path view switching", () => {
     ).toHaveCount(1);
     const arraysDepNode = canvas.getByTestId("topic-node-topic-1");
     await expect(arraysDepNode).toHaveAttribute("data-recommended", "true");
-    await expect(arraysDepNode).toContainText("Recommended next");
+    await expect(arraysDepNode).toHaveAttribute("data-visual-status", "recommended");
     await expect(page.locator('.react-flow__node[data-id="topic-1"]')).toHaveAttribute(
       "aria-label",
       /recommended next/i,
@@ -132,6 +132,8 @@ test.describe("Roadmap dependency and study path view switching", () => {
     expect(stepAudit.filter((step) => step.isRecommended).map((step) => step.stepNumber)).toEqual([
       1,
     ]);
+    await canvas.getByTestId("roadmap-center-current").click();
+    await expect(canvas).toHaveAttribute("data-zoom-scale", "detail");
     const arraysStudyStep = canvas.getByTestId("study-step-node-1");
     await expect(arraysStudyStep).toContainText("Step 01");
     await expect(arraysStudyStep).toContainText("#1–#12");
@@ -178,6 +180,10 @@ test.describe("Roadmap dependency and study path view switching", () => {
     await expect(matricesStep).toContainText("Step 10");
     await expect(matricesStep).toContainText("#102–#110");
     await expect(matricesStep).toContainText("Matrices");
+
+    // Return to fitted overview before testing cross-canvas hover/click interactions
+    await canvas.getByRole("button", { name: "Fit view" }).click();
+    await expect(canvas).toHaveAttribute("data-zoom-scale", "overview");
 
     // Verify sequential connectors wire Binary search -> Return to Strings (#101) -> Matrices
     await expect(

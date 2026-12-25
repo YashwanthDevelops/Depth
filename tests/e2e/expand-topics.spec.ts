@@ -147,8 +147,18 @@ test.describe("Expand topics and explore internal learning paths", () => {
       "Interval decisions",
       "Tree, graph and subset states",
     ]);
-    expect(dpSubtopicAudit[0].text).toContain("#247–#253");
-    expect(dpSubtopicAudit[6].text).toContain("#283–#288");
+
+    // Zoom to detail scale to inspect DP subtopic practice ranges, then refit before hovering
+    await canvas.getByTestId("roadmap-center-current").click();
+    await waitForReflowToSettle(page);
+    await expect(canvas.getByTestId("subtopic-node-topic-25-linear-states")).toContainText(
+      "#247–#253",
+    );
+    await expect(
+      canvas.getByTestId("subtopic-node-topic-25-tree-graph-and-subset-states"),
+    ).toContainText("#283–#288");
+    await canvas.getByRole("button", { name: "Fit view" }).click();
+    await waitForReflowToSettle(page);
 
     // Verify 7 parent branch edges + 6 dashed monochrome internal study path edges
     await expect(canvas.locator('[data-edge-kind="subtopic-branch"]')).toHaveCount(7);
@@ -281,7 +291,11 @@ test.describe("Expand topics and explore internal learning paths", () => {
     await expect(canvas.locator('[data-testid^="subtopic-node-"]')).toHaveCount(16);
     await expect(canvas.locator('[data-parent-node-id="study-step-26"]')).toHaveCount(7);
     await expect(canvas.locator('[data-parent-node-id="study-step-9"]')).toHaveCount(1);
+    await canvas.getByTestId("roadmap-center-current").click();
+    await waitForReflowToSettle(page);
     await expect(canvas.locator('[data-parent-node-id="study-step-9"]')).toContainText("#101");
+    await canvas.getByRole("button", { name: "Fit view" }).click();
+    await waitForReflowToSettle(page);
 
     const studyPathCardBoxes = await readRenderedBoxes(
       page,

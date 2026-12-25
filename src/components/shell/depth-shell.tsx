@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   BarChart3,
   BookOpen,
@@ -24,9 +24,11 @@ import type {
   RoadmapLayoutResult,
   RoadmapViewMode,
 } from "@/lib/roadmap/layout";
+import { useRoadmapViewportPersistence } from "@/lib/storage/use-roadmap-viewport-persistence";
 import { PracticeCurriculumView } from "@/components/curriculum/practice-curriculum-view";
 import { RoadmapCanvas } from "@/components/roadmap/roadmap-canvas";
 import { Button } from "@/components/ui/button";
+import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 import { cn } from "@/lib/utils";
 import { TodayPanel } from "./today-panel";
 import { TopicDetailPanel } from "./topic-detail-panel";
@@ -70,7 +72,10 @@ export function DepthShell({
   const [expandedTopicIds, setExpandedTopicIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const expandedTopicIdsRef = useRef<ReadonlySet<string>>(expandedTopicIds);
+
+  const viewportPersistence = useRoadmapViewportPersistence(setRoadmapViewMode);
 
   const topicById = useMemo(
     () => new Map(curriculum.topics.map((topic) => [topic.id, topic])),
@@ -92,18 +97,16 @@ export function DepthShell({
   }, [prerequisiteEdges, selectedTopic, topicById]);
 
   const handleToggleExpandTopic = useCallback((topicId: string) => {
-    let didExpand = false;
-    setExpandedTopicIds((previous) => {
-      const next = new Set(previous);
-      if (next.has(topicId)) {
-        next.delete(topicId);
-      } else {
-        next.add(topicId);
-        didExpand = true;
-      }
-      return next;
-    });
-    if (didExpand) {
+    const willExpand = !expandedTopicIdsRef.current.has(topicId);
+    const next = new Set(expandedTopicIdsRef.current);
+    if (willExpand) {
+      next.add(topicId);
+    } else {
+      next.delete(topicId);
+    }
+    expandedTopicIdsRef.current = next;
+    setExpandedTopicIds(next);
+    if (willExpand) {
       setSelectedTopicId(topicId);
     }
   }, []);
@@ -241,6 +244,7 @@ export function DepthShell({
               recommendedStepId={recommendedStepId}
               selectedTopicId={selectedTopicId}
               expandedTopicIds={expandedTopicIds}
+              viewportPersistence={viewportPersistence}
               onSelectTopic={setSelectedTopicId}
               onToggleExpandTopic={handleToggleExpandTopic}
             />

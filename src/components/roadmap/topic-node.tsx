@@ -12,11 +12,16 @@ import { useRoadmapInteraction } from "./roadmap-interaction-context";
 import {
   BranchExpandToggle,
   BranchOutHandle,
+  buildRoadmapNodeProgress,
+  DueReviewsIndicator,
+  NodeStatusBadge,
   PriorSolvesBadge,
   RecommendedNextCue,
   RoadmapNodeHalo,
   RoadmapNodeHandles,
+  RoadmapProgressBars,
   RoadmapProgressRing,
+  useSemanticZoomScale,
 } from "./roadmap-node-primitives";
 
 export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
@@ -29,8 +34,14 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
     prerequisiteDepth,
   } = data;
   const { onToggleExpandTopic } = useRoadmapInteraction();
+  const zoomScale = useSemanticZoomScale();
+  const isDetailScale = zoomScale === "detail";
 
-  const completedCount = 0;
+  const { attemptedCount, independentCount, visualState } = buildRoadmapNodeProgress(
+    topic.questionCount,
+    isRecommended,
+  );
+
   const formattedNumber = formatTopicNumber(topic.number);
   const isTraceActive = traceState === "active";
   const isPrerequisite = traceState === "prerequisite";
@@ -61,9 +72,12 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
         data-trace-state={traceState}
         data-prerequisite-depth={prerequisiteDepth ?? undefined}
         data-region={topic.region}
+        data-zoom-scale={zoomScale}
+        data-visual-status={visualState.status}
         style={{ width: TOPIC_NODE_WIDTH, height: TOPIC_NODE_HEIGHT }}
         className={cn(
-          "relative flex cursor-pointer flex-col justify-between rounded-xl border bg-surface p-4 text-left transition-[border-color,opacity,box-shadow] duration-150 motion-reduce:transition-none",
+          "relative flex cursor-pointer flex-col justify-between rounded-xl border bg-surface text-left transition-[border-color,opacity,box-shadow] duration-150 motion-reduce:transition-none",
+          isDetailScale ? "p-3.5" : "p-4",
           isActiveHighlight
             ? "border-ink-primary/85 shadow-[0_0_0_1px_rgba(250,250,250,0.45),0_12px_32px_rgba(0,0,0,0.65)]"
             : isPrerequisite
@@ -79,34 +93,88 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
                   : "border-neutral-800 hover:border-neutral-600",
         )}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-ink-secondary">
-              <span className="font-mono text-ink-primary/80">{formattedNumber}</span>
-              <span aria-hidden="true">·</span>
-              <span className="truncate">{topic.region}</span>
+        {isDetailScale ? (
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-ink-secondary">
+                <span className="font-mono text-ink-primary/80">{formattedNumber}</span>
+                <span aria-hidden="true">·</span>
+                <span className="truncate">{topic.region}</span>
+              </div>
+              <h2 className="mt-1 line-clamp-2 text-[15px] leading-snug font-semibold tracking-tight text-ink-primary">
+                {topic.title}
+              </h2>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                <NodeStatusBadge
+                  testId={`topic-status-badge-${topic.id}`}
+                  visualState={visualState}
+                />
+                <DueReviewsIndicator visualState={visualState} />
+              </div>
+              {isRecommended && <RecommendedNextCue />}
             </div>
-            <h2 className="mt-1.5 text-base leading-snug font-semibold tracking-tight text-ink-primary">
-              {topic.title}
-            </h2>
-            {isRecommended && <RecommendedNextCue />}
-          </div>
 
-          <RoadmapProgressRing
-            completedCount={completedCount}
-            totalCount={topic.questionCount}
-            ariaLabel={`${completedCount} of ${topic.questionCount} solved`}
-          />
-        </div>
-
-        <div className="mt-2 space-y-2 border-t border-neutral-800/80 pt-2">
-          <div className="flex items-center justify-between text-xs text-ink-secondary">
-            <span className="font-mono">
-              {formatCount(topic.questionCount, "problem")} ·{" "}
-              {formatCount(topic.subtopics.length, "subtopic")}
-            </span>
-            <PriorSolvesBadge count={topic.priorReviewCount} />
+            <RoadmapProgressRing
+              completedCount={attemptedCount}
+              totalCount={topic.questionCount}
+              visualState={visualState}
+              size="detail"
+              showCount
+              ariaLabel={`${attemptedCount} of ${topic.questionCount} solved`}
+            />
           </div>
+        ) : (
+          <div className="flex flex-1 items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs text-ink-secondary">
+                  {formattedNumber}
+                </span>
+                <DueReviewsIndicator visualState={visualState} compact />
+              </div>
+              <h2 className="mt-1.5 line-clamp-2 text-lg leading-tight font-semibold tracking-tight text-ink-primary">
+                {topic.title}
+              </h2>
+            </div>
+
+            <RoadmapProgressRing
+              completedCount={attemptedCount}
+              totalCount={topic.questionCount}
+              visualState={visualState}
+              size="overview"
+              showCount={false}
+              ariaLabel={`${attemptedCount} of ${topic.questionCount} solved`}
+            />
+          </div>
+        )}
+
+        <div
+          className={cn(
+            isDetailScale ? "space-y-1.5 border-t border-neutral-800/80 pt-2" : "pt-2",
+          )}
+        >
+          {isDetailScale && (
+            <>
+              <RoadmapProgressBars
+                testId={`topic-progress-bars-${topic.id}`}
+                attemptedCount={attemptedCount}
+                independentCount={independentCount}
+                totalCount={topic.questionCount}
+                visualState={visualState}
+              />
+
+              <div
+                data-testid={`topic-detail-counts-${topic.id}`}
+                className="flex items-center justify-between text-xs text-ink-secondary"
+              >
+                <span className="font-mono">
+                  {formatCount(topic.questionCount, "problem")} ·{" "}
+                  {formatCount(topic.subtopics.length, "subtopic")}
+                </span>
+                <PriorSolvesBadge count={topic.priorReviewCount} />
+              </div>
+            </>
+          )}
 
           <BranchExpandToggle
             testId={`topic-expand-toggle-${topic.id}`}
@@ -115,6 +183,7 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
             isExpanded={isExpanded}
             hasInternalStudyPath={hasInternalStudyPath}
             subtopicCount={topic.subtopics.length}
+            compact={!isDetailScale}
             onToggle={() => onToggleExpandTopic(topic.id, topic.id)}
           />
         </div>

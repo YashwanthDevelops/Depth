@@ -56,12 +56,16 @@ test.describe("Depth launch and Arrays topic interaction", () => {
     await expect(page.getByRole("button", { name: "Expand navigation rail" })).toBeVisible();
     await page.getByRole("button", { name: "Expand navigation rail" }).click();
 
-    // Verify real Arrays node is rendered on the React Flow canvas with monochrome unvisited ring
+    // Verify real Arrays node renders compact overview first, then reveals detail counts & bars when centered
     const arraysNode = page.getByTestId("topic-node-topic-1");
     await expect(arraysNode).toBeVisible();
     await expect(arraysNode).toContainText("01");
-    await expect(arraysNode).toContainText("Foundations");
     await expect(arraysNode).toContainText("Arrays");
+    await expect(arraysNode.locator("svg circle")).toHaveCount(1);
+
+    await page.getByTestId("roadmap-center-current").click();
+    await expect(arraysNode).toHaveAttribute("data-zoom-scale", "detail");
+    await expect(arraysNode).toContainText("Foundations");
     await expect(arraysNode).toContainText("12 problems · 3 subtopics");
     await expect(arraysNode).toContainText("5 prior");
     await expect(arraysNode.locator("svg circle")).toHaveCount(1);

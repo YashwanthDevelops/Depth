@@ -1,21 +1,131 @@
 "use client";
 
 import type { KeyboardEvent, MouseEvent } from "react";
-import { Handle, Position } from "@xyflow/react";
+import { Handle, Position, useStore } from "@xyflow/react";
 import {
   ArrowRight,
+  Award,
+  Check,
   ChevronDown,
   ChevronUp,
+  CircleDashed,
+  CircleDot,
+  Clock,
   Layers,
   ListTree,
   RotateCcw,
+  type LucideIcon,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ROADMAP_HANDLE_IDS } from "@/lib/roadmap/layout";
+import {
+  deriveNodeVisualState,
+  getSemanticZoomScale,
+  type NodeVisualState,
+  type NodeVisualStatus,
+  type SemanticZoomScale,
+} from "@/lib/roadmap/semantic-zoom";
 import { cn } from "@/lib/utils";
 
-const RING_RADIUS = 18;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+type RingSize = "mini" | "overview" | "detail";
+
+interface RingDimensions {
+  boxClass: string;
+  viewBox: string;
+  center: number;
+  radius: number;
+  circumference: number;
+  strokeWidth: number;
+}
+
+const RING_DIMENSIONS: Record<RingSize, RingDimensions> = {
+  mini: {
+    boxClass: "h-7 w-7",
+    viewBox: "0 0 28 28",
+    center: 14,
+    radius: 11,
+    circumference: 2 * Math.PI * 11,
+    strokeWidth: 2.5,
+  },
+  overview: {
+    boxClass: "h-12 w-12",
+    viewBox: "0 0 48 48",
+    center: 24,
+    radius: 20,
+    circumference: 2 * Math.PI * 20,
+    strokeWidth: 3,
+  },
+  detail: {
+    boxClass: "h-11 w-11",
+    viewBox: "0 0 44 44",
+    center: 22,
+    radius: 18,
+    circumference: 2 * Math.PI * 18,
+    strokeWidth: 2.5,
+  },
+};
+
+const STATUS_BADGE_CONFIG: Record<
+  NodeVisualStatus,
+  { Icon: LucideIcon; iconClassName: string; badgeClassName: string }
+> = {
+  unvisited: {
+    Icon: CircleDashed,
+    iconClassName: "text-neutral-500",
+    badgeClassName: "border-neutral-800 bg-canvas text-ink-secondary",
+  },
+  recommended: {
+    Icon: ArrowRight,
+    iconClassName: "text-ink-primary",
+    badgeClassName: "border-ink-primary/60 bg-ink-primary/10 text-ink-primary",
+  },
+  active: {
+    Icon: CircleDot,
+    iconClassName: "text-ink-primary",
+    badgeClassName: "border-neutral-500 bg-neutral-900 text-ink-primary",
+  },
+  covered: {
+    Icon: Check,
+    iconClassName: "text-success",
+    badgeClassName: "border-success/50 bg-success/10 text-success",
+  },
+  mastered: {
+    Icon: Award,
+    iconClassName: "text-success",
+    badgeClassName: "border-success/50 bg-success/10 text-success",
+  },
+};
+
+export interface RoadmapNodeProgressSnapshot {
+  attemptedCount: number;
+  independentCount: number;
+  visualState: NodeVisualState;
+}
+
+/**
+ * Shared progress snapshot for roadmap cards until live attempt persistence is wired.
+ */
+export function buildRoadmapNodeProgress(
+  totalCount: number,
+  isRecommended: boolean,
+): RoadmapNodeProgressSnapshot {
+  const attemptedCount = 0;
+  const independentCount = 0;
+  const visualState = deriveNodeVisualState({
+    totalCount,
+    attemptedCount,
+    independentCount,
+    masteredCount: 0,
+    dueReviewCount: 0,
+    isRecommended,
+  });
+
+  return { attemptedCount, independentCount, visualState };
+}
+
+export function useSemanticZoomScale(): SemanticZoomScale {
+  return useStore((state) => getSemanticZoomScale(state.transform[2]));
+}
 
 export function getRoadmapHandleClassName(
   isHighlighted: boolean,
@@ -95,6 +205,7 @@ export function BranchExpandToggle({
   isExpanded,
   hasInternalStudyPath,
   subtopicCount,
+  compact = false,
   onToggle,
 }: {
   testId: string;
@@ -103,6 +214,7 @@ export function BranchExpandToggle({
   isExpanded: boolean;
   hasInternalStudyPath: boolean;
   subtopicCount: number;
+  compact?: boolean;
   onToggle: () => void;
 }) {
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
@@ -126,7 +238,8 @@ export function BranchExpandToggle({
       onClick={handleClick}
       onKeyDown={handleKeyDown}
       className={cn(
-        "nodrag nopan flex h-7 w-full cursor-pointer items-center justify-between rounded-md border px-2.5 text-[11px] font-medium transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
+        "nodrag nopan flex w-full cursor-pointer items-center justify-between rounded-md border px-2.5 font-medium transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
+        compact ? "h-8 text-xs" : "h-7 text-[11px]",
         isExpanded
           ? "border-neutral-600 bg-neutral-900/90 text-ink-primary hover:border-neutral-400"
           : "border-neutral-800/90 bg-[#0B0B0B] text-ink-secondary hover:border-neutral-600 hover:text-ink-primary",
@@ -134,12 +247,18 @@ export function BranchExpandToggle({
     >
       <span className="inline-flex items-center gap-1.5 truncate">
         {hasInternalStudyPath ? (
-          <ListTree className="h-3 w-3 shrink-0 text-ink-secondary" aria-hidden="true" />
+          <ListTree className="h-3.5 w-3.5 shrink-0 text-ink-secondary" aria-hidden="true" />
         ) : (
-          <Layers className="h-3 w-3 shrink-0 text-ink-secondary" aria-hidden="true" />
+          <Layers className="h-3.5 w-3.5 shrink-0 text-ink-secondary" aria-hidden="true" />
         )}
         <span className="truncate">
-          {isExpanded ? (
+          {compact ? (
+            isExpanded ? (
+              "Collapse"
+            ) : (
+              "Expand"
+            )
+          ) : isExpanded ? (
             hasInternalStudyPath ? (
               "Collapse path"
             ) : (
@@ -192,53 +311,181 @@ export function RoadmapNodeHalo({
 export function RoadmapProgressRing({
   completedCount,
   totalCount,
+  visualState,
   ariaLabel,
+  size = "detail",
+  showCount = true,
 }: {
   completedCount: number;
   totalCount: number;
+  visualState: NodeVisualState;
   ariaLabel: string;
+  size?: RingSize;
+  showCount?: boolean;
 }) {
-  const progressRatio = totalCount > 0 ? completedCount / totalCount : 0;
-  const strokeDashoffset = RING_CIRCUMFERENCE * (1 - progressRatio);
+  const dimensions = RING_DIMENSIONS[size];
+  const strokeDashoffset = dimensions.circumference * (1 - visualState.coverageRatio);
+  const trackStroke = visualState.status === "recommended" ? "#404040" : "#262626";
+  const iconSizeClass = size === "mini" ? "h-3.5 w-3.5" : "h-4 w-4";
 
   return (
     <div
-      className="relative flex h-11 w-11 shrink-0 items-center justify-center"
+      data-testid="progress-ring"
+      className={cn(
+        "relative flex shrink-0 items-center justify-center",
+        dimensions.boxClass,
+      )}
       aria-label={ariaLabel}
     >
-      <svg className="h-11 w-11 -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
+      <svg
+        className={cn(dimensions.boxClass, "-rotate-90")}
+        viewBox={dimensions.viewBox}
+        aria-hidden="true"
+      >
         <circle
-          cx="22"
-          cy="22"
-          r={RING_RADIUS}
+          cx={dimensions.center}
+          cy={dimensions.center}
+          r={dimensions.radius}
           fill="none"
-          stroke="#262626"
-          strokeWidth="2.5"
+          stroke={trackStroke}
+          strokeWidth={dimensions.strokeWidth}
         />
         {completedCount > 0 && (
           <circle
-            cx="22"
-            cy="22"
-            r={RING_RADIUS}
+            cx={dimensions.center}
+            cy={dimensions.center}
+            r={dimensions.radius}
             fill="none"
             stroke="#4ADE80"
-            strokeWidth="2.5"
+            strokeWidth={dimensions.strokeWidth}
             strokeLinecap="round"
-            strokeDasharray={RING_CIRCUMFERENCE}
+            strokeDasharray={dimensions.circumference}
             strokeDashoffset={strokeDashoffset}
+            className="transition-[stroke-dashoffset] duration-200 motion-reduce:transition-none"
           />
         )}
       </svg>
-      <span className="absolute font-mono text-[11px] text-ink-primary">
-        {completedCount}/{totalCount}
-      </span>
+
+      {visualState.status === "mastered" ? (
+        <Award className={cn("absolute text-success", iconSizeClass)} aria-hidden="true" />
+      ) : visualState.status === "covered" ? (
+        <Check className={cn("absolute text-success", iconSizeClass)} aria-hidden="true" />
+      ) : showCount ? (
+        <span className="absolute font-mono text-[11px] text-ink-primary">
+          {completedCount}/{totalCount}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+export function NodeStatusBadge({
+  visualState,
+  testId,
+  compact = false,
+}: {
+  visualState: NodeVisualState;
+  testId?: string;
+  compact?: boolean;
+}) {
+  const { status, label } = visualState;
+  const { Icon, iconClassName, badgeClassName } = STATUS_BADGE_CONFIG[status];
+
+  return (
+    <span
+      data-testid={testId}
+      data-status={status}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded-full border font-medium",
+        compact ? "px-1.5 py-0 text-[9px] leading-4" : "px-2 py-0.5 text-[10px]",
+        badgeClassName,
+      )}
+    >
+      <Icon className={cn(compact ? "h-2.5 w-2.5" : "h-3 w-3", iconClassName)} aria-hidden="true" />
+      <span>{label}</span>
+    </span>
+  );
+}
+
+export function DueReviewsIndicator({
+  visualState,
+  compact = false,
+}: {
+  visualState: NodeVisualState;
+  compact?: boolean;
+}) {
+  if (!visualState.hasDueReviews) {
+    return null;
+  }
+
+  const count = visualState.dueReviewCount;
+  return (
+    <Badge
+      variant="dashed"
+      title={`${count} due ${count === 1 ? "review" : "reviews"}`}
+      aria-label={`${count} due ${count === 1 ? "review" : "reviews"}`}
+      className="font-mono text-[10px] text-ink-primary"
+    >
+      <Clock className="h-2.5 w-2.5 text-ink-primary" aria-hidden="true" />
+      {compact ? count : `${count} due`}
+    </Badge>
+  );
+}
+
+export function RoadmapProgressBars({
+  testId,
+  attemptedCount,
+  independentCount,
+  totalCount,
+  visualState,
+  compact = false,
+}: {
+  testId: string;
+  attemptedCount: number;
+  independentCount: number;
+  totalCount: number;
+  visualState: NodeVisualState;
+  compact?: boolean;
+}) {
+  const coveragePct = visualState.coverageRatio * 100;
+  const independentPct = visualState.independentRatio * 100;
+
+  return (
+    <div data-testid={testId} className="space-y-1">
+      {!compact && (
+        <div className="flex items-center justify-between font-mono text-[10px] text-ink-secondary">
+          <span>
+            Cov {attemptedCount}/{totalCount}
+          </span>
+          <span>
+            Ind {independentCount}/{totalCount}
+          </span>
+        </div>
+      )}
+      <div
+        role="progressbar"
+        aria-label={`Progress: ${attemptedCount} of ${totalCount} covered, ${independentCount} of ${totalCount} independent`}
+        aria-valuemin={0}
+        aria-valuemax={totalCount}
+        aria-valuenow={attemptedCount}
+        className="relative h-1.5 w-full overflow-hidden rounded-full bg-neutral-800/90"
+      >
+        <div
+          className="absolute inset-y-0 left-0 rounded-full bg-neutral-400 transition-[width] duration-200 motion-reduce:transition-none"
+          style={{ width: `${coveragePct}%` }}
+        />
+        <div
+          className="absolute inset-y-0 left-0 rounded-full bg-success transition-[width] duration-200 motion-reduce:transition-none"
+          style={{ width: `${independentPct}%` }}
+        />
+      </div>
     </div>
   );
 }
 
 export function RecommendedNextCue() {
   return (
-    <p className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-ink-primary">
+    <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-ink-primary">
       <ArrowRight className="h-3 w-3 text-ink-primary" aria-hidden="true" />
       <span>Recommended next</span>
     </p>

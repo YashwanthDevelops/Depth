@@ -8,17 +8,15 @@ import {
   useState,
   type FocusEvent,
 } from "react";
-import { useReducedMotion } from "motion/react";
 import {
   Background,
   BackgroundVariant,
-  Controls,
   Panel,
   ReactFlow,
-  useReactFlow,
   type EdgeTypes,
   type NodeMouseHandler,
   type NodeTypes,
+  type OnMoveEnd,
   type OnNodesChange,
 } from "@xyflow/react";
 import {
@@ -37,8 +35,6 @@ import {
   isTopicFlowNode,
   layoutDependencyRoadmap,
   layoutStudyPathRoadmap,
-  TOPIC_NODE_HEIGHT,
-  TOPIC_NODE_WIDTH,
   type EdgeTraceState,
   type PrerequisiteDepth,
   type RoadmapEdgeKind,
@@ -50,8 +46,22 @@ import {
   type SubtopicTraceState,
   type TopicTraceState,
 } from "@/lib/roadmap/layout";
+import {
+  INITIAL_OVERVIEW_ZOOM,
+  MAX_ROADMAP_ZOOM,
+  MIN_ROADMAP_ZOOM,
+  resolveCurrentTopicTargetNode,
+  type CanvasViewport,
+  type SemanticZoomScale,
+} from "@/lib/roadmap/semantic-zoom";
+import type { RoadmapViewportPersistence } from "@/lib/storage/use-roadmap-viewport-persistence";
+import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 import { DependencyEdge } from "./dependency-edge";
 import { RegionNode } from "./region-node";
+import {
+  RoadmapCameraController,
+  type BranchCameraRequest,
+} from "./roadmap-camera-controller";
 import { styleRoadmapEdge } from "./roadmap-edge-styles";
 import { RoadmapInteractionProvider } from "./roadmap-interaction-context";
 import {
@@ -75,17 +85,16 @@ interface RoadmapCanvasProps {
   recommendedStepId: string | null;
   selectedTopicId: string | null;
   expandedTopicIds: ReadonlySet<string>;
+  viewportPersistence: RoadmapViewportPersistence;
   onSelectTopic: (topicId: string | null) => void;
   onToggleExpandTopic: (topicId: string) => void;
 }
 
-interface BranchCameraRequest {
-  seq: number;
-  mode: RoadmapViewMode;
-  anchorNodeId: string;
-  action: "expand" | "collapse";
-  restoreToggleFocus: boolean;
-}
+const DEFAULT_OVERVIEW_VIEWPORT: CanvasViewport = {
+  x: 0,
+  y: 0,
+  zoom: INITIAL_OVERVIEW_ZOOM,
+};
 
 const nodeTypes: NodeTypes = {
   region: RegionNode,
@@ -131,6 +140,16 @@ function getFlowNodeTopicId(node: RoadmapFlowNode): string | null {
   }
   if (isSubtopicFlowNode(node)) {
     return node.data.step.topicId;
+  }
+  return null;
+}
+
+function getFlowNodeStudyStepId(node: RoadmapFlowNode): string | null {
+  if (isStudyStepFlowNode(node)) {
+    return node.id;
+  }
+  if (isSubtopicFlowNode(node) && node.data.parentNodeId.startsWith("study-step-")) {
+    return node.data.parentNodeId;
   }
   return null;
 }
@@ -223,118 +242,6 @@ function projectFlowNode(
   return measured ? { ...node, measured } : node;
 }
 
-function RoadmapViewportController({
-  viewMode,
-  activeLayout,
-  branchCameraRequest,
-}: {
-  viewMode: RoadmapViewMode;
-  activeLayout: RoadmapLayoutResult;
-  branchCameraRequest: BranchCameraRequest | null;
-}) {
-  const { fitView, setCenter, getZoom } = useReactFlow();
-  const prefersReducedMotion = useReducedMotion();
-  const previousViewModeRef = useRef<RoadmapViewMode>(viewMode);
-  const handledSeqRef = useRef<number>(0);
-
-  useEffect(() => {
-    if (previousViewModeRef.current === viewMode) {
-      return;
-    }
-    previousViewModeRef.current = viewMode;
-
-    const frameId = requestAnimationFrame(() => {
-      void fitView({
-        padding: 0.08,
-        maxZoom: 1,
-        duration: prefersReducedMotion ? 0 : 180,
-      });
-    });
-
-    return () => cancelAnimationFrame(frameId);
-  }, [fitView, prefersReducedMotion, viewMode]);
-
-  useEffect(() => {
-    if (!branchCameraRequest || branchCameraRequest.mode !== viewMode) {
-      return;
-    }
-    if (branchCameraRequest.seq <= handledSeqRef.current) {
-      return;
-    }
-
-    const { seq, anchorNodeId, action, restoreToggleFocus } = branchCameraRequest;
-    const anchorNode = activeLayout.nodes.find((node) => node.id === anchorNodeId);
-    if (!anchorNode) {
-      return;
-    }
-
-    const branchSubtopics = activeLayout.nodes.filter(
-      (node) => isSubtopicFlowNode(node) && node.data.parentNodeId === anchorNodeId,
-    );
-
-    // Wait until the active layout reflects the requested expand/collapse state
-    if (action === "expand" && branchSubtopics.length === 0) {
-      return;
-    }
-    if (action === "collapse" && branchSubtopics.length > 0) {
-      return;
-    }
-
-    handledSeqRef.current = seq;
-
-    const frameId = requestAnimationFrame(() => {
-      const duration = prefersReducedMotion ? 0 : 200;
-
-      if (action === "expand") {
-        void fitView({
-          nodes: [
-            { id: anchorNodeId },
-            ...branchSubtopics.map((subtopic) => ({ id: subtopic.id })),
-          ],
-          padding: 0.22,
-          maxZoom: 0.92,
-          duration,
-        });
-      } else {
-        const width = anchorNode.initialWidth ?? TOPIC_NODE_WIDTH;
-        const height = anchorNode.initialHeight ?? TOPIC_NODE_HEIGHT;
-        const targetZoom = Math.min(Math.max(getZoom(), 0.55), 0.92);
-
-        void setCenter(
-          anchorNode.position.x + width / 2,
-          anchorNode.position.y + height / 2,
-          {
-            zoom: targetZoom,
-            duration,
-          },
-        );
-      }
-
-      if (restoreToggleFocus) {
-        const activeEl = document.activeElement;
-        if (!activeEl || activeEl === document.body) {
-          const toggleButton = document.querySelector<HTMLButtonElement>(
-            `[data-expand-toggle-for="${anchorNodeId}"]`,
-          );
-          toggleButton?.focus({ preventScroll: true });
-        }
-      }
-    });
-
-    return () => cancelAnimationFrame(frameId);
-  }, [
-    activeLayout.nodes,
-    branchCameraRequest,
-    fitView,
-    getZoom,
-    prefersReducedMotion,
-    setCenter,
-    viewMode,
-  ]);
-
-  return null;
-}
-
 export function RoadmapCanvas({
   topics,
   studyPath,
@@ -347,11 +254,15 @@ export function RoadmapCanvas({
   recommendedStepId,
   selectedTopicId,
   expandedTopicIds,
+  viewportPersistence,
   onSelectTopic,
   onToggleExpandTopic,
 }: RoadmapCanvasProps) {
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
+  const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
+  const [zoomScale, setZoomScale] = useState<SemanticZoomScale>("overview");
+  const [initialViewportReady, setInitialViewportReady] = useState(false);
   const [measuredById, setMeasuredById] = useState<
     ReadonlyMap<string, { width?: number; height?: number }>
   >(() => new Map());
@@ -360,9 +271,15 @@ export function RoadmapCanvas({
   const [branchCameraRequest, setBranchCameraRequest] =
     useState<BranchCameraRequest | null>(null);
 
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const canvasRef = useRef<HTMLDivElement | null>(null);
   const pointerFocusingRef = useRef(false);
   const layoutRequestIdRef = useRef(0);
   const cameraSeqRef = useRef(0);
+  const canPersistViewportRef = useRef(false);
+  const getViewportRef = useRef<(() => CanvasViewport) | null>(null);
+
+  const { viewportHydrated, isViewportPersisted, commitViewport } = viewportPersistence;
 
   const expandedKey = useMemo(
     () => [...expandedTopicIds].sort().join(","),
@@ -415,8 +332,28 @@ export function RoadmapCanvas({
   const activeLayout =
     viewMode === "dependency" ? activeDependencyLayout : activeStudyPathLayout;
 
-  const { nodeTopicIdById, subtopicParentById } = useMemo(() => {
+  const currentTopicTarget = useMemo(
+    () =>
+      resolveCurrentTopicTargetNode(activeLayout.nodes, {
+        viewMode,
+        selectedTopicId,
+        selectedStepId,
+        recommendedTopicId,
+        recommendedStepId,
+      }),
+    [
+      activeLayout.nodes,
+      recommendedStepId,
+      recommendedTopicId,
+      selectedStepId,
+      selectedTopicId,
+      viewMode,
+    ],
+  );
+
+  const { nodeTopicIdById, nodeStepIdById, subtopicParentById } = useMemo(() => {
     const topicMap = new Map<string, string>();
+    const stepMap = new Map<string, string>();
     const parentMap = new Map<string, string>();
 
     for (const node of activeLayout.nodes) {
@@ -424,12 +361,20 @@ export function RoadmapCanvas({
       if (topicId) {
         topicMap.set(node.id, topicId);
       }
+      const stepId = getFlowNodeStudyStepId(node);
+      if (stepId) {
+        stepMap.set(node.id, stepId);
+      }
       if (isSubtopicFlowNode(node)) {
         parentMap.set(node.id, node.data.parentNodeId);
       }
     }
 
-    return { nodeTopicIdById: topicMap, subtopicParentById: parentMap };
+    return {
+      nodeTopicIdById: topicMap,
+      nodeStepIdById: stepMap,
+      subtopicParentById: parentMap,
+    };
   }, [activeLayout.nodes]);
 
   const activeHoveredNodeId =
@@ -511,6 +456,9 @@ export function RoadmapCanvas({
       if (willCollapseAll) {
         setExpandedDependencyLayout(null);
       }
+      if (willExpand && anchorNodeId.startsWith("study-step-")) {
+        setSelectedStepId(anchorNodeId);
+      }
       onToggleExpandTopic(topicId);
 
       const seq = ++cameraSeqRef.current;
@@ -535,17 +483,41 @@ export function RoadmapCanvas({
       if (nextMode === viewMode) {
         return;
       }
+      if (canPersistViewportRef.current && getViewportRef.current) {
+        commitViewport(viewMode, getViewportRef.current());
+      }
       setHoveredNodeId(null);
       setFocusedNodeId(null);
       setBranchCameraRequest(null);
       onViewModeChange(nextMode);
     },
-    [onViewModeChange, viewMode],
+    [commitViewport, onViewModeChange, viewMode],
   );
+
+  const handleMoveEnd: OnMoveEnd = useCallback(
+    (_event, viewport) => {
+      if (!canPersistViewportRef.current) {
+        return;
+      }
+      commitViewport(viewMode, viewport);
+    },
+    [commitViewport, viewMode],
+  );
+
+  const handleClearSelection = useCallback(() => {
+    setFocusedNodeId(null);
+    setSelectedStepId(null);
+    onSelectTopic(null);
+  }, [onSelectTopic]);
+
+  const handleInitialViewportReady = useCallback(() => {
+    setInitialViewportReady(true);
+  }, []);
 
   const handleNodesChange: OnNodesChange<RoadmapFlowNode> = useCallback(
     (changes) => {
       let nextSelectedTopicId: string | undefined;
+      let nextSelectedStepId: string | null | undefined;
       const deselectedNodeIds = new Set<string>();
       const dimensionUpdates: Array<[string, { width?: number; height?: number }]> = [];
 
@@ -563,6 +535,7 @@ export function RoadmapCanvas({
         }
         if (change.selected) {
           nextSelectedTopicId = topicId;
+          nextSelectedStepId = nodeStepIdById.get(change.id) ?? null;
         } else if (topicId === selectedTopicId) {
           deselectedNodeIds.add(change.id);
         }
@@ -584,12 +557,12 @@ export function RoadmapCanvas({
       }
 
       if (nextSelectedTopicId !== undefined) {
+        setSelectedStepId(nextSelectedStepId ?? null);
         onSelectTopic(nextSelectedTopicId);
         return;
       }
 
       if (selectedTopicId && deselectedNodeIds.size > 0) {
-        // Only parent topic / study-step nodes carry `selected: true`
         const selectedParentNodeIds = activeLayout.nodes
           .filter(
             (node) =>
@@ -602,17 +575,19 @@ export function RoadmapCanvas({
           selectedParentNodeIds.length > 0 &&
           selectedParentNodeIds.every((nodeId) => deselectedNodeIds.has(nodeId))
         ) {
+          setSelectedStepId(null);
           onSelectTopic(null);
         }
       }
     },
-    [activeLayout.nodes, nodeTopicIdById, onSelectTopic, selectedTopicId],
+    [activeLayout.nodes, nodeStepIdById, nodeTopicIdById, onSelectTopic, selectedTopicId],
   );
 
   const handleNodeClick: NodeMouseHandler<RoadmapFlowNode> = useCallback(
     (_event, node) => {
       const topicId = getFlowNodeTopicId(node);
       if (topicId) {
+        setSelectedStepId(getFlowNodeStudyStepId(node));
         onSelectTopic(topicId);
       }
     },
@@ -674,11 +649,16 @@ export function RoadmapCanvas({
 
   return (
     <div
+      ref={canvasRef}
       id={ROADMAP_VIEW_PANEL_ID}
       role="tabpanel"
       aria-labelledby={getRoadmapTabId(viewMode)}
       data-testid="roadmap-canvas"
       data-view-mode={viewMode}
+      data-zoom-scale={zoomScale}
+      data-viewport-hydrated={viewportHydrated && initialViewportReady ? "true" : "false"}
+      data-viewport-persisted={isViewportPersisted ? "true" : "false"}
+      data-reduced-motion={prefersReducedMotion ? "true" : "false"}
       data-traced-node={activeTrace.activeBranchNodeId ?? ""}
       data-traced-topic={
         viewMode === "dependency" ? (activeTrace.activeBranchNodeId ?? "") : ""
@@ -691,48 +671,61 @@ export function RoadmapCanvas({
       onBlur={handleCanvasBlur}
     >
       <RoadmapInteractionProvider value={interactionContextValue}>
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          onNodesChange={handleNodesChange}
-          onNodeClick={handleNodeClick}
-          onNodeMouseEnter={handleNodeMouseEnter}
-          onNodeMouseLeave={handleNodeMouseLeave}
-          onPaneClick={() => {
-            setFocusedNodeId(null);
-            onSelectTopic(null);
-          }}
-          nodesDraggable={false}
-          nodesConnectable={false}
-          edgesFocusable={false}
-          elementsSelectable
-          fitView
-          fitViewOptions={{ padding: 0.08, maxZoom: 1 }}
-          minZoom={0.15}
-          maxZoom={1.6}
-          colorMode="dark"
+        <div
+          className={
+            initialViewportReady
+              ? "h-full w-full"
+              : "pointer-events-none invisible h-full w-full"
+          }
         >
-          <RoadmapViewportController
-            viewMode={viewMode}
-            activeLayout={activeLayout}
-            branchCameraRequest={branchCameraRequest}
-          />
-          <Background
-            variant={BackgroundVariant.Dots}
-            gap={24}
-            size={1.25}
-            color="#242424"
-          />
-          <Panel position="top-left" className="m-4">
-            <RoadmapViewSwitcher
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            defaultViewport={DEFAULT_OVERVIEW_VIEWPORT}
+            onNodesChange={handleNodesChange}
+            onNodeClick={handleNodeClick}
+            onNodeMouseEnter={handleNodeMouseEnter}
+            onNodeMouseLeave={handleNodeMouseLeave}
+            onMoveEnd={handleMoveEnd}
+            onPaneClick={handleClearSelection}
+            nodesDraggable={false}
+            nodesConnectable={false}
+            edgesFocusable={false}
+            elementsSelectable
+            minZoom={MIN_ROADMAP_ZOOM}
+            maxZoom={MAX_ROADMAP_ZOOM}
+            colorMode="dark"
+          >
+            <RoadmapCameraController
+              canvasRef={canvasRef}
               viewMode={viewMode}
-              onViewModeChange={handleViewModeSwitch}
+              activeLayout={activeLayout}
+              currentTopicTarget={currentTopicTarget}
+              selectedTopicId={selectedTopicId}
+              branchCameraRequest={branchCameraRequest}
+              viewportPersistence={viewportPersistence}
+              canPersistViewportRef={canPersistViewportRef}
+              getViewportRef={getViewportRef}
+              onClearSelection={handleClearSelection}
+              onScaleChange={setZoomScale}
+              onInitialViewportReady={handleInitialViewportReady}
             />
-          </Panel>
-          <Controls showInteractive={false} position="bottom-left" />
-        </ReactFlow>
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={24}
+              size={1.25}
+              color="#242424"
+            />
+            <Panel position="top-left" className="m-4">
+              <RoadmapViewSwitcher
+                viewMode={viewMode}
+                onViewModeChange={handleViewModeSwitch}
+              />
+            </Panel>
+          </ReactFlow>
+        </div>
       </RoadmapInteractionProvider>
     </div>
   );

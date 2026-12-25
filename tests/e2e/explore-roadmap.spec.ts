@@ -103,11 +103,20 @@ test.describe("Dependency roadmap exploration", () => {
       await expect(regionBox).toContainText(region.count);
     }
 
-    // Verify all 25 topic nodes render with accurate singular/plural grammar
+    // Verify all 25 topic nodes render and show accurate singular/plural grammar at detail scale
     const topicNodes = canvas.locator('[data-testid^="topic-node-"]');
     await expect(topicNodes).toHaveCount(25);
+    await canvas.getByTestId("topic-node-topic-4").click();
+    await canvas.getByTestId("roadmap-center-current").click();
+    await expect(canvas.getByTestId("topic-node-topic-4")).toHaveAttribute(
+      "data-zoom-scale",
+      "detail",
+    );
     await expect(canvas.getByTestId("topic-node-topic-4")).toContainText("6 problems · 1 subtopic");
     await expect(canvas.getByTestId("topic-node-topic-4")).not.toContainText("1 subtopics");
+    await page.getByRole("button", { name: "Close topic details" }).click();
+    await canvas.getByRole("button", { name: "Fit view" }).click();
+    await expect(canvas).toHaveAttribute("data-zoom-scale", "overview");
 
     // Verify all 28 rounded orthogonal monochrome connectors render with SVG paths
     const edgeGroups = canvas.locator('[data-testid^="roadmap-edge-"]');

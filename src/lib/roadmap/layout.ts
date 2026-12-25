@@ -22,12 +22,12 @@ import type {
 } from "@/lib/curriculum/types";
 
 export const TOPIC_NODE_WIDTH = 280;
-export const TOPIC_NODE_HEIGHT = 188;
+export const TOPIC_NODE_HEIGHT = 220;
 export const STUDY_STEP_NODE_WIDTH = TOPIC_NODE_WIDTH;
-export const STUDY_STEP_NODE_HEIGHT = 216;
+export const STUDY_STEP_NODE_HEIGHT = 248;
 export const SUBTOPIC_INDENT = 32;
 export const SUBTOPIC_NODE_WIDTH = 264;
-export const SUBTOPIC_NODE_HEIGHT = 104;
+export const SUBTOPIC_NODE_HEIGHT = 124;
 export const SUBTOPIC_BRANCH_TOP_GAP = 32;
 export const SUBTOPIC_VERTICAL_GAP = 18;
 export const EXPANDED_BRANCH_WIDTH = Math.max(

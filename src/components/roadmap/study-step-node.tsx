@@ -14,11 +14,16 @@ import { useRoadmapInteraction } from "./roadmap-interaction-context";
 import {
   BranchExpandToggle,
   BranchOutHandle,
+  buildRoadmapNodeProgress,
+  DueReviewsIndicator,
+  NodeStatusBadge,
   PriorSolvesBadge,
   RecommendedNextCue,
   RoadmapNodeHalo,
   RoadmapNodeHandles,
+  RoadmapProgressBars,
   RoadmapProgressRing,
+  useSemanticZoomScale,
 } from "./roadmap-node-primitives";
 
 export function StudyStepNode({
@@ -37,8 +42,13 @@ export function StudyStepNode({
     dependencyLabels,
   } = data;
   const { onToggleExpandTopic } = useRoadmapInteraction();
+  const zoomScale = useSemanticZoomScale();
+  const isDetailScale = zoomScale === "detail";
 
-  const completedCount = 0;
+  const { attemptedCount, independentCount, visualState } = buildRoadmapNodeProgress(
+    step.questionCount,
+    isRecommended,
+  );
 
   const formattedStep = formatTopicNumber(step.stepNumber);
   const formattedTopic = formatTopicNumber(step.topic.number);
@@ -91,9 +101,12 @@ export function StudyStepNode({
         data-selected={selected ? "true" : "false"}
         data-trace-state={traceState}
         data-region={step.topic.region}
+        data-zoom-scale={zoomScale}
+        data-visual-status={visualState.status}
         style={{ width: STUDY_STEP_NODE_WIDTH, height: STUDY_STEP_NODE_HEIGHT }}
         className={cn(
-          "relative flex cursor-pointer flex-col justify-between rounded-xl border bg-surface p-4 text-left transition-[border-color,opacity,box-shadow] duration-150 motion-reduce:transition-none",
+          "relative flex cursor-pointer flex-col justify-between rounded-xl border bg-surface text-left transition-[border-color,opacity,box-shadow] duration-150 motion-reduce:transition-none",
+          isDetailScale ? "p-3.5" : "p-4",
           isActiveHighlight
             ? "border-ink-primary/85 shadow-[0_0_0_1px_rgba(250,250,250,0.45),0_12px_32px_rgba(0,0,0,0.65)]"
             : isNeighbor
@@ -109,63 +122,123 @@ export function StudyStepNode({
                     : "border-neutral-800 hover:border-neutral-600",
         )}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-ink-secondary">
-              <span className="font-mono text-ink-primary/90">Step {formattedStep}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono text-ink-primary/80">{rangeLabel}</span>
-            </div>
+        {isDetailScale ? (
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-ink-secondary">
+                <span className="font-mono text-ink-primary/90">Step {formattedStep}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono text-ink-primary/80">{rangeLabel}</span>
+              </div>
 
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              <h2 className="text-base leading-snug font-semibold tracking-tight text-ink-primary">
-                {step.topic.title}
-              </h2>
-              {step.isReturnVisit && (
-                <Badge
-                  variant="dashed"
-                  className="shrink-0 font-mono text-[10px]"
-                  title="Return visit in curated study order"
-                >
-                  <CornerUpLeft className="h-2.5 w-2.5 text-ink-secondary" />
-                  Return
-                </Badge>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                <h2 className="text-[15px] leading-snug font-semibold tracking-tight text-ink-primary">
+                  {step.topic.title}
+                </h2>
+                {step.isReturnVisit && (
+                  <Badge
+                    variant="dashed"
+                    className="shrink-0 font-mono text-[10px]"
+                    title="Return visit in curated study order"
+                  >
+                    <CornerUpLeft className="h-2.5 w-2.5 text-ink-secondary" />
+                    Return
+                  </Badge>
+                )}
+              </div>
+
+              <p className="mt-0.5 truncate text-[11px] text-ink-secondary">
+                <span className="font-mono">Topic {formattedTopic}</span> · {step.topic.region}
+              </p>
+
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                <NodeStatusBadge
+                  testId={`study-step-status-badge-${step.stepNumber}`}
+                  visualState={visualState}
+                />
+                <DueReviewsIndicator visualState={visualState} />
+              </div>
+
+              {isRecommended && <RecommendedNextCue />}
+
+              {step.isReturnVisit && step.returnRecommendation && (
+                <div className="mt-1">
+                  <Badge
+                    variant="dashed"
+                    title={step.returnRecommendation.studyNote}
+                    className="font-mono text-[10px]"
+                  >
+                    <GitBranch className="h-2.5 w-2.5 text-ink-secondary" />
+                    After #{step.returnRecommendation.recommendedAfterPracticeNumber}
+                    {dependencySuffix}
+                  </Badge>
+                </div>
               )}
             </div>
 
-            <p className="mt-0.5 truncate text-[11px] text-ink-secondary">
-              <span className="font-mono">Topic {formattedTopic}</span> · {step.topic.region}
-            </p>
-
-            {isRecommended && <RecommendedNextCue />}
-
-            {step.isReturnVisit && step.returnRecommendation && (
-              <div className="mt-1.5">
-                <Badge
-                  variant="dashed"
-                  title={step.returnRecommendation.studyNote}
-                  className="font-mono text-[10px]"
-                >
-                  <GitBranch className="h-2.5 w-2.5 text-ink-secondary" />
-                  After #{step.returnRecommendation.recommendedAfterPracticeNumber}
-                  {dependencySuffix}
-                </Badge>
+            <RoadmapProgressRing
+              completedCount={attemptedCount}
+              totalCount={step.questionCount}
+              visualState={visualState}
+              size="detail"
+              showCount
+              ariaLabel={`${attemptedCount} of ${step.questionCount} solved in step ${step.stepNumber}`}
+            />
+          </div>
+        ) : (
+          <div className="flex flex-1 items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-ink-secondary">
+                <span className="font-mono text-ink-primary/85">Step {formattedStep}</span>
+                {step.isReturnVisit && (
+                  <CornerUpLeft
+                    className="h-3.5 w-3.5 text-ink-secondary"
+                    aria-hidden="true"
+                  />
+                )}
+                <DueReviewsIndicator visualState={visualState} compact />
               </div>
-            )}
-          </div>
 
-          <RoadmapProgressRing
-            completedCount={completedCount}
-            totalCount={step.questionCount}
-            ariaLabel={`${completedCount} of ${step.questionCount} solved in step ${step.stepNumber}`}
-          />
-        </div>
+              <h2 className="mt-1.5 text-lg leading-tight font-semibold tracking-tight text-ink-primary">
+                {step.topic.title}
+              </h2>
+            </div>
 
-        <div className="mt-2 space-y-2 border-t border-neutral-800/80 pt-2">
-          <div className="flex items-center justify-between text-xs text-ink-secondary">
-            <span className="font-mono">{formatCount(step.questionCount, "problem")}</span>
-            <PriorSolvesBadge count={step.priorReviewCount} />
+            <RoadmapProgressRing
+              completedCount={attemptedCount}
+              totalCount={step.questionCount}
+              visualState={visualState}
+              size="overview"
+              showCount={false}
+              ariaLabel={`${attemptedCount} of ${step.questionCount} solved in step ${step.stepNumber}`}
+            />
           </div>
+        )}
+
+        <div
+          className={cn(
+            isDetailScale ? "space-y-1.5 border-t border-neutral-800/80 pt-2" : "pt-2",
+          )}
+        >
+          {isDetailScale && (
+            <>
+              <RoadmapProgressBars
+                testId={`study-step-progress-bars-${step.stepNumber}`}
+                attemptedCount={attemptedCount}
+                independentCount={independentCount}
+                totalCount={step.questionCount}
+                visualState={visualState}
+              />
+
+              <div
+                data-testid={`study-step-detail-counts-${step.stepNumber}`}
+                className="flex items-center justify-between text-xs text-ink-secondary"
+              >
+                <span className="font-mono">{formatCount(step.questionCount, "problem")}</span>
+                <PriorSolvesBadge count={step.priorReviewCount} />
+              </div>
+            </>
+          )}
 
           <BranchExpandToggle
             testId={`study-step-expand-toggle-${step.stepNumber}`}
@@ -174,6 +247,7 @@ export function StudyStepNode({
             isExpanded={isExpanded}
             hasInternalStudyPath={hasInternalStudyPath}
             subtopicCount={subtopicCount}
+            compact={!isDetailScale}
             onToggle={() => onToggleExpandTopic(step.topicId, step.id)}
           />
         </div>

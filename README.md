@@ -8,6 +8,7 @@ Depth is a personal desktop DSA roadmap and spaced-practice companion. It helps 
 - **Interactive dependency roadmap (`Dependency` view)** — React Flow canvas laid out with ELK.js displaying all **25 topics** across the **6 regions** (`Foundations`, `Array techniques`, `Mathematical foundations`, `Linear structures`, `Recursive and hierarchical structures`, `Advanced algorithms`) with 28 rounded orthogonal prerequisite connectors, hover and keyboard-focus prerequisite tracing, and free navigation to any topic without prerequisite locks.
 - **Curated study sequence (`Study path` view)** — Accessible `tablist`/`tabpanel` view switcher between `Dependency` and `Study path` views. Follows contiguous numeric practice order (`#1–#288`) across 26 steps (including the delayed return to `Strings` at `#101` after `Binary search`), highlights the next recommended topic/step, and retains the selected topic across view switches.
 - **In-place topic expansion & internal learning paths** — Expand and collapse any of the 25 topics in either view into its ordered library subtopics (**46 subtopics** total). Exposes non-blocking dashed internal study paths for all 13 multi-step topics — including all **7 Dynamic Programming groups** (`Linear states` through `Tree, graph and subset states`) — with zero-overlap ELK and serpentine reflow, automatic branch centering, interleaved keyboard `Tab` order, and focus retention across expand/collapse.
+- **Semantic zoom, accessible navigation & viewport persistence** — Navigate between the full map and a detailed topic using accessible toolbar controls (`Pan`, `Zoom in/out`, `Fit view`, `Center current topic`) and keyboard shortcuts (`Arrow` keys, `+`/`-`, `0`, `C`, `Escape`) with full `prefers-reduced-motion` support. Overview scale shows compact titles and progress rings; zooming into detail scale reveals counts, coverage/independent progress bars, and visual states across topics, study steps, and subtopics. Autosaves and restores the active view and viewport position across browser refreshes through an IndexedDB-backed repository interface.
 - **Complete practice curriculum browser (`All Problems`)** —
   - Reconciles **25 topics**, **46 subtopics**, and **288 unique practice questions** across 6 regions in both **Original sequence (`#1–#288`)** and **By topic** views.
   - Flags **30 prior solves** with `Review` badges without crediting this pass (`0 / 288`).
@@ -56,16 +57,18 @@ src/
 ├── app/                         # Next.js App Router layout, styles, and entry page
 ├── components/
 │   ├── curriculum/              # Practice curriculum browser, sequence table, topic list, badges
-│   ├── roadmap/                 # React Flow canvas, topic/study-step/subtopic nodes, view switcher, edges
+│   ├── roadmap/                 # React Flow canvas, semantic zoom nodes, camera/navigation controls, view switcher, edges
 │   ├── shell/                   # Desktop shell, Today panel, and topic detail panel
 │   └── ui/                      # Shared UI primitives (Badge, Button)
 └── lib/
     ├── curriculum/              # Practice-only allowlist, parser, loader, roadmap graph, study path, internal paths
-    ├── roadmap/                 # ELK.js dependency layout, serpentine study path layout, and branch reflow
+    ├── roadmap/                 # ELK.js dependency layout, serpentine study path layout, branch reflow, semantic zoom math
+    ├── storage/                 # DepthRepository interface, IndexedDB implementation, and viewport persistence hook
+    ├── use-prefers-reduced-motion.ts
     └── utils.ts
 tests/
-├── unit/                        # Vitest unit tests for parser, tracing, study path, internal paths, and layout
-└── e2e/                         # Playwright E2E specs for launch, curriculum, roadmap, view switching, and expansion
+├── unit/                        # Vitest unit tests for parser, tracing, study path, internal paths, layout, semantic zoom, and storage
+└── e2e/                         # Playwright E2E specs for launch, curriculum, roadmap, view switching, expansion, and semantic zoom navigation
 ```
 
 ## Roadmap & Tracking
