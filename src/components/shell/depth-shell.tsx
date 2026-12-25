@@ -872,6 +872,16 @@ export function DepthShell({
         )}
 
         <div className="flex shrink-0 items-center gap-2">
+          <PracticeProgress progress={curriculumProgress} />
+          <button
+            type="button"
+            disabled={!preferencesHydrated || !viewportPersistence.viewportHydrated || !problemsViewPersistence.hydrated}
+            onClick={resetView}
+            title="Restore workspace defaults and keep practice history"
+            className="h-9 cursor-pointer rounded-control px-2 text-xs text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary"
+          >
+            Reset view
+          </button>
           <button
             type="button"
             data-testid="command-palette-trigger"
@@ -906,16 +916,6 @@ export function DepthShell({
           >
             <Focus className="size-4" aria-hidden="true" />
             {focusMode.active ? "Exit focus" : "Focus"}
-          </button>
-          <PracticeProgress progress={curriculumProgress} />
-          <button
-            type="button"
-            disabled={!preferencesHydrated || !viewportPersistence.viewportHydrated || !problemsViewPersistence.hydrated}
-            onClick={resetView}
-            title="Restore workspace defaults and keep practice history"
-            className="h-9 cursor-pointer rounded-control px-2 text-xs text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary"
-          >
-            Reset view
           </button>
         </div>
       </header>
