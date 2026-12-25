@@ -5,6 +5,7 @@ import type { RoadmapViewMode } from "@/lib/roadmap/layout";
 import { areViewportsEqual, type CanvasViewport } from "@/lib/roadmap/semantic-zoom";
 import { getDepthRepository } from "@/lib/storage/repository";
 import {
+  DEFAULT_ROADMAP_VIEW,
   upsertViewportForMode,
   type RoadmapViewportState,
 } from "@/lib/storage/viewport";
@@ -96,7 +97,7 @@ export function useRoadmapViewportPersistence(
   const resetViewport = useCallback(() => {
     // Ignore late camera animations from the canvas being replaced.
     setRevision(++revisionRef.current);
-    save({ viewMode: "dependency", viewports: {}, updatedAt: new Date().toISOString() });
+    save({ viewMode: DEFAULT_ROADMAP_VIEW, viewports: {}, updatedAt: new Date().toISOString() });
   }, [save]);
 
   const commitViewport = useCallback(

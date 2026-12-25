@@ -84,6 +84,7 @@ import {
 import { useAttemptProgressPersistence } from "@/lib/storage/use-attempt-progress";
 import { useProblemsViewPersistence } from "@/lib/storage/use-problems-view-persistence";
 import { useRoadmapViewportPersistence } from "@/lib/storage/use-roadmap-viewport-persistence";
+import { DEFAULT_ROADMAP_VIEW } from "@/lib/storage/viewport";
 import { useShellPreferences } from "@/lib/storage/use-shell-preferences";
 import { PracticeCurriculumView } from "@/components/curriculum/practice-curriculum-view";
 import { RoadmapCanvas } from "@/components/roadmap/roadmap-canvas";
@@ -144,7 +145,7 @@ export function DepthShell({
   prerequisiteEdges,
 }: DepthShellProps) {
   const [activeView, setActiveView] = useState<ShellViewId>("roadmap");
-  const [roadmapViewMode, setRoadmapViewMode] = useState<RoadmapViewMode>("dependency");
+  const [roadmapViewMode, setRoadmapViewMode] = useState<RoadmapViewMode>(DEFAULT_ROADMAP_VIEW);
   const {
     railCollapsed,
     rightPanelWidth,
@@ -765,7 +766,7 @@ export function DepthShell({
     setMinimapVisible(false);
     problemsViewPersistence.setFilters(DEFAULT_PROBLEMS_FILTER_STATE);
     problemsViewPersistence.setSort(DEFAULT_PROBLEMS_SORT_STATE);
-    setRoadmapViewMode("dependency");
+    setRoadmapViewMode(DEFAULT_ROADMAP_VIEW);
     expandedTopicIdsRef.current = new Set();
     setExpandedTopicIds(expandedTopicIdsRef.current);
     viewportPersistence.resetViewport();
@@ -893,16 +894,6 @@ export function DepthShell({
             </span>
           </button>
 
-          <PracticeProgress progress={curriculumProgress} />
-          <button
-            type="button"
-            disabled={!preferencesHydrated || !viewportPersistence.viewportHydrated || !problemsViewPersistence.hydrated}
-            onClick={resetView}
-            title="Restore workspace defaults and keep practice history"
-            className="h-9 cursor-pointer rounded-control px-2 text-xs text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary"
-          >
-            Reset view
-          </button>
           <button
             ref={focusButton}
             type="button"
@@ -915,6 +906,16 @@ export function DepthShell({
           >
             <Focus className="size-4" aria-hidden="true" />
             {focusMode.active ? "Exit focus" : "Focus"}
+          </button>
+          <PracticeProgress progress={curriculumProgress} />
+          <button
+            type="button"
+            disabled={!preferencesHydrated || !viewportPersistence.viewportHydrated || !problemsViewPersistence.hydrated}
+            onClick={resetView}
+            title="Restore workspace defaults and keep practice history"
+            className="h-9 cursor-pointer rounded-control px-2 text-xs text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary"
+          >
+            Reset view
           </button>
         </div>
       </header>

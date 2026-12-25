@@ -4,6 +4,8 @@ import {
   type CanvasViewport,
 } from "@/lib/roadmap/semantic-zoom";
 
+export const DEFAULT_ROADMAP_VIEW: RoadmapViewMode = "dependency";
+
 export interface RoadmapViewportState {
   expandedTopicIds?: string[];
   viewMode: RoadmapViewMode;

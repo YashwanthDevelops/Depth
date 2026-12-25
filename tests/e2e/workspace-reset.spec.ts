@@ -45,3 +45,45 @@ test("reset restores workspace defaults and keeps unique practice credit", async
   await expect(filter).toHaveValue("");
   await expect(titleSort.locator("..")).not.toHaveAttribute("aria-sort", "ascending");
 });
+
+test("restores the desktop layout and camera together, then resets both across reload", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const canvas = page.getByTestId("roadmap-canvas");
+  const rail = page.getByTestId("primary-nav-rail");
+  const handle = page.getByTestId("right-panel-resize-handle");
+  const camera = canvas.locator(".react-flow__viewport");
+  const ready = async () => {
+    await expect(page.getByTestId("depth-shell")).toHaveAttribute("data-preferences-hydrated", "true");
+    await expect(canvas).toHaveAttribute("data-viewport-hydrated", "true");
+  };
+  await ready();
+  const initial = await camera.evaluate((el) => getComputedStyle(el).transform);
+  await page.getByTestId("toggle-left-rail").click();
+  await handle.press("End");
+  await page.getByRole("button", { name: "Toggle minimap" }).click();
+  await page.getByRole("tab", { name: "Study path" }).click();
+  await expect(canvas).toHaveAttribute("data-view-mode", "study-path");
+  await expect(camera).not.toHaveCSS("transform", initial);
+  const study = await camera.evaluate((el) => getComputedStyle(el).transform);
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await expect(camera).not.toHaveCSS("transform", study);
+  await expect(canvas).toHaveAttribute("data-viewport-persisted", "true");
+  const zoomed = await camera.evaluate((el) => getComputedStyle(el).transform);
+  await page.reload();
+  await ready();
+  await expect(rail).toHaveAttribute("data-collapsed", "false");
+  await expect(handle).toHaveAttribute("aria-valuenow", "480");
+  await expect(canvas).toHaveAttribute("data-view-mode", "study-path");
+  await expect(canvas).toHaveAttribute("data-minimap-visible", "true");
+  await expect(camera).toHaveCSS("transform", zoomed);
+  await page.getByRole("button", { name: "Reset view", exact: true }).click();
+  await expect(camera).toHaveCSS("transform", initial);
+  await page.reload();
+  await ready();
+  await expect(rail).toHaveAttribute("data-collapsed", "true");
+  await expect(handle).toHaveAttribute("aria-valuenow", "360");
+  await expect(canvas).toHaveAttribute("data-view-mode", "dependency");
+  await expect(canvas).toHaveAttribute("data-minimap-visible", "false");
+  await expect(camera).toHaveCSS("transform", initial);
+});
