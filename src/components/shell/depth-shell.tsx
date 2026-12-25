@@ -472,7 +472,10 @@ export function DepthShell({
     const returnEl = paletteReturnFocusRef.current;
     paletteReturnFocusRef.current = null;
     if (restoreFocus) {
+      const panelAtClose = panelStateRef.current;
       requestAnimationFrame(() => {
+        // A second Escape may already have returned focus to Today.
+        if (panelStateRef.current !== panelAtClose || commandPaletteOpenRef.current) return;
         if (returnEl && returnEl.isConnected) {
           returnEl.focus({ preventScroll: true });
           return;
