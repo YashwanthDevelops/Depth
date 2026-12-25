@@ -23,7 +23,10 @@ import {
   type ProgressCounts,
   type QuestionProgress,
 } from "@/lib/learning/attempts";
-import type { QuestionAttemptFeedback } from "@/lib/learning/attempt-write-state";
+import {
+  canUndoQuestionFeedback,
+  type QuestionAttemptFeedback,
+} from "@/lib/learning/attempt-write-state";
 import type {
   FocusQuestionSource,
   ResolvedSubtopicDrawerData,
@@ -42,6 +45,7 @@ import {
   isEditableTargetElement,
   isNativeInteractiveControl,
   resolvePracticeShortcut,
+  stepBoundedIndex,
 } from "@/lib/shell/practice-shortcuts";
 import type { TodayQueueItem } from "@/lib/shell/today-queue";
 import {
@@ -138,15 +142,39 @@ export function SubtopicQuestionDrawer({
     [subtopic.questions, questionProgressById],
   );
 
-  const visibleQuestions = useMemo(
-    () =>
-      filterDrawerQuestions(
-        subtopic.questions,
-        questionProgressById,
-        activeFilter,
-      ),
-    [subtopic.questions, questionProgressById, activeFilter],
-  );
+  const pinnedQuestionId =
+    accordionSelection.kind === "selected"
+      ? accordionSelection.questionId
+      : accordionSelection.kind === "default"
+        ? activeQuestionId
+        : null;
+
+  const visibleQuestions = useMemo(() => {
+    const filtered = filterDrawerQuestions(
+      subtopic.questions,
+      questionProgressById,
+      activeFilter,
+    );
+    if (
+      activeFilter === "all" ||
+      !pinnedQuestionId ||
+      !feedbackByQuestion.has(pinnedQuestionId) ||
+      filtered.some((q) => q.id === pinnedQuestionId)
+    ) {
+      return filtered;
+    }
+    return subtopic.questions.filter(
+      (q) =>
+        q.id === pinnedQuestionId ||
+        filtered.some((candidate) => candidate.id === q.id),
+    );
+  }, [
+    subtopic.questions,
+    questionProgressById,
+    activeFilter,
+    pinnedQuestionId,
+    feedbackByQuestion,
+  ]);
 
   const expandedQuestionId = useMemo(
     () =>
@@ -184,14 +212,11 @@ export function SubtopicQuestionDrawer({
       const currentIndex = expandedQuestionId
         ? visibleQuestions.findIndex((q) => q.id === expandedQuestionId)
         : -1;
-      let nextIndex: number;
-      if (currentIndex === -1) {
-        nextIndex = direction === "next" ? 0 : visibleQuestions.length - 1;
-      } else if (direction === "next") {
-        nextIndex = Math.min(visibleQuestions.length - 1, currentIndex + 1);
-      } else {
-        nextIndex = Math.max(0, currentIndex - 1);
-      }
+      const nextIndex = stepBoundedIndex(
+        currentIndex,
+        visibleQuestions.length,
+        direction,
+      );
       const nextQuestion = visibleQuestions[nextIndex];
       if (nextQuestion) {
         selectQuestionById(nextQuestion.id);
@@ -774,7 +799,7 @@ export function SubtopicQuestionDrawer({
                           className={cn(
                             "mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-control border px-2.5 py-2 text-[11px]",
                             feedback.status === "failed"
-                              ? "border-amber-400/50 bg-amber-500/10 text-amber-100"
+                              ? "border-dashed border-ink-primary/60 bg-surface-elevated text-ink-primary"
                               : feedback.status === "saved"
                                 ? "border-border bg-surface text-ink-primary"
                                 : "border-border bg-surface text-ink-secondary",
@@ -820,7 +845,7 @@ export function SubtopicQuestionDrawer({
                               <>
                                 <AlertCircle
                                   aria-hidden="true"
-                                  className="h-3.5 w-3.5 shrink-0 text-amber-300"
+                                  className="h-3.5 w-3.5 shrink-0 text-ink-primary"
                                 />
                                 <span>{feedback.message}</span>
                               </>
@@ -833,7 +858,7 @@ export function SubtopicQuestionDrawer({
                                 type="button"
                                 data-testid={`retry-attempt-${question.id}`}
                                 onClick={() => onRetryAttempt(question.id)}
-                                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-control border border-amber-300/60 bg-amber-400/15 px-2 text-[11px] font-medium text-amber-50 transition-colors duration-[180ms] hover:bg-amber-400/25 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+                                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-control border border-ink-primary/60 bg-surface px-2 text-[11px] font-medium text-ink-primary transition-colors duration-[180ms] hover:bg-sidebar motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
                               >
                                 <RotateCcw
                                   aria-hidden="true"
@@ -843,9 +868,7 @@ export function SubtopicQuestionDrawer({
                               </button>
                             )}
 
-                            {(feedback.status === "saved" ||
-                              (feedback.status === "failed" &&
-                                feedback.operation === "save")) && (
+                            {canUndoQuestionFeedback(feedback) && (
                               <button
                                 type="button"
                                 data-testid={`undo-attempt-${question.id}`}

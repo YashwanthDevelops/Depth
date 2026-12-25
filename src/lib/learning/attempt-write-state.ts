@@ -79,9 +79,23 @@ export function beginSaveAttempt(
   };
 }
 
-export function completeSaveAttempt(
+export function canUndoQuestionFeedback(
+  feedback: QuestionAttemptFeedback | null | undefined,
+): boolean {
+  if (!feedback) {
+    return false;
+  }
+  return (
+    feedback.status === "saved" ||
+    (feedback.status === "failed" && feedback.operation === "save")
+  );
+}
+
+function completeOperation(
   state: AttemptWriteState,
   attemptId: string,
+  operation: "save" | "undo",
+  nextStatus: "saved" | "undone",
   durable: boolean,
 ): AttemptWriteState {
   const feedbackByQuestion = new Map(state.feedbackByQuestion);
@@ -90,11 +104,11 @@ export function completeSaveAttempt(
   for (const [questionId, feedback] of feedbackByQuestion) {
     if (
       feedback.attempt.id === attemptId &&
-      ((feedback.status === "saving" && feedback.operation === "save") ||
-        (feedback.status === "failed" && feedback.operation === "save"))
+      ((feedback.status === "saving" && feedback.operation === operation) ||
+        (feedback.status === "failed" && feedback.operation === operation))
     ) {
       feedbackByQuestion.set(questionId, {
-        status: "saved",
+        status: nextStatus,
         attempt: feedback.attempt,
         durable,
       });
@@ -103,6 +117,14 @@ export function completeSaveAttempt(
   }
 
   return changed ? { ...state, feedbackByQuestion } : state;
+}
+
+export function completeSaveAttempt(
+  state: AttemptWriteState,
+  attemptId: string,
+  durable: boolean,
+): AttemptWriteState {
+  return completeOperation(state, attemptId, "save", "saved", durable);
 }
 
 export function failSaveAttempt(
@@ -132,25 +154,39 @@ export function failSaveAttempt(
 export function beginUndoAttempt(
   state: AttemptWriteState,
   questionId: string,
-): { nextState: AttemptWriteState; attemptToDelete: AttemptRecord | null } {
+): {
+  nextState: AttemptWriteState;
+  attemptToDelete: AttemptRecord | null;
+  requiresRepositoryDelete: boolean;
+} {
   const current = state.feedbackByQuestion.get(questionId);
-  if (
-    !current ||
-    !(
-      current.status === "saved" ||
-      (current.status === "failed" && current.operation === "save")
-    )
-  ) {
-    return { nextState: state, attemptToDelete: null };
+  if (!current || !canUndoQuestionFeedback(current)) {
+    return {
+      nextState: state,
+      attemptToDelete: null,
+      requiresRepositoryDelete: false,
+    };
   }
 
   const targetAttempt = current.attempt;
   const feedbackByQuestion = new Map(state.feedbackByQuestion);
-  feedbackByQuestion.set(questionId, {
-    status: "saving",
-    operation: "undo",
-    attempt: targetAttempt,
-  });
+  const wasNeverPersisted =
+    current.status === "failed" && current.operation === "save";
+
+  feedbackByQuestion.set(
+    questionId,
+    wasNeverPersisted
+      ? {
+          status: "undone",
+          attempt: targetAttempt,
+          durable: true,
+        }
+      : {
+          status: "saving",
+          operation: "undo",
+          attempt: targetAttempt,
+        },
+  );
 
   return {
     nextState: {
@@ -158,6 +194,7 @@ export function beginUndoAttempt(
       feedbackByQuestion,
     },
     attemptToDelete: targetAttempt,
+    requiresRepositoryDelete: !wasNeverPersisted,
   };
 }
 
@@ -166,25 +203,7 @@ export function completeUndoAttempt(
   attemptId: string,
   durable: boolean,
 ): AttemptWriteState {
-  const feedbackByQuestion = new Map(state.feedbackByQuestion);
-  let changed = false;
-
-  for (const [questionId, feedback] of feedbackByQuestion) {
-    if (
-      feedback.attempt.id === attemptId &&
-      ((feedback.status === "saving" && feedback.operation === "undo") ||
-        (feedback.status === "failed" && feedback.operation === "undo"))
-    ) {
-      feedbackByQuestion.set(questionId, {
-        status: "undone",
-        attempt: feedback.attempt,
-        durable,
-      });
-      changed = true;
-    }
-  }
-
-  return changed ? { ...state, feedbackByQuestion } : state;
+  return completeOperation(state, attemptId, "undo", "undone", durable);
 }
 
 export function failUndoAttempt(

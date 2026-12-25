@@ -22,6 +22,7 @@ import {
   isEditableTargetElement,
   isNativeInteractiveControl,
   resolvePracticeShortcut,
+  stepBoundedIndex,
 } from "@/lib/shell/practice-shortcuts";
 import {
   DifficultyBadge,
@@ -159,14 +160,11 @@ export function TodayPanel({
           ? document.activeElement
           : null;
       const currentIndex = activeEl ? focusables.indexOf(activeEl) : -1;
-      const nextIndex =
-        currentIndex === -1
-          ? action.kind === "navigate-next"
-            ? 0
-            : focusables.length - 1
-          : action.kind === "navigate-next"
-            ? Math.min(focusables.length - 1, currentIndex + 1)
-            : Math.max(0, currentIndex - 1);
+      const nextIndex = stepBoundedIndex(
+        currentIndex,
+        focusables.length,
+        action.kind === "navigate-next" ? "next" : "previous",
+      );
 
       const target = focusables[nextIndex];
       if (target) {

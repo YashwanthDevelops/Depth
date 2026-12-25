@@ -248,8 +248,7 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
       if (!mutation) {
         return;
       }
-      writeStateRef.current = nextState;
-      setWriteState(nextState);
+      commitWriteState(() => nextState);
 
       if (mutation.kind === "save") {
         failedSavesRef.current.delete(mutation.attempt.id);
@@ -258,23 +257,25 @@ export function useAttemptProgressPersistence(): AttemptProgressPersistence {
         enqueueDelete(mutation.attempt);
       }
     },
-    [enqueueDelete, enqueueSave],
+    [commitWriteState, enqueueDelete, enqueueSave],
   );
 
   const undoAttempt = useCallback(
     (questionId: string) => {
-      const { nextState, attemptToDelete } = beginUndoAttempt(
-        writeStateRef.current,
-        questionId,
-      );
+      const { nextState, attemptToDelete, requiresRepositoryDelete } =
+        beginUndoAttempt(writeStateRef.current, questionId);
       if (!attemptToDelete) {
         return;
       }
-      writeStateRef.current = nextState;
-      setWriteState(nextState);
-      enqueueDelete(attemptToDelete);
+      commitWriteState(() => nextState);
+      failedSavesRef.current.delete(attemptToDelete.id);
+      if (requiresRepositoryDelete) {
+        enqueueDelete(attemptToDelete);
+      } else {
+        syncPendingState(getDepthRepository().durable);
+      }
     },
-    [enqueueDelete],
+    [commitWriteState, enqueueDelete, syncPendingState],
   );
 
   return {

@@ -136,8 +136,11 @@ test.describe("Reliable attempt recording, undo, and keyboard-driven practice", 
     await expect(row2).toHaveAttribute("data-expanded", "true");
     await expect(row1).toHaveAttribute("data-expanded", "false");
 
-    // Record on #2 then Undo -> restores #2 to unattempted, restores Today queue & counts across views and reload
+    // Record on #2 under the Unattempted filter -> stays on #2 with Saved/Undo/Next visible, then Undo restores #2 to unattempted
+    await drawer.getByTestId("drawer-filter-unattempted").click();
+    await expect(row2).toHaveAttribute("data-expanded", "true");
     await row2.getByTestId("record-attempt-lc-121-confident_and_optimal").click();
+    await expect(row2).toHaveAttribute("data-expanded", "true");
     await expect(row2.getByTestId("attempt-feedback-lc-121")).toHaveAttribute(
       "data-feedback-status",
       "saved",

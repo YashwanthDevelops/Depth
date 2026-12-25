@@ -2,13 +2,29 @@ import type { AttemptOutcome } from "@/lib/learning/attempts";
 import type { ShortcutKeyEventLike } from "@/lib/shell/command-palette";
 
 export interface PracticeShortcutContext {
-  panelKind: "today" | "topic" | "subtopic";
+  panelKind: "today" | "subtopic";
   isCommandPaletteOpen: boolean;
   isRightPanelCollapsed: boolean;
   isFocusModeActive: boolean;
   isEditableTarget: boolean;
   isNativeControlTarget: boolean;
   hasExpandedQuestion: boolean;
+}
+
+export function stepBoundedIndex(
+  currentIndex: number,
+  length: number,
+  direction: "next" | "previous",
+): number {
+  if (length <= 0) {
+    return -1;
+  }
+  if (currentIndex < 0 || currentIndex >= length) {
+    return direction === "next" ? 0 : length - 1;
+  }
+  return direction === "next"
+    ? Math.min(length - 1, currentIndex + 1)
+    : Math.max(0, currentIndex - 1);
 }
 
 export type PracticeShortcutAction =

@@ -132,4 +132,20 @@ describe("attempt write, retry, and undo state transitions", () => {
       durable: true,
     });
   });
+
+  it("discards a failed save locally on undo without requiring a repository delete", () => {
+    let state = createAttemptWriteState([existingAttempt]);
+    state = beginSaveAttempt(state, newAttempt);
+    state = failSaveAttempt(state, newAttempt);
+
+    const undo = beginUndoAttempt(state, "lc-485");
+    expect(undo.requiresRepositoryDelete).toBe(false);
+    expect(undo.attemptToDelete).toEqual(newAttempt);
+    expect(undo.nextState.attempts).toEqual([existingAttempt]);
+    expect(undo.nextState.feedbackByQuestion.get("lc-485")).toEqual({
+      status: "undone",
+      attempt: newAttempt,
+      durable: true,
+    });
+  });
 });
