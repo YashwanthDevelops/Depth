@@ -228,3 +228,13 @@ describe("attempt outcomes and local progress calculation", () => {
     });
   });
 });
+it("counts repeated attempts once per difficulty", () => {
+  const curriculum = loadPracticeCurriculum();
+  const question = curriculum.orderedQuestions[0];
+  const progress = deriveCurriculumProgress(curriculum, [
+    createAttemptRecord(question, "could_not_solve", "2026-12-25T10:00:00Z", "a"),
+    createAttemptRecord(question, "confident_and_optimal", "2026-12-25T11:00:00Z", "b"),
+  ]);
+  expect(progress.byDifficulty.Easy).toMatchObject({ coveredCount: 1, independentCount: 1 });
+  expect(progress.byDifficulty.Hard.coveredCount).toBe(0);
+});

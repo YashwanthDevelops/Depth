@@ -1,4 +1,4 @@
-import type { PracticeCurriculum, PracticeQuestion } from "@/lib/curriculum/types";
+import type { Difficulty, PracticeCurriculum, PracticeQuestion } from "@/lib/curriculum/types";
 
 export type AttemptOutcome =
   | "could_not_solve"
@@ -179,7 +179,7 @@ export function sanitizeAttemptRecords(rawRecords: readonly unknown[]): AttemptR
 export function deriveCurriculumProgress(
   curriculum: PracticeCurriculum,
   attempts: readonly AttemptRecord[],
-): CurriculumProgress {
+): CurriculumProgress & { byDifficulty: Record<Difficulty, ProgressCounts> } {
   const orderedAttempts = sanitizeAttemptRecords(attempts);
   const attemptsByQuestion = new Map<string, AttemptRecord[]>();
 
@@ -196,6 +196,11 @@ export function deriveCurriculumProgress(
   const bySubtopic = new Map<string, ProgressCounts>();
   const byTopic = new Map<string, ProgressCounts>();
 
+  const byDifficulty = {
+    Easy: createEmptyProgressCounts(0, 0),
+    Medium: createEmptyProgressCounts(0, 0),
+    Hard: createEmptyProgressCounts(0, 0),
+  };
   let overallCovered = 0;
   let overallIndependent = 0;
 
@@ -209,7 +214,10 @@ export function deriveCurriculumProgress(
       let subtopicPrior = 0;
 
       for (const question of subtopic.questions) {
+        const difficulty = byDifficulty[question.difficulty];
+        difficulty.totalCount += 1;
         if (question.priorReview) {
+          difficulty.priorReviewCount += 1;
           subtopicPrior += 1;
         }
 
@@ -232,8 +240,10 @@ export function deriveCurriculumProgress(
           latestAttempt,
         });
 
+        difficulty.coveredCount += 1;
         subtopicCovered += 1;
         if (independent) {
+          difficulty.independentCount += 1;
           subtopicIndependent += 1;
         }
       }
@@ -267,6 +277,7 @@ export function deriveCurriculumProgress(
       independentCount: overallIndependent,
       priorReviewCount: curriculum.priorReviewCount,
     },
+    byDifficulty,
     byTopic,
     bySubtopic,
     byQuestion,

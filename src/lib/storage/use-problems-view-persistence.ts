@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   createProblemsViewState,
+  sanitizeProblemsViewState,
   DEFAULT_PROBLEMS_FILTER_STATE,
   DEFAULT_PROBLEMS_SORT_STATE,
   type ProblemsFilterState,
   type ProblemsSortState,
 } from "@/lib/curriculum/problems-filter";
+import type { TopicDetail } from "@/lib/curriculum/types";
 import { getDepthRepository } from "@/lib/storage/repository";
 
 export interface ProblemsViewPersistence {
@@ -26,7 +28,7 @@ export interface ProblemsViewPersistence {
   ) => void;
 }
 
-export function useProblemsViewPersistence(): ProblemsViewPersistence {
+export function useProblemsViewPersistence(topics: readonly TopicDetail[]): ProblemsViewPersistence {
   const [filters, setFiltersState] = useState<ProblemsFilterState>(
     DEFAULT_PROBLEMS_FILTER_STATE,
   );
@@ -60,7 +62,8 @@ export function useProblemsViewPersistence(): ProblemsViewPersistence {
 
     void repository
       .getProblemsViewState()
-      .then((saved) => {
+      .then((state) => {
+        const saved = sanitizeProblemsViewState(state, topics);
         if (cancelled || !saved) {
           return;
         }
@@ -88,7 +91,7 @@ export function useProblemsViewPersistence(): ProblemsViewPersistence {
     return () => {
       cancelled = true;
     };
-  }, [persistCurrent]);
+  }, [persistCurrent, topics]);
 
   const setFilters = useCallback(
     (

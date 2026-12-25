@@ -409,6 +409,7 @@ export function createProblemsViewState(
 
 export function sanitizeProblemsViewState(
   value: unknown,
+  topics?: readonly TopicDetail[],
 ): ProblemsViewState | null {
   if (!isRecord(value)) {
     return null;
@@ -479,8 +480,11 @@ export function sanitizeProblemsViewState(
 
   return {
     filters: {
-      topicId,
-      subtopicId,
+      topicId: !topics || topics.some((topic) => topic.id === topicId) ? topicId : null,
+      subtopicId: !topics || topics.some((topic) =>
+        (!topicId || topic.id === topicId) &&
+        topic.subtopics.some((subtopic) => subtopic.id === subtopicId)
+      ) ? subtopicId : null,
       difficulty,
       attemptStatus,
       latestOutcome,

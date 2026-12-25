@@ -14,12 +14,14 @@ export interface RoadmapViewportPersistence {
   viewportHydrated: boolean;
   isViewportPersisted: boolean;
   storageStatus: "loading" | "ready" | "memory-only" | "read-failed" | "write-failed";
+  resetViewport: () => void;
+  revision: number;
   commitViewport: (mode: RoadmapViewMode, viewport: CanvasViewport) => void;
 }
 
 export function useRoadmapViewportPersistence(
   expandedTopicIds: ReadonlySet<string>,
-  onRestore: (state: RoadmapViewportState) => void,
+  onRestore: (state: RoadmapViewportState) => RoadmapViewportState,
 ): RoadmapViewportPersistence {
   const [savedViewportState, setSavedViewportState] =
     useState<RoadmapViewportState | null>(null);
@@ -47,9 +49,9 @@ export function useRoadmapViewportPersistence(
           return;
         }
         if (restored) {
-          savedViewportStateRef.current = restored;
-          setSavedViewportState(restored);
-          onRestoreRef.current(restored);
+          const normalized = onRestoreRef.current(restored);
+          savedViewportStateRef.current = normalized;
+          setSavedViewportState(normalized);
         }
         setDurable(repository.durable);
         setStorageStatus(repository.durable ? "ready" : "memory-only");
@@ -68,8 +70,38 @@ export function useRoadmapViewportPersistence(
     };
   }, []);
 
+  const [revision, setRevision] = useState(0);
+  const revisionRef = useRef(0);
+  const save = useCallback((nextState: RoadmapViewportState) => {
+    savedViewportStateRef.current = nextState;
+    setSavedViewportState(nextState);
+    setPendingViewportSaves((count) => count + 1);
+
+    const repository = getDepthRepository();
+    void repository
+      .saveViewportState(nextState)
+      .then(() => {
+        saveFailedRef.current = false;
+        setStorageStatus(repository.durable ? "ready" : "memory-only");
+      })
+      .catch(() => {
+        saveFailedRef.current = true;
+        setStorageStatus((status) => status === "read-failed" ? status : "write-failed");
+      })
+      .finally(() => {
+        setPendingViewportSaves((count) => Math.max(0, count - 1));
+      });
+  }, []);
+
+  const resetViewport = useCallback(() => {
+    // Ignore late camera animations from the canvas being replaced.
+    setRevision(++revisionRef.current);
+    save({ viewMode: "dependency", viewports: {}, updatedAt: new Date().toISOString() });
+  }, [save]);
+
   const commitViewport = useCallback(
     (mode: RoadmapViewMode, viewport: CanvasViewport) => {
+      if (revision !== revisionRef.current) return;
       const current = savedViewportStateRef.current;
       const savedIds = current?.expandedTopicIds ?? [];
       const sameLayout = savedIds.length === expandedTopicIds.size &&
@@ -87,29 +119,14 @@ export function useRoadmapViewportPersistence(
       // Coordinates from either view are only valid for the layout that produced them.
       const nextState = upsertViewportForMode(sameLayout ? current : null, mode, viewport);
       nextState.expandedTopicIds = [...expandedTopicIds];
-      savedViewportStateRef.current = nextState;
-      setSavedViewportState(nextState);
-      setPendingViewportSaves((count) => count + 1);
-
-      const repository = getDepthRepository();
-      void repository
-        .saveViewportState(nextState)
-        .then(() => {
-          saveFailedRef.current = false;
-          setStorageStatus(repository.durable ? "ready" : "memory-only");
-        })
-        .catch(() => {
-          saveFailedRef.current = true;
-          setStorageStatus((status) => status === "read-failed" ? status : "write-failed");
-        })
-        .finally(() => {
-          setPendingViewportSaves((count) => Math.max(0, count - 1));
-        });
+      save(nextState);
     },
-    [expandedTopicIds],
+    [expandedTopicIds, revision, save],
   );
 
   return {
+    revision,
+    resetViewport,
     savedViewportState,
     viewportHydrated,
     isViewportPersisted:

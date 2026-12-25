@@ -87,6 +87,8 @@ import { useRoadmapViewportPersistence } from "@/lib/storage/use-roadmap-viewpor
 import { useShellPreferences } from "@/lib/storage/use-shell-preferences";
 import { PracticeCurriculumView } from "@/components/curriculum/practice-curriculum-view";
 import { RoadmapCanvas } from "@/components/roadmap/roadmap-canvas";
+import { DEFAULT_PROBLEMS_FILTER_STATE, DEFAULT_PROBLEMS_SORT_STATE } from "@/lib/curriculum/problems-filter";
+import { PracticeProgress } from "./practice-progress";
 import { Button } from "@/components/ui/button";
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 import { cn } from "@/lib/utils";
@@ -190,7 +192,7 @@ export function DepthShell({
   const paletteReturnFocusRef = useRef<HTMLElement | null>(null);
 
   const attemptPersistence = useAttemptProgressPersistence();
-  const problemsViewPersistence = useProblemsViewPersistence();
+  const problemsViewPersistence = useProblemsViewPersistence(curriculum.topics);
 
   const curriculumProgress = useMemo(
     () => deriveCurriculumProgress(curriculum, attemptPersistence.attempts),
@@ -210,6 +212,10 @@ export function DepthShell({
     );
     expandedTopicIdsRef.current = restored;
     setExpandedTopicIds(restored);
+    // Discard camera coordinates if the saved branch no longer exists.
+    return restored.size === (saved.expandedTopicIds?.length ?? 0)
+      ? saved
+      : { ...saved, expandedTopicIds: [...restored], viewports: {} };
   });
 
   const selectedTopicId = getActiveTopicId(panelState.current);
@@ -750,6 +756,21 @@ export function DepthShell({
     handleToggleFocus,
   ]);
 
+  function resetView() {
+    setActiveView("roadmap");
+    commitPanelState(INITIAL_CONTEXT_PANEL_STATE);
+    commitRightPanelCollapsed(false);
+    setRailCollapsed(true);
+    setRightPanelWidth(DEFAULT_RIGHT_PANEL_WIDTH);
+    setMinimapVisible(false);
+    problemsViewPersistence.setFilters(DEFAULT_PROBLEMS_FILTER_STATE);
+    problemsViewPersistence.setSort(DEFAULT_PROBLEMS_SORT_STATE);
+    setRoadmapViewMode("dependency");
+    expandedTopicIdsRef.current = new Set();
+    setExpandedTopicIds(expandedTopicIdsRef.current);
+    viewportPersistence.resetViewport();
+  }
+
   const panelTransition = prefersReducedMotion
     ? { duration: 0 }
     : { duration: 0.2, ease: "easeOut" as const };
@@ -872,6 +893,16 @@ export function DepthShell({
             </span>
           </button>
 
+          <PracticeProgress progress={curriculumProgress} />
+          <button
+            type="button"
+            disabled={!preferencesHydrated || !viewportPersistence.viewportHydrated || !problemsViewPersistence.hydrated}
+            onClick={resetView}
+            title="Restore workspace defaults and keep practice history"
+            className="h-9 cursor-pointer rounded-control px-2 text-xs text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary"
+          >
+            Reset view
+          </button>
           <button
             ref={focusButton}
             type="button"
@@ -993,6 +1024,7 @@ export function DepthShell({
         <main className="relative min-w-0 flex-1">
           {activeView === "roadmap" ? (
             <RoadmapCanvas
+              key={viewportPersistence.revision}
               topics={curriculum.topics}
               studyPath={studyPath}
               viewMode={roadmapViewMode}

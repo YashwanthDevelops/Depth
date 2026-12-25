@@ -270,3 +270,9 @@ describe("All Problems filtering, sorting, chips, and persistence sanitization",
     expect(await repository.getProblemsViewState()).toEqual(saved);
   });
 });
+
+it("drops obsolete curriculum filters while retaining difficulty", () => {
+  const saved = { filters: { topicId: "removed", subtopicId: "gone", difficulty: "Easy" } };
+  expect(sanitizeProblemsViewState(saved, loadPracticeCurriculum().topics)?.filters)
+    .toMatchObject({ topicId: null, subtopicId: null, difficulty: "Easy" });
+});
