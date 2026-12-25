@@ -12,6 +12,7 @@ import {
 import {
   Background,
   BackgroundVariant,
+  MiniMap,
   Panel,
   ReactFlow,
   type EdgeTypes,
@@ -67,6 +68,7 @@ import {
   MAX_ROADMAP_ZOOM,
   MIN_ROADMAP_ZOOM,
   resolveCurrentTopicTargetNode,
+  resolveEffectiveExpandedTopicIds,
   type CanvasViewport,
   type SemanticZoomScale,
 } from "@/lib/roadmap/semantic-zoom";
@@ -103,6 +105,8 @@ interface RoadmapCanvasProps {
   selectedSubtopicId: string | null;
   expandedTopicIds: ReadonlySet<string>;
   isModalOpen?: boolean;
+  minimapVisible: boolean;
+  isFocusModeActive: boolean;
   viewportPersistence: RoadmapViewportPersistence;
   onSelectTopic: (topicId: string, returnFocusTo?: FocusReturnTarget) => void;
   onSelectSubtopic: (
@@ -112,6 +116,8 @@ interface RoadmapCanvasProps {
   ) => void;
   onClearSelection: () => void;
   onToggleExpandTopic: (topicId: string) => void;
+  onToggleMinimap: () => void;
+  onToggleFocusMode: () => void;
 }
 
 const DEFAULT_OVERVIEW_VIEWPORT: CanvasViewport = {
@@ -384,11 +390,15 @@ export function RoadmapCanvas({
   selectedSubtopicId,
   expandedTopicIds,
   isModalOpen = false,
+  minimapVisible,
+  isFocusModeActive,
   viewportPersistence,
   onSelectTopic,
   onSelectSubtopic,
   onClearSelection,
   onToggleExpandTopic,
+  onToggleMinimap,
+  onToggleFocusMode,
 }: RoadmapCanvasProps) {
   const recommendedTopicId = progress.next?.topicId ?? null;
   const recommendedStepId = progress.next?.stepId ?? null;
@@ -512,22 +522,27 @@ export function RoadmapCanvas({
     };
   }, [expandedKey, expandedTopicIds, prerequisiteEdges, topics]);
 
+  const effectiveExpandedTopicIds = useMemo(
+    () => resolveEffectiveExpandedTopicIds(expandedTopicIds, zoomScale),
+    [expandedTopicIds, zoomScale],
+  );
+
   const activeDependencyLayout =
-    expandedTopicIds.size === 0
+    effectiveExpandedTopicIds.size === 0
       ? dependencyLayout
       : (expandedDependencyLayout ?? dependencyLayout);
 
   const activeStudyPathLayout = useMemo(
     () =>
-      expandedTopicIds.size === 0
+      effectiveExpandedTopicIds.size === 0
         ? studyPathLayout
         : layoutStudyPathRoadmap(
             studyPath,
             undefined,
             topics,
-            expandedTopicIds,
+            effectiveExpandedTopicIds,
           ),
-    [expandedTopicIds, studyPath, studyPathLayout, topics],
+    [effectiveExpandedTopicIds, studyPath, studyPathLayout, topics],
   );
 
   const activeLayout =
@@ -624,8 +639,8 @@ export function RoadmapCanvas({
   }, [prerequisiteEdges, studyPath.edges, subtopicParentById, tracedRawNodeId, viewMode]);
 
   const expandedTopicId = useMemo(
-    () => [...expandedTopicIds][0] ?? null,
-    [expandedTopicIds],
+    () => [...effectiveExpandedTopicIds][0] ?? null,
+    [effectiveExpandedTopicIds],
   );
 
   const expansionContext = useMemo<ActiveExpansionContext>(() => {
@@ -850,12 +865,13 @@ export function RoadmapCanvas({
         mode: viewMode,
         anchorNodeId,
         action: willExpand ? "expand" : "collapse",
+        ensureDetailZoom: willExpand && zoomScale === "overview",
         restoreToggleFocus,
         previousParentPosition,
         previousViewport,
       });
     },
-    [activeLayout.nodes, expandedTopicIds, onToggleExpandTopic, viewMode],
+    [activeLayout.nodes, expandedTopicIds, onToggleExpandTopic, viewMode, zoomScale],
   );
 
   const interactionContextValue = useMemo(
@@ -1180,6 +1196,12 @@ export function RoadmapCanvas({
         viewMode === "dependency" ? (activeTrace.activeBranchNodeId ?? "") : ""
       }
       data-expanded-topics={expandedKey}
+      data-children-suppressed={
+        expandedTopicIds.size > 0 && effectiveExpandedTopicIds.size === 0
+          ? "true"
+          : "false"
+      }
+      data-minimap-visible={minimapVisible ? "true" : "false"}
       className="relative h-full w-full bg-canvas"
       onPointerDownCapture={handlePointerDownCapture}
       onKeyDownCapture={handleKeyDownCapture}
@@ -1221,12 +1243,38 @@ export function RoadmapCanvas({
               currentTopicTarget={currentTopicTarget}
               branchCameraRequest={branchCameraRequest}
               isModalOpen={isModalOpen}
+              minimapVisible={minimapVisible}
+              isFocusModeActive={isFocusModeActive}
               viewportPersistence={viewportPersistence}
               canPersistViewportRef={canPersistViewportRef}
               getViewportRef={getViewportRef}
               onScaleChange={setZoomScale}
               onInitialViewportReady={handleInitialViewportReady}
+              onToggleMinimap={onToggleMinimap}
+              onToggleFocusMode={onToggleFocusMode}
             />
+            {minimapVisible && (
+              <MiniMap
+                ariaLabel="Roadmap minimap"
+                position="bottom-right"
+                pannable
+                zoomable
+                bgColor="#0D1015"
+                maskColor="rgba(9, 11, 15, 0.72)"
+                nodeColor={(node) => {
+                  if (node.type === "region") return "rgba(38, 45, 56, 0.35)";
+                  if (node.selected) return "#7FA2D6";
+                  if (node.type === "subtopic") return "#2B3444";
+                  return "#1E2532";
+                }}
+                nodeStrokeColor={(node) => {
+                  if (node.type === "region") return "#262D38";
+                  if (node.selected) return "#7FA2D6";
+                  return "#3A4556";
+                }}
+                className="!m-4 !rounded-card !border !border-border !bg-sidebar/95 !shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
+              />
+            )}
             <Background
               variant={BackgroundVariant.Dots}
               gap={24}

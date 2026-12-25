@@ -28,6 +28,7 @@ import {
 import {
   areViewportsEqual,
   BUTTON_PAN_STEP_PX,
+  computeInitialFocusViewport,
   computePannedViewport,
   computeSteppedZoom,
   DETAIL_FOCUS_ZOOM,
@@ -47,6 +48,7 @@ export interface BranchCameraRequest {
   mode: RoadmapViewMode;
   anchorNodeId: string;
   action: "expand" | "collapse";
+  ensureDetailZoom?: boolean;
   restoreToggleFocus: boolean;
   previousParentPosition: { x: number; y: number } | null;
   previousViewport: CanvasViewport | null;
@@ -82,11 +84,15 @@ interface RoadmapCameraControllerProps {
   currentTopicTarget: CurrentTopicTarget | null;
   branchCameraRequest: BranchCameraRequest | null;
   isModalOpen?: boolean;
+  minimapVisible: boolean;
+  isFocusModeActive: boolean;
   viewportPersistence: RoadmapViewportPersistence;
   canPersistViewportRef: RefObject<boolean>;
   getViewportRef: RefObject<(() => CanvasViewport) | null>;
   onScaleChange: (scale: SemanticZoomScale) => void;
   onInitialViewportReady: () => void;
+  onToggleMinimap: () => void;
+  onToggleFocusMode: () => void;
 }
 
 export function RoadmapCameraController({
@@ -96,11 +102,15 @@ export function RoadmapCameraController({
   currentTopicTarget,
   branchCameraRequest,
   isModalOpen = false,
+  minimapVisible,
+  isFocusModeActive,
   viewportPersistence,
   canPersistViewportRef,
   getViewportRef,
   onScaleChange,
   onInitialViewportReady,
+  onToggleMinimap,
+  onToggleFocusMode,
 }: RoadmapCameraControllerProps) {
   const { fitView, setCenter, setViewport, zoomTo, getZoom, getViewport } =
     useReactFlow();
@@ -198,7 +208,7 @@ export function RoadmapCameraController({
   }, [commitAfterCameraMove, currentTopicTarget, prefersReducedMotion, setCenter, viewMode]);
 
   // Initial viewport setup: restore persisted IndexedDB viewport if present,
-  // otherwise fit the entire roadmap once nodes are measured.
+  // otherwise frame the recommended topic and its direct neighbors at readable detail scale.
   useEffect(() => {
     if (!viewportHydrated || didApplyInitialViewportRef.current) {
       return;
@@ -216,9 +226,25 @@ export function RoadmapCameraController({
       didApplyInitialViewportRef.current = true;
       previousViewModeRef.current = viewMode;
 
-      const applyPromise = savedViewport
-        ? setViewport(savedViewport, { duration: 0 })
-        : fitView({ ...DEFAULT_FIT_VIEW_OPTIONS, duration: 0 });
+      let applyPromise: Promise<boolean>;
+      if (savedViewport) {
+        applyPromise = setViewport(savedViewport, { duration: 0 });
+      } else {
+        const canvasRect = canvasRef.current?.getBoundingClientRect();
+        const initialFocusViewport = computeInitialFocusViewport({
+          nodes: activeLayout.nodes,
+          edges: activeLayout.edges,
+          target: currentTopicTarget,
+          viewMode,
+          canvasSize: {
+            width: canvasRect?.width ?? 0,
+            height: canvasRect?.height ?? 0,
+          },
+        });
+        applyPromise = initialFocusViewport
+          ? setViewport(initialFocusViewport, { duration: 0 })
+          : fitView({ ...DEFAULT_FIT_VIEW_OPTIONS, duration: 0 });
+      }
 
       void applyPromise.then(() => {
         canPersistViewportRef.current = true;
@@ -228,7 +254,11 @@ export function RoadmapCameraController({
 
     return () => cancelAnimationFrame(frameId);
   }, [
+    activeLayout.edges,
+    activeLayout.nodes,
     canPersistViewportRef,
+    canvasRef,
+    currentTopicTarget,
     fitView,
     nodesInitialized,
     onInitialViewportReady,
@@ -238,7 +268,8 @@ export function RoadmapCameraController({
     viewportHydrated,
   ]);
 
-  // View-mode switch: restore that view's saved viewport if available, otherwise fit view.
+  // View-mode switch: restore that view's saved viewport if available, otherwise
+  // frame the recommendation and neighbors in that view.
   useEffect(() => {
     if (!didApplyInitialViewportRef.current) {
       return;
@@ -252,15 +283,47 @@ export function RoadmapCameraController({
     const frameId = requestAnimationFrame(() => {
       const duration = prefersReducedMotion ? 0 : 180;
       const savedForMode = savedViewportState?.viewports[viewMode];
-      const movePromise = savedForMode
-        ? setViewport(savedForMode, { duration })
-        : fitView({ ...DEFAULT_FIT_VIEW_OPTIONS, duration });
-      commitAfterCameraMove(viewMode, movePromise, savedForMode);
+      if (savedForMode) {
+        commitAfterCameraMove(
+          viewMode,
+          setViewport(savedForMode, { duration }),
+          savedForMode,
+        );
+        return;
+      }
+
+      const canvasRect = canvasRef.current?.getBoundingClientRect();
+      const focusViewport = computeInitialFocusViewport({
+        nodes: activeLayout.nodes,
+        edges: activeLayout.edges,
+        target: currentTopicTarget,
+        viewMode,
+        canvasSize: {
+          width: canvasRect?.width ?? 0,
+          height: canvasRect?.height ?? 0,
+        },
+      });
+      if (focusViewport) {
+        commitAfterCameraMove(
+          viewMode,
+          setViewport(focusViewport, { duration }),
+          focusViewport,
+        );
+      } else {
+        commitAfterCameraMove(
+          viewMode,
+          fitView({ ...DEFAULT_FIT_VIEW_OPTIONS, duration }),
+        );
+      }
     });
 
     return () => cancelAnimationFrame(frameId);
   }, [
+    activeLayout.edges,
+    activeLayout.nodes,
+    canvasRef,
     commitAfterCameraMove,
+    currentTopicTarget,
     fitView,
     prefersReducedMotion,
     savedViewportState,
@@ -281,6 +344,7 @@ export function RoadmapCameraController({
       seq,
       anchorNodeId,
       action,
+      ensureDetailZoom = false,
       restoreToggleFocus,
       previousParentPosition,
       previousViewport,
@@ -288,6 +352,36 @@ export function RoadmapCameraController({
     const anchorNode = activeLayout.nodes.find((node) => node.id === anchorNodeId);
     if (!anchorNode) {
       return;
+    }
+
+    if (action === "expand" && ensureDetailZoom && scale === "overview") {
+      handledSeqRef.current = seq;
+      pendingPanTargetRef.current = null;
+
+      const frameId = requestAnimationFrame(() => {
+        const parentWidth = anchorNode.initialWidth ?? TOPIC_NODE_WIDTH;
+        const parentHeight = anchorNode.initialHeight ?? TOPIC_NODE_HEIGHT;
+        const duration = prefersReducedMotion ? 0 : 200;
+        commitAfterCameraMove(
+          viewMode,
+          setCenter(
+            anchorNode.position.x + parentWidth / 2,
+            anchorNode.position.y + parentHeight / 2,
+            { zoom: DETAIL_FOCUS_ZOOM, duration },
+          ),
+        );
+        if (restoreToggleFocus) {
+          const activeEl = document.activeElement;
+          if (!activeEl || activeEl === document.body) {
+            const toggleButton = document.querySelector<HTMLButtonElement>(
+              `[data-expand-toggle-for="${anchorNodeId}"]`,
+            );
+            toggleButton?.focus({ preventScroll: true });
+          }
+        }
+      });
+
+      return () => cancelAnimationFrame(frameId);
     }
 
     const branchSubtopics = activeLayout.nodes.filter(
@@ -376,6 +470,8 @@ export function RoadmapCameraController({
     commitViewport,
     getViewport,
     prefersReducedMotion,
+    scale,
+    setCenter,
     setViewport,
     viewMode,
   ]);
@@ -434,6 +530,12 @@ export function RoadmapCameraController({
         handleCenterCurrent();
         return;
       }
+
+      if ((event.key === "g" || event.key === "G") && !event.repeat) {
+        event.preventDefault();
+        onToggleMinimap();
+        return;
+      }
     };
 
     window.addEventListener("keydown", handleKeyDown);
@@ -446,17 +548,22 @@ export function RoadmapCameraController({
     handleZoomIn,
     handleZoomOut,
     isModalOpen,
+    onToggleMinimap,
   ]);
 
   return (
     <Panel position="bottom-left" className="m-4">
       <RoadmapNavigationControls
         currentTopicTitle={currentTopicTarget?.title ?? null}
+        minimapVisible={minimapVisible}
+        isFocusModeActive={isFocusModeActive}
         onPan={handlePan}
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
         onFitView={handleFitView}
         onCenterCurrentTopic={handleCenterCurrent}
+        onToggleMinimap={onToggleMinimap}
+        onToggleFocusMode={onToggleFocusMode}
       />
     </Panel>
   );

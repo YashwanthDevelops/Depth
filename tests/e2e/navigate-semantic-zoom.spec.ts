@@ -99,7 +99,7 @@ async function expectNoVerticalOverflow(page: Page, testIds: readonly string[]):
 }
 
 test.describe("Canvas navigation with semantic zoom", () => {
-  test("supports accessible pan, zoom, fit view, and center current topic controls with overview vs detail semantic zoom across topics and subtopics and IndexedDB viewport restoration across refresh", async ({
+  test("frames recommendation and neighbors on first visit, suppresses and restores children across overview/detail zoom, remembers minimap visibility, and restores view and viewport on reload", async ({
     page,
   }) => {
     const runtimeErrors: string[] = [];
@@ -126,9 +126,9 @@ test.describe("Canvas navigation with semantic zoom", () => {
     const zoomOutBtn = toolbar.getByRole("button", { name: "Zoom out" });
     const zoomInBtn = toolbar.getByRole("button", { name: "Zoom in" });
     const fitViewBtn = toolbar.getByRole("button", { name: "Fit view" });
-    const centerCurrentBtn = toolbar.getByRole("button", {
-      name: /Center current topic: Arrays/i,
-    });
+    const locateBtn = toolbar.getByRole("button", { name: /Locate Arrays/i });
+    const minimapBtn = toolbar.getByRole("button", { name: "Toggle minimap" });
+    const focusBtn = toolbar.getByRole("button", { name: "Canvas focus" });
     const zoomIndicator = toolbar.getByTestId("roadmap-zoom-indicator");
 
     await expect(panLeftBtn).toBeVisible();
@@ -138,27 +138,28 @@ test.describe("Canvas navigation with semantic zoom", () => {
     await expect(zoomOutBtn).toBeVisible();
     await expect(zoomInBtn).toBeVisible();
     await expect(fitViewBtn).toBeVisible();
-    await expect(centerCurrentBtn).toBeVisible();
+    await expect(locateBtn).toBeVisible();
+    await expect(minimapBtn).toBeVisible();
+    await expect(focusBtn).toBeVisible();
 
-    // 1. Initial fitted map starts at overview scale: compact titles & progress rings only
-    await expect(canvas).toHaveAttribute("data-zoom-scale", "overview");
-    await expect(zoomIndicator).toContainText("Overview");
+    // Minimap defaults off on first visit
+    await expect(minimapBtn).toHaveAttribute("aria-pressed", "false");
+    await expect(canvas).toHaveAttribute("data-minimap-visible", "false");
+    await expect(canvas.locator(".react-flow__minimap")).toHaveCount(0);
+
+    // Floating toolbar controls expose tooltips on keyboard focus
+    await locateBtn.focus();
+    await expect(page.getByTestId("toolbar-tooltip-locate")).toBeVisible();
+    await expect(page.getByTestId("toolbar-tooltip-locate")).toContainText("Locate Arrays (C)");
+
+    // 1. First visit frames the recommendation (Arrays) and adjacent neighbors at readable detail scale
+    await expect(canvas).toHaveAttribute("data-zoom-scale", "detail");
+    await expect(zoomIndicator).toContainText("Detail");
 
     const arraysNode = canvas.getByTestId("topic-node-topic-1");
-    await expect(arraysNode).toHaveAttribute("data-zoom-scale", "overview");
-    await expect(arraysNode).toContainText("Arrays");
-    await expect(arraysNode.getByTestId("progress-ring")).toBeVisible();
-    await expect(arraysNode.getByTestId("topic-progress-bars-topic-1")).toHaveCount(0);
-    await expect(arraysNode.getByTestId("topic-detail-counts-topic-1")).toHaveCount(0);
-    await expect(arraysNode.getByTestId("topic-status-badge-topic-1")).toHaveCount(0);
-
-    // 2. Center current topic moves cleanly into detail scale, revealing counts, bars, and states without card overflow
-    await centerCurrentBtn.click();
-    await expect(canvas).toHaveAttribute("data-zoom-scale", "detail");
-    const viewportAtCenter = await waitForViewportStable(page);
-
-    await expect(zoomIndicator).toContainText("Detail");
     await expect(arraysNode).toHaveAttribute("data-zoom-scale", "detail");
+    await expect(arraysNode).toBeInViewport();
+    await expect(canvas.getByTestId("topic-node-topic-2")).toBeInViewport();
     await expect(arraysNode.getByTestId("topic-next-badge-topic-1")).toHaveText("Next");
     await expect(arraysNode.getByTestId("topic-progress-bars-topic-1")).toBeVisible();
     await expect(arraysNode.getByTestId("topic-progress-bars-topic-1")).toContainText("0/12");
@@ -174,7 +175,11 @@ test.describe("Canvas navigation with semantic zoom", () => {
       "topic-node-topic-25",
     ]);
 
-    // 3. Zoom in, zoom out, and pan via accessible buttons + rapid default-motion keyboard panning
+    // 2. Locate centers cleanly at detail focus zoom; zoom in/out and rapid keyboard pan work cleanly
+    await locateBtn.click();
+    await expect(canvas).toHaveAttribute("data-zoom-scale", "detail");
+    const viewportAtCenter = await waitForViewportStable(page);
+
     await zoomInBtn.click();
     await expect
       .poll(async () => (await readViewport(page)).zoom)
@@ -187,7 +192,6 @@ test.describe("Canvas navigation with semantic zoom", () => {
       .toBeLessThan(viewportAfterZoomIn.zoom - 0.15);
     const viewportAfterZoomOut = await waitForViewportStable(page);
 
-    // Rapid consecutive keyboard pan presses under default motion accumulate cleanly
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowDown");
     await expect
@@ -198,14 +202,21 @@ test.describe("Canvas navigation with semantic zoom", () => {
       .toBeLessThan(viewportAfterZoomOut.y - 100);
     const viewportAfterRapidPan = await waitForViewportStable(page);
 
-    // 4. Refresh restores the exact saved viewport and detail scale in Dependency view
-    await expectRestoredViewport(page, "dependency", "detail", viewportAfterRapidPan);
+    // 3. Toggle minimap on and verify reload restores both viewport and minimap visibility
+    await minimapBtn.click();
+    await expect(minimapBtn).toHaveAttribute("aria-pressed", "true");
+    await expect(canvas).toHaveAttribute("data-minimap-visible", "true");
+    await expect(canvas.locator(".react-flow__minimap")).toBeVisible();
 
-    // 5. Expand Arrays and verify compact subtopic card (name, fraction, progress bar, Next badge) without vertical overflow
+    await expectRestoredViewport(page, "dependency", "detail", viewportAfterRapidPan);
+    await expect(minimapBtn).toHaveAttribute("aria-pressed", "true");
+    await expect(canvas.locator(".react-flow__minimap")).toBeVisible();
+
+    // 4. Expand Arrays, zoom out to overview (labeled progress rings + children suppressed), and zoom back in (children restored)
     await canvas.getByTestId("topic-expand-toggle-topic-1").click();
     await expect(canvas.getByTestId("subtopic-node-topic-1-running-state")).toBeVisible();
     await expect(page.getByTestId("today-panel")).toBeVisible();
-    await centerCurrentBtn.click();
+    await locateBtn.click();
     await expect(canvas).toHaveAttribute("data-zoom-scale", "detail");
     await waitForViewportStable(page);
 
@@ -220,29 +231,50 @@ test.describe("Canvas navigation with semantic zoom", () => {
     await expect(runningStateSubtopic).toContainText("0/7");
     await expectNoVerticalOverflow(page, ["subtopic-node-topic-1-running-state"]);
 
-    // Fit view returns topics to compact overview scale while compact subtopic cards retain name and fraction
+    // Fit view moves to distant overview: labeled progress rings appear and expanded children are suppressed
     await fitViewBtn.click();
     await expect(canvas).toHaveAttribute("data-zoom-scale", "overview");
+    await expect(zoomIndicator).toContainText("Overview");
     await waitForViewportStable(page);
+    await expect(arraysNode.getByTestId("progress-ring")).toBeVisible();
+    await expect(arraysNode.getByTestId("topic-overview-progress-topic-1")).toHaveText("0%");
     await expect(arraysNode.getByTestId("topic-progress-bars-topic-1")).toHaveCount(0);
-    await expect(runningStateSubtopic).toHaveAttribute("data-zoom-scale", "overview");
-    await expect(runningStateSubtopic).toContainText("Running state");
-    await expect(runningStateSubtopic).toContainText("0/7");
+    await expect(canvas).toHaveAttribute("data-children-suppressed", "true");
+    await expect(canvas.locator('[data-testid^="subtopic-node-topic-1-"]')).toHaveCount(0);
 
-    // 6. Switch to Study path view, select Return to Strings (Step 9), center on Step 9 (not Step 2), and verify reload restoration
+    // Zooming back in via Locate restores the hidden Arrays children automatically
+    await locateBtn.click();
+    await expect(canvas).toHaveAttribute("data-zoom-scale", "detail");
+    await expect(canvas).toHaveAttribute("data-children-suppressed", "false");
+    await expect(canvas.locator('[data-testid^="subtopic-node-topic-1-"]')).toHaveCount(3);
+    await expect(runningStateSubtopic).toBeVisible();
+
+    // 5. Toolbar Focus button hides sidebars and exits cleanly
+    await focusBtn.click();
+    await expect(page.getByTestId("primary-nav-rail")).toBeHidden();
+    await expect(page.getByTestId("context-panel-aside")).toBeHidden();
+    await expect(toolbar.getByTestId("roadmap-focus-toggle")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await toolbar.getByTestId("roadmap-focus-toggle").click();
+    await expect(page.getByTestId("primary-nav-rail")).toBeVisible();
+    await expect(page.getByTestId("context-panel-aside")).toBeVisible();
+
+    // 6. Switch to Study path view, select Return to Strings (Step 9), locate Step 9 (not Step 2), and verify reload restoration
     await canvas
       .getByTestId("roadmap-view-switcher")
       .getByRole("tab", { name: "Study path" })
       .click();
     await expect(canvas).toHaveAttribute("data-view-mode", "study-path");
-    await expect(canvas).toHaveAttribute("data-zoom-scale", "overview");
+    await expect(canvas).toHaveAttribute("data-zoom-scale", "detail");
     await waitForViewportStable(page);
 
+    await fitViewBtn.click();
+    await expect(canvas).toHaveAttribute("data-zoom-scale", "overview");
     const stringsReturnStep = canvas.getByTestId("study-step-node-9");
     await stringsReturnStep.click();
-    await toolbar
-      .getByRole("button", { name: /Center current topic: Strings/i })
-      .click();
+    await toolbar.getByRole("button", { name: /Locate Strings/i }).click();
     await expect(canvas).toHaveAttribute("data-zoom-scale", "detail");
     const savedStudyViewport = await waitForViewportStable(page);
 
@@ -275,7 +307,7 @@ test.describe("Canvas navigation with semantic zoom", () => {
     expect(runtimeErrors).toEqual([]);
   });
 
-  test("supports keyboard navigation for pan, zoom, fit, center, and respects prefers-reduced-motion", async ({
+  test("supports keyboard navigation for pan, zoom, fit, locate, minimap, and respects prefers-reduced-motion", async ({
     page,
   }) => {
     const runtimeErrors: string[] = [];
@@ -298,9 +330,14 @@ test.describe("Canvas navigation with semantic zoom", () => {
       "transition-duration",
       "0s",
     );
+    // First visit starts at detail scale framing Arrays and its neighbors
+    await expect(canvas).toHaveAttribute("data-zoom-scale", "detail");
+
+    // Keyboard '0' fits the full roadmap to overview scale
+    await page.keyboard.press("0");
     await expect(canvas).toHaveAttribute("data-zoom-scale", "overview");
 
-    // Keyboard 'c' centers current topic (Arrays) immediately into detail scale under reduced motion
+    // Keyboard 'c' locates current topic (Arrays) immediately into detail scale under reduced motion
     await page.keyboard.press("c");
     await expect(canvas).toHaveAttribute("data-zoom-scale", "detail");
     await expect(canvas.getByTestId("topic-progress-bars-topic-1")).toBeVisible();
@@ -330,6 +367,13 @@ test.describe("Canvas navigation with semantic zoom", () => {
       .poll(async () => (await readViewport(page)).zoom)
       .toBeLessThan(zoomedInViewport.zoom - 0.15);
 
+    // Keyboard 'g' toggles minimap visibility
+    await expect(canvas.locator(".react-flow__minimap")).toHaveCount(0);
+    await page.keyboard.press("g");
+    await expect(canvas.locator(".react-flow__minimap")).toBeVisible();
+    await page.keyboard.press("g");
+    await expect(canvas.locator(".react-flow__minimap")).toHaveCount(0);
+
     // Keyboard '0' fits the full roadmap back to overview scale
     await page.keyboard.press("0");
     await expect(canvas).toHaveAttribute("data-zoom-scale", "overview");
@@ -342,10 +386,10 @@ test.describe("Canvas navigation with semantic zoom", () => {
     await page.keyboard.press("ArrowRight");
     await expect(canvas).toHaveAttribute("data-view-mode", "study-path");
 
-    // Native button activation via keyboard Enter on Center current topic works cleanly
-    const centerBtn = canvas.getByTestId("roadmap-center-current");
-    await centerBtn.focus();
-    await expect(centerBtn).toBeFocused();
+    // Native button activation via keyboard Enter on Locate works cleanly
+    const locateBtn = canvas.getByTestId("roadmap-center-current");
+    await locateBtn.focus();
+    await expect(locateBtn).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(canvas).toHaveAttribute("data-zoom-scale", "detail");
     const beforeReload = await waitForViewportStable(page);

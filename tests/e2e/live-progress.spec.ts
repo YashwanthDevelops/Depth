@@ -68,9 +68,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await page.getByRole("tab", { name: "Dependency" }).click();
     const stringsTopic = canvas.getByTestId("topic-node-topic-2");
     await expect(stringsTopic).toHaveAttribute("data-visual-status", "active");
-    await expect(stringsTopic.getByTestId("progress-ring")).toHaveAttribute(
-      "aria-label",
-      /1 of 15 covered, 1 independent/,
+    await expect(stringsTopic.getByRole("progressbar")).toHaveAccessibleName(
+      "Progress: 1 of 15 covered, 1 of 15 independent",
     );
 
     // Switching back to Study path does not replay completion pulse on already-covered Step 9
@@ -106,7 +105,7 @@ test("expanded branches share unique progress and advance the recommendation acr
 
   // Record a failed attempt, then an independent retry on #1: no double counting, advances to #2
   await drawer.getByTestId("record-attempt-lc-485-could_not_solve").click();
-  await page.getByRole("button", { name: /Center current topic: Arrays/i }).click();
+  await page.getByTestId("roadmap-center-current").click();
   await expect(arrays.getByRole("progressbar")).toHaveAccessibleName(
     "Progress: 1 of 12 covered, 0 of 12 independent",
   );
@@ -121,7 +120,6 @@ test("expanded branches share unique progress and advance the recommendation acr
   // Record attempts across all three Arrays subtopics (re-clicking #1 does not double count)
   for (const slug of ["running-state", "index-placement", "in-place-ordering"]) {
     if (slug !== "running-state") {
-      await canvas.getByRole("button", { name: "Fit view" }).click();
       await canvas.getByTestId(`subtopic-node-topic-1-${slug}`).click();
     }
     await expect(drawer).toHaveAttribute("data-subtopic-id", `topic-1-${slug}`);
@@ -132,7 +130,7 @@ test("expanded branches share unique progress and advance the recommendation acr
     }
   }
 
-  await page.getByRole("button", { name: /Center current topic: Arrays/i }).click();
+  await page.getByTestId("roadmap-center-current").click();
   await expect(arrays).toHaveAttribute("data-visual-status", "covered");
   await expect(arrays).toContainText("12/12");
   await expect(arrays).toContainText("100%");
@@ -163,11 +161,10 @@ test("expanded branches share unique progress and advance the recommendation acr
   await expect(page.getByTestId("today-panel")).toContainText("Strings");
   await expect(page.getByTestId("today-panel")).toContainText("#13");
 
-  await canvas.getByRole("button", { name: "Fit view" }).click();
   await canvas.getByTestId("subtopic-node-study-step-1--topic-1-running-state").click();
   await expect(drawer).toHaveAttribute("data-subtopic-id", "topic-1-running-state");
   await expect(drawer.getByTestId("drawer-independent-summary")).toContainText("1 / 7");
-  await page.getByRole("button", { name: /Center current topic: Arrays/i }).click();
+  await page.getByTestId("roadmap-center-current").click();
   await expect(step1.getByRole("progressbar")).toHaveAccessibleName(
     "Progress: 12 of 12 covered, 1 of 12 independent",
   );

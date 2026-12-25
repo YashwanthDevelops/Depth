@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   CalendarCheck,
@@ -65,6 +73,13 @@ import {
   deriveTodayPracticeQueue,
   type TodayQueueItem,
 } from "@/lib/shell/today-queue";
+import {
+  clampRightPanelWidth,
+  computeNextRightPanelWidth,
+  DEFAULT_RIGHT_PANEL_WIDTH,
+  MAX_RIGHT_PANEL_WIDTH,
+  MIN_RIGHT_PANEL_WIDTH,
+} from "@/lib/storage/shell-preferences";
 import { useAttemptProgressPersistence } from "@/lib/storage/use-attempt-progress";
 import { useRoadmapViewportPersistence } from "@/lib/storage/use-roadmap-viewport-persistence";
 import { useShellPreferences } from "@/lib/storage/use-shell-preferences";
@@ -137,11 +152,21 @@ export function DepthShell({
   const [roadmapViewMode, setRoadmapViewMode] = useState<RoadmapViewMode>("dependency");
   const {
     railCollapsed,
+    rightPanelWidth,
+    minimapVisible,
     preferencesHydrated,
     setRailCollapsed,
     setRailCollapsedTransient,
+    setRightPanelWidth,
+    setMinimapVisible,
   } = useShellPreferences();
   const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
+  const [isResizingRightPanel, setIsResizingRightPanel] = useState(false);
+  const resizeDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startWidth: number;
+  } | null>(null);
   const [focusMode, setFocusMode] = useState(INITIAL_FOCUS_MODE_STATE);
   const focusButton = useRef<HTMLButtonElement>(null);
   const [panelState, setPanelState] = useState<ContextPanelState>(
@@ -528,6 +553,81 @@ export function DepthShell({
     [],
   );
 
+  const handleToggleMinimap = useCallback(() => {
+    setMinimapVisible((prev) => !prev);
+  }, [setMinimapVisible]);
+
+  const handleRightPanelResizePointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      resizeDragRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startWidth: rightPanelWidth,
+      };
+      setIsResizingRightPanel(true);
+    },
+    [rightPanelWidth],
+  );
+
+  const handleRightPanelResizePointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      const drag = resizeDragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) {
+        return;
+      }
+      const nextWidth = clampRightPanelWidth(
+        drag.startWidth + (drag.startX - event.clientX),
+      );
+      setRightPanelWidth(nextWidth, { persist: false });
+    },
+    [setRightPanelWidth],
+  );
+
+  const handleRightPanelResizePointerEnd = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      const drag = resizeDragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) {
+        return;
+      }
+      const finalWidth = clampRightPanelWidth(
+        drag.startWidth + (drag.startX - event.clientX),
+      );
+      resizeDragRef.current = null;
+      setIsResizingRightPanel(false);
+      setRightPanelWidth(finalWidth, { persist: true });
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    },
+    [setRightPanelWidth],
+  );
+
+  const handleRightPanelResizeKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      const nextWidth = computeNextRightPanelWidth(
+        rightPanelWidth,
+        event.key,
+        event.shiftKey,
+      );
+      if (nextWidth === null) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      setRightPanelWidth(nextWidth, { persist: true });
+    },
+    [rightPanelWidth, setRightPanelWidth],
+  );
+
+  const handleRightPanelResizeDoubleClick = useCallback(() => {
+    setRightPanelWidth(DEFAULT_RIGHT_PANEL_WIDTH, { persist: true });
+  }, [setRightPanelWidth]);
+
   const handleFocusSubtopicTriggerRestored = useCallback(() => {
     setPendingTopicPanelFocusSubtopicId(null);
   }, []);
@@ -843,11 +943,15 @@ export function DepthShell({
               selectedSubtopicId={selectedSubtopicId}
               expandedTopicIds={expandedTopicIds}
               isModalOpen={commandPalette.open}
+              minimapVisible={minimapVisible}
+              isFocusModeActive={focusMode.active}
               viewportPersistence={viewportPersistence}
               onSelectTopic={handleSelectTopic}
               onSelectSubtopic={handleSelectSubtopic}
               onClearSelection={handleClearSelection}
               onToggleExpandTopic={handleToggleExpandTopic}
+              onToggleMinimap={handleToggleMinimap}
+              onToggleFocusMode={handleToggleFocus}
             />
           ) : (
             <PracticeCurriculumView
@@ -862,14 +966,51 @@ export function DepthShell({
           )}
         </main>
 
+        {!focusMode.active && !rightPanelCollapsed && (
+          <div
+            role="separator"
+            tabIndex={0}
+            aria-orientation="vertical"
+            aria-label="Resize right panel"
+            aria-valuemin={MIN_RIGHT_PANEL_WIDTH}
+            aria-valuemax={MAX_RIGHT_PANEL_WIDTH}
+            aria-valuenow={rightPanelWidth}
+            aria-valuetext={`${rightPanelWidth} pixels`}
+            data-testid="right-panel-resize-handle"
+            data-resizing={isResizingRightPanel ? "true" : "false"}
+            title="Drag or use Left/Right arrows to resize right panel (320–480px). Double-click to reset."
+            onPointerDown={handleRightPanelResizePointerDown}
+            onPointerMove={handleRightPanelResizePointerMove}
+            onPointerUp={handleRightPanelResizePointerEnd}
+            onPointerCancel={handleRightPanelResizePointerEnd}
+            onKeyDown={handleRightPanelResizeKeyDown}
+            onDoubleClick={handleRightPanelResizeDoubleClick}
+            className="group relative z-30 -ml-1 flex w-2 shrink-0 cursor-col-resize touch-none select-none items-center justify-center focus-visible:outline-none"
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "h-full w-0.5 transition-colors duration-[180ms] ease-out motion-reduce:transition-none",
+                isResizingRightPanel
+                  ? "bg-accent"
+                  : "bg-transparent group-hover:bg-accent/70 group-focus-visible:bg-accent",
+              )}
+            />
+          </div>
+        )}
+
         <aside
           hidden={focusMode.active}
           data-testid="context-panel-aside"
           data-collapsed={rightPanelCollapsed ? "true" : "false"}
+          data-panel-width={rightPanelWidth}
+          data-resizing={isResizingRightPanel ? "true" : "false"}
           aria-label="Context panel"
+          style={{ width: rightPanelCollapsed ? 56 : rightPanelWidth }}
           className={cn(
-            "shrink-0 overflow-hidden border-l border-border bg-sidebar transition-[width] duration-200 ease-out motion-reduce:transition-none",
-            rightPanelCollapsed ? "w-14" : "w-[360px]",
+            "shrink-0 overflow-hidden border-l border-border bg-sidebar",
+            !isResizingRightPanel &&
+              "transition-[width] duration-200 ease-out motion-reduce:transition-none",
           )}
         >
           {rightPanelCollapsed ? (

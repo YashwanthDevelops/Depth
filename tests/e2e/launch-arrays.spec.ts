@@ -60,12 +60,20 @@ test.describe("Depth launch and Arrays topic interaction", () => {
     await page.getByRole("button", { name: "Collapse navigation rail" }).click();
     await expect(page.getByRole("button", { name: "Expand navigation rail" })).toBeVisible();
 
-    // Verify real Arrays node renders compact overview first, then reveals detail fraction, percentage & bar when centered
+    // Verify real Arrays node opens at readable detail scale, switches to labeled progress ring on Fit, and returns on Locate
     const arraysNode = page.getByTestId("topic-node-topic-1");
     await expect(arraysNode).toBeVisible();
+    await expect(arraysNode).toHaveAttribute("data-zoom-scale", "detail");
     await expect(arraysNode.getByTestId("topic-next-badge-topic-1")).toHaveText("Next");
     await expect(arraysNode).toContainText("Arrays");
+    await expect(arraysNode).toContainText("0/12");
+    await expect(arraysNode).toContainText("0%");
+    await expect(arraysNode.getByRole("progressbar")).toBeVisible();
+
+    await page.getByTestId("roadmap-fit-view").click();
+    await expect(arraysNode).toHaveAttribute("data-zoom-scale", "overview");
     await expect(arraysNode.locator("svg circle")).toHaveCount(1);
+    await expect(arraysNode.getByTestId("topic-overview-progress-topic-1")).toHaveText("0%");
 
     await page.getByTestId("roadmap-center-current").click();
     await expect(arraysNode).toHaveAttribute("data-zoom-scale", "detail");

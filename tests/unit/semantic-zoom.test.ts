@@ -16,15 +16,18 @@ import {
 import {
   areViewportsEqual,
   clampRoadmapZoom,
+  computeInitialFocusViewport,
   computePannedViewport,
   computeSteppedZoom,
   deriveNodeVisualState,
   DETAIL_FOCUS_ZOOM,
   formatZoomPercent,
   getSemanticZoomScale,
+  INITIAL_FOCUS_MIN_ZOOM,
   MAX_ROADMAP_ZOOM,
   MIN_ROADMAP_ZOOM,
   resolveCurrentTopicTargetNode,
+  resolveEffectiveExpandedTopicIds,
   SEMANTIC_ZOOM_DETAIL_THRESHOLD,
 } from "@/lib/roadmap/semantic-zoom";
 
@@ -251,5 +254,125 @@ describe("semantic zoom scale and navigation math", () => {
     expect(
       areViewportsEqual({ x: -120, y: 40, zoom: 0.95 }, { x: -125, y: 40, zoom: 0.95 }),
     ).toBe(false);
+  });
+
+  it("frames the recommended topic and direct neighbors at readable detail scale on first visit", async () => {
+    const curriculum = loadPracticeCurriculum();
+    const studyPath = buildStudyPath(curriculum);
+    const recommended = getNextRecommendedStudyTarget(studyPath);
+
+    const depLayout = await layoutDependencyRoadmap(
+      curriculum.topics,
+      PREREQUISITE_EDGES,
+      recommended?.topicId,
+    );
+    const studyLayout = layoutStudyPathRoadmap(
+      studyPath,
+      recommended?.stepId,
+      curriculum.topics,
+    );
+
+    const depTarget = resolveCurrentTopicTargetNode(depLayout.nodes, {
+      viewMode: "dependency",
+      selectedTopicId: null,
+      recommendedTopicId: recommended?.topicId ?? null,
+      recommendedStepId: recommended?.stepId ?? null,
+    });
+    expect(depTarget).not.toBeNull();
+
+    const desktopCanvas = { width: 864, height: 668 };
+    const depViewport = computeInitialFocusViewport({
+      nodes: depLayout.nodes,
+      edges: depLayout.edges,
+      target: depTarget,
+      viewMode: "dependency",
+      canvasSize: desktopCanvas,
+    });
+
+    expect(depViewport).not.toBeNull();
+    expect(depViewport!.zoom).toBeGreaterThanOrEqual(INITIAL_FOCUS_MIN_ZOOM);
+    expect(depViewport!.zoom).toBeGreaterThanOrEqual(SEMANTIC_ZOOM_DETAIL_THRESHOLD);
+    expect(depViewport!.zoom).toBeLessThanOrEqual(DETAIL_FOCUS_ZOOM);
+    expect(getSemanticZoomScale(depViewport!.zoom)).toBe("detail");
+
+    // Recommended topic (Arrays) must sit cleanly inside the canvas bounds
+    const arraysLeft = depTarget!.x * depViewport!.zoom + depViewport!.x;
+    const arraysRight = (depTarget!.x + depTarget!.width) * depViewport!.zoom + depViewport!.x;
+    const arraysTop = depTarget!.y * depViewport!.zoom + depViewport!.y;
+    const arraysBottom = (depTarget!.y + depTarget!.height) * depViewport!.zoom + depViewport!.y;
+    expect(arraysLeft).toBeGreaterThanOrEqual(16);
+    expect(arraysRight).toBeLessThanOrEqual(desktopCanvas.width - 16);
+    expect(arraysTop).toBeGreaterThanOrEqual(16);
+    expect(arraysBottom).toBeLessThanOrEqual(desktopCanvas.height - 16);
+
+    // At least one direct neighbor of Arrays is also visible in the initial viewport
+    const directNeighborIds = new Set(
+      depLayout.edges
+        .filter((e) => e.source === depTarget!.id || e.target === depTarget!.id)
+        .map((e) => (e.source === depTarget!.id ? e.target : e.source)),
+    );
+    const visibleNeighbors = depLayout.nodes.filter((node) => {
+      if (!directNeighborIds.has(node.id)) return false;
+      const w = node.initialWidth ?? TOPIC_NODE_WIDTH;
+      const h = node.initialHeight ?? TOPIC_NODE_HEIGHT;
+      const left = node.position.x * depViewport!.zoom + depViewport!.x;
+      const right = (node.position.x + w) * depViewport!.zoom + depViewport!.x;
+      const top = node.position.y * depViewport!.zoom + depViewport!.y;
+      const bottom = (node.position.y + h) * depViewport!.zoom + depViewport!.y;
+      return (
+        right > 0 &&
+        left < desktopCanvas.width &&
+        bottom > 0 &&
+        top < desktopCanvas.height
+      );
+    });
+    expect(visibleNeighbors.length).toBeGreaterThan(0);
+
+    // Study path first-visit framing also starts at detail scale with Step 1 in view
+    const studyTarget = resolveCurrentTopicTargetNode(studyLayout.nodes, {
+      viewMode: "study-path",
+      selectedTopicId: null,
+      recommendedTopicId: recommended?.topicId ?? null,
+      recommendedStepId: recommended?.stepId ?? null,
+    });
+    const studyViewport = computeInitialFocusViewport({
+      nodes: studyLayout.nodes,
+      edges: studyLayout.edges,
+      target: studyTarget,
+      viewMode: "study-path",
+      canvasSize: desktopCanvas,
+    });
+    expect(studyViewport).not.toBeNull();
+    expect(getSemanticZoomScale(studyViewport!.zoom)).toBe("detail");
+    const step1Left = studyTarget!.x * studyViewport!.zoom + studyViewport!.x;
+    const step1Right = (studyTarget!.x + studyTarget!.width) * studyViewport!.zoom + studyViewport!.x;
+    expect(step1Left).toBeGreaterThanOrEqual(16);
+    expect(step1Right).toBeLessThanOrEqual(desktopCanvas.width - 16);
+
+    // Returns null when target or canvas size is missing
+    expect(
+      computeInitialFocusViewport({
+        nodes: depLayout.nodes,
+        edges: depLayout.edges,
+        target: null,
+        viewMode: "dependency",
+        canvasSize: desktopCanvas,
+      }),
+    ).toBeNull();
+    expect(
+      computeInitialFocusViewport({
+        nodes: depLayout.nodes,
+        edges: depLayout.edges,
+        target: depTarget,
+        viewMode: "dependency",
+        canvasSize: { width: 0, height: 668 },
+      }),
+    ).toBeNull();
+  });
+
+  it("suppresses expanded children at overview scale and restores them at detail scale", () => {
+    const expanded = new Set(["topic-25"]);
+    expect([...resolveEffectiveExpandedTopicIds(expanded, "overview")]).toEqual([]);
+    expect([...resolveEffectiveExpandedTopicIds(expanded, "detail")]).toEqual(["topic-25"]);
   });
 });

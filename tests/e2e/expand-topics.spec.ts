@@ -256,10 +256,7 @@ test.describe("Reduce crowding during topic expansion (#21)", () => {
     await expect(recursionCard).toHaveAttribute("data-trace-state", "prerequisite");
     await page.locator("header").hover();
 
-    // 6. Zero DOM bounding-box overlap across all 6 regions and all 32 cards (25 topics + 7 DP subtopics)
-    await canvas.getByRole("button", { name: "Fit view" }).click();
-    await waitForReflowToSettle(page);
-
+    // 6. Zero DOM bounding-box overlap across all 6 regions and all 32 cards (25 topics + 7 DP subtopics) at detail scale
     const regionBoxes = await readRenderedBoxes(page, '[data-testid^="roadmap-region-"]');
     expect(regionBoxes).toHaveLength(6);
     for (let i = 0; i < regionBoxes.length; i += 1) {
@@ -278,6 +275,13 @@ test.describe("Reduce crowding during topic expansion (#21)", () => {
         expect(boxesOverlap(cardBoxes[i], cardBoxes[j])).toBe(false);
       }
     }
+
+    // Fit view moves to overview scale, temporarily suppressing DP children while keeping zero topic overlap
+    await canvas.getByRole("button", { name: "Fit view" }).click();
+    await waitForReflowToSettle(page);
+    await expect(canvas).toHaveAttribute("data-zoom-scale", "overview");
+    await expect(canvas).toHaveAttribute("data-children-suppressed", "true");
+    await expect(canvas.locator('[data-testid^="subtopic-node-"]')).toHaveCount(0);
 
     // 7. Switch to Study path view: DP stays expanded as the single open branch; opening Step 6 folds DP
     const studyPathTab = canvas
