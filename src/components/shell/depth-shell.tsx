@@ -1224,6 +1224,7 @@ export function DepthShell({
 
       <CommandPalette
         open={commandPalette.open}
+        focusActive={focusMode.active}
         sessionId={commandPalette.sessionId}
         mode={commandPalette.mode}
         onModeChange={handleCommandPaletteModeChange}

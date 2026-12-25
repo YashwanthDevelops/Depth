@@ -296,6 +296,7 @@ test("reveals topic, question and Today destinations from focus mode and replays
   const searchFromFocus = async (query: string) => {
     await page.getByRole("button", { name: "Focus mode", exact: true }).click();
     await page.keyboard.press("Control+k");
+    await expect(page.getByTestId("palette-command-toggle-focus-mode")).toContainText("Exit focus mode");
     await input.fill(query);
     await input.press("Enter");
     await expect(input).toHaveCount(0);
@@ -311,6 +312,13 @@ test("reveals topic, question and Today destinations from focus mode and replays
   await expect(input).toHaveCount(0);
   await searchFromFocus("lc 485");
   await expect(page.getByTestId("question-row-lc-485")).toBeVisible();
+  await searchFromFocus("lc-485");
+  await page.keyboard.press("Control+k");
+  const recent = page.locator('[data-option-kind="recent"]');
+  await expect(recent).toHaveCount(3);
+  expect(await recent.nth(0).getAttribute("id")).not.toEqual(await recent.nth(1).getAttribute("id"));
+  await input.press("Escape");
+  await expect(input).toHaveCount(0);
   await searchFromFocus("go to today");
   await expect(page.getByTestId("today-panel")).toBeVisible();
 });

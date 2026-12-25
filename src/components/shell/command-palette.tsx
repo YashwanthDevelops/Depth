@@ -46,6 +46,7 @@ import { cn } from "@/lib/utils";
 interface CommandPaletteProps {
   open: boolean;
   sessionId: number;
+  focusActive: boolean;
   mode: CommandPaletteMode;
   onModeChange: (mode: CommandPaletteMode) => void;
   questions: readonly PracticeQuestion[];
@@ -56,6 +57,19 @@ interface CommandPaletteProps {
   onExecuteCommand: (actionId: CommandPaletteActionId) => void;
   onClose: () => void;
 }
+
+const FOCUS_COMMANDS = DEFAULT_COMMAND_PALETTE_COMMANDS.map((command) => {
+  switch (command.id) {
+    case "toggle-focus-mode":
+      return { ...command, label: "Exit focus mode", description: "Restore the previous panel layout" };
+    case "toggle-left-rail":
+      return { ...command, label: "Show navigation rail", description: "Exit focus mode and reveal navigation" };
+    case "toggle-right-panel":
+      return { ...command, label: "Show right panel", description: "Exit focus mode and reveal Today or the current selection" };
+    default:
+      return command;
+  }
+});
 
 const LISTBOX_ID = "command-palette-listbox";
 
@@ -81,22 +95,14 @@ function CommandIcon({ actionId }: { actionId: CommandPaletteActionId }) {
   }
 }
 
-interface CommandPaletteDialogContentProps {
+interface CommandPaletteDialogContentProps extends Omit<CommandPaletteProps, "open" | "sessionId"> {
   recent: string[];
   remember: (query: string) => void;
-  mode: CommandPaletteMode;
-  onModeChange: (mode: CommandPaletteMode) => void;
-  questions: readonly PracticeQuestion[];
-  questionProgressById: ReadonlyMap<string, QuestionProgress>;
-  topicById: ReadonlyMap<string, TopicDetail>;
-  onSelectTopic: (id: string) => void;
-  onSelectQuestion: (question: PracticeQuestion) => void;
-  onExecuteCommand: (actionId: CommandPaletteActionId) => void;
-  onClose: () => void;
 }
 
 function CommandPaletteDialogContent({
   mode,
+  focusActive,
   onModeChange,
   questions,
   questionProgressById,
@@ -121,16 +127,16 @@ function CommandPaletteDialogContent({
         mode,
         query,
         questions,
-        commands: DEFAULT_COMMAND_PALETTE_COMMANDS,
+        commands: focusActive ? FOCUS_COMMANDS : DEFAULT_COMMAND_PALETTE_COMMANDS,
       });
       if (!query.trim()) {
-        result.items.unshift(...recent.map((title) => ({
-          kind: "recent" as const, key: `recent:${title}`, title,
+        result.items.unshift(...recent.map((title, index) => ({
+          kind: "recent" as const, key: `recent:${index}`, title,
         })));
       }
       return result;
     },
-    [mode, query, questions, recent],
+    [focusActive, mode, query, questions, recent],
   );
 
   const clampedActiveIndex =
@@ -666,6 +672,7 @@ export function CommandPalette({
   open,
   sessionId,
   mode,
+  focusActive,
   onModeChange,
   questions,
   questionProgressById,
@@ -684,6 +691,7 @@ export function CommandPalette({
         <CommandPaletteDialogContent
           key={sessionId}
           mode={mode}
+          focusActive={focusActive}
           onModeChange={onModeChange}
           questions={questions}
           questionProgressById={questionProgressById}
