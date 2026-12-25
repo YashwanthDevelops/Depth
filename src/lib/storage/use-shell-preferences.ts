@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getDepthRepository } from "@/lib/storage/repository";
 import {
-  clampRightPanelWidth,
-  createShellPreferences,
-  DEFAULT_SHELL_PREFERENCES,
+  createShellPreferencesController,
+  type ShellPreferencesController,
+  type ShellPreferencesSnapshot,
 } from "@/lib/storage/shell-preferences";
 
 export interface ShellPreferencesPersistence {
@@ -23,131 +23,72 @@ export interface ShellPreferencesPersistence {
 }
 
 export function useShellPreferences(): ShellPreferencesPersistence {
-  const [railCollapsed, setRailCollapsedState] = useState<boolean>(
-    !DEFAULT_SHELL_PREFERENCES.railExpanded,
-  );
-  const [rightPanelWidth, setRightPanelWidthState] = useState<number>(
-    DEFAULT_SHELL_PREFERENCES.rightPanelWidth,
-  );
-  const [minimapVisible, setMinimapVisibleState] = useState<boolean>(
-    DEFAULT_SHELL_PREFERENCES.minimapVisible,
-  );
-  const [preferencesHydrated, setPreferencesHydrated] = useState(false);
-
-  const railCollapsedRef = useRef(railCollapsed);
-  const rightPanelWidthRef = useRef(rightPanelWidth);
-  const minimapVisibleRef = useRef(minimapVisible);
-
-  const userChangedRailRef = useRef(false);
-  const userChangedWidthRef = useRef(false);
-  const userChangedMinimapRef = useRef(false);
-
-  const persistCurrent = useCallback(() => {
-    const repository = getDepthRepository();
-    void repository
-      .saveShellPreferences(
-        createShellPreferences({
-          railExpanded: !railCollapsedRef.current,
-          rightPanelWidth: rightPanelWidthRef.current,
-          minimapVisible: minimapVisibleRef.current,
-        }),
-      )
-      .catch(() => {
-        // Non-fatal: the active session still reflects the chosen shell state.
-      });
+  const controllerRef = useRef<ShellPreferencesController | null>(null);
+  const getController = useCallback(() => {
+    controllerRef.current ??= createShellPreferencesController(getDepthRepository());
+    return controllerRef.current;
   }, []);
+
+  const [snapshot, setSnapshot] = useState<ShellPreferencesSnapshot>(() =>
+    getController().getSnapshot(),
+  );
 
   useEffect(() => {
     let cancelled = false;
-    const repository = getDepthRepository();
-
-    void repository
-      .getShellPreferences()
-      .then((saved) => {
-        if (cancelled || !saved) {
-          return;
-        }
-        if (!userChangedRailRef.current) {
-          const nextCollapsed = !saved.railExpanded;
-          railCollapsedRef.current = nextCollapsed;
-          setRailCollapsedState(nextCollapsed);
-        }
-        if (!userChangedWidthRef.current) {
-          const nextWidth = clampRightPanelWidth(saved.rightPanelWidth);
-          rightPanelWidthRef.current = nextWidth;
-          setRightPanelWidthState(nextWidth);
-        }
-        if (!userChangedMinimapRef.current) {
-          minimapVisibleRef.current = saved.minimapVisible;
-          setMinimapVisibleState(saved.minimapVisible);
-        }
-      })
-      .catch(() => {
-        // Keep defaults if preferences cannot be read.
-      })
-      .finally(() => {
+    void getController()
+      .hydrate()
+      .then((nextSnapshot) => {
         if (!cancelled) {
-          setPreferencesHydrated(true);
+          setSnapshot(nextSnapshot);
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [getController]);
 
   const setRailCollapsed = useCallback(
     (next: boolean | ((previous: boolean) => boolean)) => {
-      userChangedRailRef.current = true;
-      const resolved =
-        typeof next === "function" ? next(railCollapsedRef.current) : next;
-      railCollapsedRef.current = resolved;
-      setRailCollapsedState(resolved);
-      persistCurrent();
+      const nextSnapshot = getController().setRailExpanded((previousExpanded) => {
+        const nextCollapsed =
+          typeof next === "function" ? next(!previousExpanded) : next;
+        return !nextCollapsed;
+      });
+      setSnapshot(nextSnapshot);
     },
-    [persistCurrent],
+    [getController],
   );
 
-  const setRailCollapsedTransient = useCallback((collapsed: boolean) => {
-    railCollapsedRef.current = collapsed;
-    setRailCollapsedState(collapsed);
-  }, []);
+  const setRailCollapsedTransient = useCallback(
+    (collapsed: boolean) => {
+      setSnapshot(getController().setRailExpandedTransient(!collapsed));
+    },
+    [getController],
+  );
 
   const setRightPanelWidth = useCallback(
     (
       next: number | ((previous: number) => number),
       options?: { persist?: boolean },
     ) => {
-      userChangedWidthRef.current = true;
-      const raw =
-        typeof next === "function" ? next(rightPanelWidthRef.current) : next;
-      const resolved = clampRightPanelWidth(raw);
-      rightPanelWidthRef.current = resolved;
-      setRightPanelWidthState(resolved);
-      if (options?.persist !== false) {
-        persistCurrent();
-      }
+      setSnapshot(getController().setRightPanelWidth(next, options));
     },
-    [persistCurrent],
+    [getController],
   );
 
   const setMinimapVisible = useCallback(
     (next: boolean | ((previous: boolean) => boolean)) => {
-      userChangedMinimapRef.current = true;
-      const resolved =
-        typeof next === "function" ? next(minimapVisibleRef.current) : next;
-      minimapVisibleRef.current = resolved;
-      setMinimapVisibleState(resolved);
-      persistCurrent();
+      setSnapshot(getController().setMinimapVisible(next));
     },
-    [persistCurrent],
+    [getController],
   );
 
   return {
-    railCollapsed,
-    rightPanelWidth,
-    minimapVisible,
-    preferencesHydrated,
+    railCollapsed: !snapshot.railExpanded,
+    rightPanelWidth: snapshot.rightPanelWidth,
+    minimapVisible: snapshot.minimapVisible,
+    preferencesHydrated: snapshot.hydrated,
     setRailCollapsed,
     setRailCollapsedTransient,
     setRightPanelWidth,

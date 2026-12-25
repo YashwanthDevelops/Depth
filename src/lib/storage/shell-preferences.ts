@@ -104,3 +104,144 @@ export function createShellPreferences(
     updatedAt: nowIso,
   };
 }
+
+export interface ShellPreferencesSnapshot {
+  railExpanded: boolean;
+  rightPanelWidth: number;
+  minimapVisible: boolean;
+  hydrated: boolean;
+}
+
+export interface ShellPreferencesRepositoryPort {
+  getShellPreferences(): Promise<ShellPreferences | null>;
+  saveShellPreferences(preferences: ShellPreferences): Promise<void>;
+}
+
+export interface ShellPreferencesController {
+  getSnapshot(): ShellPreferencesSnapshot;
+  hydrate(): Promise<ShellPreferencesSnapshot>;
+  setRailExpanded(
+    next: boolean | ((previous: boolean) => boolean),
+  ): ShellPreferencesSnapshot;
+  setRailExpandedTransient(expanded: boolean): ShellPreferencesSnapshot;
+  setRightPanelWidth(
+    next: number | ((previous: number) => number),
+    options?: { persist?: boolean },
+  ): ShellPreferencesSnapshot;
+  setMinimapVisible(
+    next: boolean | ((previous: boolean) => boolean),
+  ): ShellPreferencesSnapshot;
+}
+
+export function createShellPreferencesController(
+  repository: ShellPreferencesRepositoryPort,
+): ShellPreferencesController {
+  let state: ShellPreferencesSnapshot = {
+    railExpanded: DEFAULT_SHELL_PREFERENCES.railExpanded,
+    rightPanelWidth: DEFAULT_SHELL_PREFERENCES.rightPanelWidth,
+    minimapVisible: DEFAULT_SHELL_PREFERENCES.minimapVisible,
+    hydrated: false,
+  };
+
+  let userChangedRail = false;
+  let userChangedWidth = false;
+  let userChangedMinimap = false;
+  let pendingPersist = false;
+  let hydratePromise: Promise<ShellPreferencesSnapshot> | null = null;
+
+  const getSnapshot = (): ShellPreferencesSnapshot => ({ ...state });
+
+  const persistCurrent = () => {
+    void repository
+      .saveShellPreferences(
+        createShellPreferences({
+          railExpanded: state.railExpanded,
+          rightPanelWidth: state.rightPanelWidth,
+          minimapVisible: state.minimapVisible,
+        }),
+      )
+      .catch(() => {
+        // Non-fatal: the active session still reflects the chosen shell state.
+      });
+  };
+
+  const commitChange = (persist: boolean) => {
+    if (!persist) {
+      return;
+    }
+    if (state.hydrated) {
+      persistCurrent();
+    } else {
+      pendingPersist = true;
+    }
+  };
+
+  return {
+    getSnapshot,
+
+    hydrate() {
+      if (!hydratePromise) {
+        hydratePromise = (async () => {
+          try {
+            const saved = await repository.getShellPreferences();
+            if (saved) {
+              state = {
+                ...state,
+                railExpanded: userChangedRail ? state.railExpanded : saved.railExpanded,
+                rightPanelWidth: userChangedWidth
+                  ? state.rightPanelWidth
+                  : clampRightPanelWidth(saved.rightPanelWidth),
+                minimapVisible: userChangedMinimap
+                  ? state.minimapVisible
+                  : saved.minimapVisible,
+              };
+            }
+          } catch {
+            // Keep defaults and any user changes if preferences cannot be read.
+          }
+
+          state = { ...state, hydrated: true };
+          if (pendingPersist) {
+            pendingPersist = false;
+            persistCurrent();
+          }
+          return getSnapshot();
+        })();
+      }
+      return hydratePromise;
+    },
+
+    setRailExpanded(next) {
+      userChangedRail = true;
+      const resolved =
+        typeof next === "function" ? next(state.railExpanded) : next;
+      state = { ...state, railExpanded: resolved };
+      commitChange(true);
+      return getSnapshot();
+    },
+
+    setRailExpandedTransient(expanded) {
+      state = { ...state, railExpanded: expanded };
+      return getSnapshot();
+    },
+
+    setRightPanelWidth(next, options) {
+      userChangedWidth = true;
+      const raw =
+        typeof next === "function" ? next(state.rightPanelWidth) : next;
+      const resolved = clampRightPanelWidth(raw);
+      state = { ...state, rightPanelWidth: resolved };
+      commitChange(options?.persist !== false);
+      return getSnapshot();
+    },
+
+    setMinimapVisible(next) {
+      userChangedMinimap = true;
+      const resolved =
+        typeof next === "function" ? next(state.minimapVisible) : next;
+      state = { ...state, minimapVisible: resolved };
+      commitChange(true);
+      return getSnapshot();
+    },
+  };
+}

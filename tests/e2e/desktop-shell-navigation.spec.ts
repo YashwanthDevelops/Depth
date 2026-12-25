@@ -160,4 +160,81 @@ test.describe("Desktop navigation and application shell", () => {
     await expect(page.getByTestId("today-panel")).toBeVisible();
     await expect(breadcrumbs).toHaveText("All Problems");
   });
+
+  test("preserves saved rail and panel width when another shell preference changes before IndexedDB hydration finishes", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+
+    const shell = page.getByTestId("depth-shell");
+    const rail = page.getByTestId("primary-nav-rail");
+    const panel = page.getByTestId("context-panel-aside");
+    const handle = page.getByTestId("right-panel-resize-handle");
+    const canvas = page.getByTestId("roadmap-canvas");
+
+    await expect(shell).toHaveAttribute("data-preferences-hydrated", "true");
+    await expect(canvas).toHaveAttribute("data-viewport-hydrated", "true");
+
+    // Persist expanded rail (208px) and custom panel width (440px), leaving minimap off
+    await page.getByTestId("toggle-left-rail").click();
+    await expect(rail).toHaveAttribute("data-collapsed", "false");
+    await handle.focus();
+    await page.keyboard.press("End"); // 480
+    await page.keyboard.press("Shift+ArrowRight"); // 448
+    await expect(panel).toHaveAttribute("data-panel-width", "448");
+
+    // Delay the next reload's shell-preferences IndexedDB read so a user click lands before hydration completes
+    await page.addInitScript(() => {
+      if (window.sessionStorage.getItem("delay-shell-prefs-once") !== "1") {
+        return;
+      }
+      window.sessionStorage.removeItem("delay-shell-prefs-once");
+      const originalGet = IDBObjectStore.prototype.get;
+      IDBObjectStore.prototype.get = function (...args) {
+        const request = originalGet.apply(this, args);
+        if (this.name === "preferences" && args[0] === "shell-preferences") {
+          let onsuccessHandler: ((this: IDBRequest, ev: Event) => unknown) | null = null;
+          Object.defineProperty(request, "onsuccess", {
+            configurable: true,
+            get() {
+              return onsuccessHandler;
+            },
+            set(fn) {
+              onsuccessHandler = fn;
+            },
+          });
+          request.addEventListener("success", (event) => {
+            window.setTimeout(() => {
+              onsuccessHandler?.call(request, event);
+            }, 350);
+          });
+        }
+        return request;
+      };
+    });
+
+    await page.evaluate(() => {
+      window.sessionStorage.setItem("delay-shell-prefs-once", "1");
+    });
+    await page.reload();
+
+    // Toggle minimap BEFORE shell-preferences hydration completes
+    await expect(shell).toHaveAttribute("data-preferences-hydrated", "false");
+    await page.getByTestId("roadmap-minimap-toggle").click();
+    await expect(canvas).toHaveAttribute("data-minimap-visible", "true");
+
+    // Wait for delayed hydration to merge and flush
+    await expect(shell).toHaveAttribute("data-preferences-hydrated", "true");
+    await expect(rail).toHaveAttribute("data-collapsed", "false");
+    await expect(panel).toHaveAttribute("data-panel-width", "448");
+    await expect(canvas).toHaveAttribute("data-minimap-visible", "true");
+
+    // Reload again cleanly and confirm untouched preferences were NOT clobbered in IndexedDB
+    await page.reload();
+    await expect(shell).toHaveAttribute("data-preferences-hydrated", "true");
+    await expect(rail).toHaveAttribute("data-collapsed", "false");
+    await expect(panel).toHaveAttribute("data-panel-width", "448");
+    await expect(canvas).toHaveAttribute("data-minimap-visible", "true");
+  });
 });
