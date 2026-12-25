@@ -11,8 +11,6 @@ import {
   CircleDashed,
   CircleDot,
   Clock,
-  Layers,
-  ListTree,
   RotateCcw,
   type LucideIcon,
 } from "lucide-react";
@@ -230,25 +228,57 @@ export function TopicNextBadge({
   );
 }
 
+export function getRoadmapCardStateClassName({
+  selected,
+  isTraceActive,
+  isDirectRelated,
+  isIndirectRelated,
+  isDimmed,
+  isDashedIdle = false,
+}: {
+  selected: boolean;
+  isTraceActive: boolean;
+  isDirectRelated: boolean;
+  isIndirectRelated: boolean;
+  isDimmed: boolean;
+  isDashedIdle?: boolean;
+}): string {
+  if (selected && !isDimmed) {
+    return "border-accent shadow-[0_0_0_1px_#7FA2D6,0_10px_24px_rgba(0,0,0,0.48)]";
+  }
+  if (isTraceActive) {
+    return "border-accent shadow-[0_0_0_1px_rgba(127,162,214,0.45),0_10px_24px_rgba(0,0,0,0.48)]";
+  }
+  if (isDirectRelated) {
+    return "border-accent/70 shadow-[0_0_0_1px_rgba(127,162,214,0.28),0_8px_20px_rgba(0,0,0,0.42)]";
+  }
+  if (isIndirectRelated) {
+    return "border-[#4B586E] shadow-[0_0_0_1px_rgba(146,156,171,0.18),0_8px_18px_rgba(0,0,0,0.38)]";
+  }
+  if (isDimmed) {
+    return selected
+      ? "border-dashed border-accent/45 opacity-45"
+      : "border-border/70 opacity-35";
+  }
+  if (isDashedIdle) {
+    return "border-dashed border-[#3A4556] hover:border-accent/60 hover:bg-surface-elevated";
+  }
+  return "border-border hover:border-[#3A4556] hover:bg-surface-elevated";
+}
+
 export function BranchExpandToggle({
   testId,
   anchorNodeId,
   ariaLabel,
   isExpanded,
-  hasInternalStudyPath,
   subtopicCount,
-  compact = false,
-  iconOnly = false,
   onToggle,
 }: {
   testId: string;
   anchorNodeId: string;
   ariaLabel: string;
   isExpanded: boolean;
-  hasInternalStudyPath: boolean;
   subtopicCount: number;
-  compact?: boolean;
-  iconOnly?: boolean;
   onToggle: () => void;
 }) {
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
@@ -262,33 +292,6 @@ export function BranchExpandToggle({
     }
   };
 
-  if (iconOnly) {
-    return (
-      <button
-        type="button"
-        data-testid={testId}
-        data-expand-toggle-for={anchorNodeId}
-        aria-expanded={isExpanded}
-        aria-label={ariaLabel}
-        title={isExpanded ? "Collapse subtopics" : `Expand ${subtopicCount} ${subtopicCount === 1 ? "subtopic" : "subtopics"}`}
-        onClick={handleClick}
-        onKeyDown={handleKeyDown}
-        className={cn(
-          "nodrag nopan flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-control border transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.96] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
-          isExpanded
-            ? "border-accent/60 bg-accent/15 text-ink-primary hover:border-accent"
-            : "border-transparent text-ink-secondary hover:border-border hover:bg-surface-elevated hover:text-ink-primary",
-        )}
-      >
-        {isExpanded ? (
-          <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-        ) : (
-          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-        )}
-      </button>
-    );
-  }
-
   return (
     <button
       type="button"
@@ -296,48 +299,24 @@ export function BranchExpandToggle({
       data-expand-toggle-for={anchorNodeId}
       aria-expanded={isExpanded}
       aria-label={ariaLabel}
+      title={
+        isExpanded
+          ? "Collapse subtopics"
+          : `Expand ${subtopicCount} ${subtopicCount === 1 ? "subtopic" : "subtopics"}`
+      }
       onClick={handleClick}
       onKeyDown={handleKeyDown}
       className={cn(
-        "nodrag nopan flex w-full cursor-pointer items-center justify-between rounded-control border px-3 font-medium transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
-        compact ? "h-8 text-xs" : "h-8 text-[11px]",
+        "nodrag nopan flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-control border transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.96] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
         isExpanded
           ? "border-accent/60 bg-accent/15 text-ink-primary hover:border-accent"
-          : "border-border bg-sidebar text-ink-secondary hover:border-[#364152] hover:bg-surface-elevated hover:text-ink-primary",
+          : "border-transparent text-ink-secondary hover:border-border hover:bg-surface-elevated hover:text-ink-primary",
       )}
     >
-      <span className="inline-flex items-center gap-1.5 truncate">
-        {hasInternalStudyPath ? (
-          <ListTree className="h-3.5 w-3.5 shrink-0 text-ink-secondary" aria-hidden="true" />
-        ) : (
-          <Layers className="h-3.5 w-3.5 shrink-0 text-ink-secondary" aria-hidden="true" />
-        )}
-        <span className="truncate">
-          {compact ? (
-            isExpanded ? (
-              "Collapse"
-            ) : (
-              "Expand"
-            )
-          ) : isExpanded ? (
-            hasInternalStudyPath ? (
-              "Collapse path"
-            ) : (
-              "Collapse subtopic"
-            )
-          ) : hasInternalStudyPath ? (
-            <>
-              Explore path <span className="font-mono">({subtopicCount})</span>
-            </>
-          ) : (
-            "Inspect subtopic"
-          )}
-        </span>
-      </span>
       {isExpanded ? (
-        <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
       ) : (
-        <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
       )}
     </button>
   );
@@ -519,13 +498,12 @@ export function RoadmapProgressBars({
 }) {
   const coveragePct = visualState.coverageRatio * 100;
   const independentPct = visualState.independentRatio * 100;
+  const isTopic = variant === "topic";
   const isCompleted = visualState.status === "covered" || visualState.status === "mastered";
 
-  if (variant === "topic") {
-    const percent = formatCoveragePercent(attemptedCount, totalCount);
-
-    return (
-      <div data-testid={testId} className="space-y-1.5">
+  return (
+    <div data-testid={testId} className={isTopic ? "space-y-1.5" : "space-y-1"}>
+      {isTopic ? (
         <div className="flex items-center justify-between gap-2 font-mono text-[11px] leading-none">
           <span className="text-ink-secondary">
             {attemptedCount}/{totalCount}
@@ -537,38 +515,10 @@ export function RoadmapProgressBars({
             )}
           >
             {isCompleted && <Check className="h-3 w-3 shrink-0" aria-hidden="true" />}
-            <span>{percent}%</span>
+            <span>{formatCoveragePercent(attemptedCount, totalCount)}%</span>
           </span>
         </div>
-        <div
-          role="progressbar"
-          aria-label={`Progress: ${attemptedCount} of ${totalCount} covered, ${independentCount} of ${totalCount} independent`}
-          aria-valuemin={0}
-          aria-valuemax={totalCount}
-          aria-valuenow={attemptedCount}
-          className="relative h-1 w-full overflow-hidden rounded-full bg-border"
-        >
-          <div
-            className={cn(
-              "absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-200 ease-out motion-reduce:transition-none",
-              isCompleted ? "bg-success" : "bg-accent",
-            )}
-            style={{ width: `${coveragePct}%` }}
-          />
-          {!isCompleted && independentCount > 0 && (
-            <div
-              className="absolute inset-y-0 left-0 rounded-full bg-success transition-[width] duration-200 ease-out motion-reduce:transition-none"
-              style={{ width: `${independentPct}%` }}
-            />
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div data-testid={testId} className="space-y-1">
-      {!compact && (
+      ) : !compact ? (
         <div className="flex items-center justify-between font-mono text-[10px] text-ink-secondary">
           <span>
             Cov {attemptedCount}/{totalCount}
@@ -577,42 +527,34 @@ export function RoadmapProgressBars({
             Ind {independentCount}/{totalCount}
           </span>
         </div>
-      )}
+      ) : null}
+
       <div
         role="progressbar"
         aria-label={`Progress: ${attemptedCount} of ${totalCount} covered, ${independentCount} of ${totalCount} independent`}
         aria-valuemin={0}
         aria-valuemax={totalCount}
         aria-valuenow={attemptedCount}
-        className="relative h-1.5 w-full overflow-hidden rounded-full bg-border"
+        className={cn(
+          "relative w-full overflow-hidden rounded-full bg-border",
+          isTopic ? "h-1" : "h-1.5",
+        )}
       >
         <div
-          className="absolute inset-y-0 left-0 rounded-full bg-accent transition-[width] duration-200 motion-reduce:transition-none"
+          className={cn(
+            "absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-200 ease-out motion-reduce:transition-none",
+            isTopic && isCompleted ? "bg-success" : "bg-accent",
+          )}
           style={{ width: `${coveragePct}%` }}
         />
-        <div
-          className="absolute inset-y-0 left-0 rounded-full bg-success transition-[width] duration-200 motion-reduce:transition-none"
-          style={{ width: `${independentPct}%` }}
-        />
+        {(!isTopic || !isCompleted) && independentCount > 0 && (
+          <div
+            className="absolute inset-y-0 left-0 rounded-full bg-success transition-[width] duration-200 ease-out motion-reduce:transition-none"
+            style={{ width: `${independentPct}%` }}
+          />
+        )}
       </div>
     </div>
-  );
-}
-
-export function RecommendedNextCue({ practiceNumber }: { practiceNumber?: number }) {
-  return (
-    <p className="mt-0.5 inline-flex max-w-full items-center gap-1 text-[11px] font-medium text-accent">
-      <ArrowRight className="h-3 w-3 shrink-0 text-accent" aria-hidden="true" />
-      <span className="truncate">
-        Recommended next
-        {practiceNumber !== undefined && (
-          <>
-            {" "}
-            · <span className="font-mono">#{practiceNumber}</span>
-          </>
-        )}
-      </span>
-    </p>
   );
 }
 

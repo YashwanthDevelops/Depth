@@ -13,6 +13,7 @@ import {
   BranchOutHandle,
   buildRoadmapNodeProgress,
   formatProgressRingAriaLabel,
+  getRoadmapCardStateClassName,
   getRoadmapHandleClassName,
   RoadmapNodeHalo,
   RoadmapProgressBars,
@@ -26,7 +27,6 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
     topic,
     isRecommended,
     isExpanded,
-    hasInternalStudyPath,
     traceState,
     prerequisiteDepth,
   } = data;
@@ -72,7 +72,7 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
       />
       <RoadmapNodeHalo
         isActive={isActiveHighlight}
-        isRecommended={isRecommended}
+        isRecommended={false}
         isDimmed={isDimmed}
       />
 
@@ -90,21 +90,13 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
         style={{ width: TOPIC_NODE_WIDTH, minHeight: TOPIC_NODE_HEIGHT }}
         className={cn(
           "relative flex cursor-pointer flex-col justify-between rounded-card border bg-surface px-3 py-2 text-left transition-[background-color,border-color,opacity,box-shadow] duration-200 ease-out motion-reduce:transition-none",
-          selected && !isDimmed
-            ? "border-accent shadow-[0_0_0_1px_#7FA2D6,0_10px_24px_rgba(0,0,0,0.48)]"
-            : isTraceActive
-              ? "border-accent shadow-[0_0_0_1px_rgba(127,162,214,0.45),0_10px_24px_rgba(0,0,0,0.48)]"
-              : isPrerequisite
-                ? prerequisiteDepth === "direct"
-                  ? "border-accent/70 shadow-[0_0_0_1px_rgba(127,162,214,0.28),0_8px_20px_rgba(0,0,0,0.42)]"
-                  : "border-[#4B586E] shadow-[0_0_0_1px_rgba(146,156,171,0.18),0_8px_18px_rgba(0,0,0,0.38)]"
-                : isDimmed
-                  ? selected
-                    ? "border-dashed border-accent/45 opacity-45"
-                    : "border-border/70 opacity-35"
-                  : isRecommended
-                    ? "border-accent/45 shadow-[0_0_18px_rgba(127,162,214,0.08)] hover:border-accent hover:bg-surface-elevated"
-                    : "border-border hover:border-[#3A4556] hover:bg-surface-elevated",
+          getRoadmapCardStateClassName({
+            selected: Boolean(selected),
+            isTraceActive,
+            isDirectRelated: isPrerequisite && prerequisiteDepth === "direct",
+            isIndirectRelated: isPrerequisite && prerequisiteDepth !== "direct",
+            isDimmed,
+          }),
         )}
       >
         <div className="absolute top-2 right-2 z-10">
@@ -113,9 +105,7 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
             anchorNodeId={topic.id}
             ariaLabel={`${isExpanded ? "Collapse" : "Expand"} ${topic.title} subtopics`}
             isExpanded={isExpanded}
-            hasInternalStudyPath={hasInternalStudyPath}
             subtopicCount={topic.subtopics.length}
-            iconOnly
             onToggle={() => onToggleExpandTopic(topic.id, topic.id)}
           />
         </div>
@@ -154,7 +144,7 @@ export function TopicNode({ data, selected }: NodeProps<TopicFlowNode>) {
                   className="mb-1 self-start"
                 />
               )}
-              <h2 className="text-[13px] leading-[1.25] font-semibold tracking-tight text-ink-primary">
+              <h2 className="text-[14px] leading-[1.2] font-semibold tracking-tight text-ink-primary">
                 {topic.title}
               </h2>
             </div>

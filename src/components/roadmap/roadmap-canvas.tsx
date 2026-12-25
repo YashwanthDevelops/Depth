@@ -583,55 +583,41 @@ export function RoadmapCanvas({
     }
 
     const highlighted = new Set<string>();
+    const activeParentIds = new Set<string>();
 
     if (viewMode === "dependency") {
+      activeParentIds.add(selectedTopicId);
       const trace = traceTopicPrerequisites(selectedTopicId, prerequisiteEdges);
       for (const id of trace.tracedEdgeIds) {
         highlighted.add(id);
       }
-      for (const edge of activeLayout.edges) {
-        const edgeKind = edge.data?.edgeKind;
-        if (edgeKind === "subtopic-branch" && edge.source === selectedTopicId) {
-          if (!selectedSubtopicId || edge.target === selectedSubtopicNodeId) {
-            highlighted.add(edge.id);
-          }
-        } else if (
-          edgeKind === "internal-study-path" &&
-          subtopicParentById.get(edge.source) === selectedTopicId
-        ) {
-          highlighted.add(edge.id);
-        }
-      }
-      return highlighted;
-    }
-
-    const activeStepIds = new Set<string>();
-    if (selectedStepId) {
-      activeStepIds.add(selectedStepId);
     } else {
-      for (const node of activeLayout.nodes) {
-        if (isStudyStepFlowNode(node) && node.data.step.topicId === selectedTopicId) {
-          activeStepIds.add(node.id);
+      if (selectedStepId) {
+        activeParentIds.add(selectedStepId);
+      } else {
+        for (const node of activeLayout.nodes) {
+          if (isStudyStepFlowNode(node) && node.data.step.topicId === selectedTopicId) {
+            activeParentIds.add(node.id);
+          }
         }
       }
-    }
-
-    for (const stepId of activeStepIds) {
-      const trace = traceStudyPathStep(stepId, studyPath.edges);
-      for (const id of trace.tracedEdgeIds) {
-        highlighted.add(id);
+      for (const stepId of activeParentIds) {
+        const trace = traceStudyPathStep(stepId, studyPath.edges);
+        for (const id of trace.tracedEdgeIds) {
+          highlighted.add(id);
+        }
       }
     }
 
     for (const edge of activeLayout.edges) {
       const edgeKind = edge.data?.edgeKind;
-      if (edgeKind === "subtopic-branch" && activeStepIds.has(edge.source)) {
+      if (edgeKind === "subtopic-branch" && activeParentIds.has(edge.source)) {
         if (!selectedSubtopicId || edge.target === selectedSubtopicNodeId) {
           highlighted.add(edge.id);
         }
       } else if (
         edgeKind === "internal-study-path" &&
-        activeStepIds.has(subtopicParentById.get(edge.source) ?? "")
+        activeParentIds.has(subtopicParentById.get(edge.source) ?? "")
       ) {
         highlighted.add(edge.id);
       }

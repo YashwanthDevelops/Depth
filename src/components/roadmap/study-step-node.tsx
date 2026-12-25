@@ -15,6 +15,7 @@ import {
   BranchOutHandle,
   buildRoadmapNodeProgress,
   formatProgressRingAriaLabel,
+  getRoadmapCardStateClassName,
   RoadmapNodeHalo,
   RoadmapNodeHandles,
   RoadmapProgressBars,
@@ -34,7 +35,6 @@ export function StudyStepNode({
     isRecommended,
     isExpanded,
     subtopicCount,
-    hasInternalStudyPath,
     traceState,
     dependencyLabels,
   } = data;
@@ -88,7 +88,7 @@ export function StudyStepNode({
       />
       <RoadmapNodeHalo
         isActive={isActiveHighlight}
-        isRecommended={isRecommended}
+        isRecommended={false}
         isDimmed={isDimmed}
       />
 
@@ -110,21 +110,14 @@ export function StudyStepNode({
         style={{ width: STUDY_STEP_NODE_WIDTH, minHeight: STUDY_STEP_NODE_HEIGHT }}
         className={cn(
           "relative flex cursor-pointer flex-col justify-between rounded-card border bg-surface px-3 py-2 text-left transition-[background-color,border-color,opacity,box-shadow] duration-200 ease-out motion-reduce:transition-none",
-          selected && !isDimmed
-            ? "border-accent shadow-[0_0_0_1px_#7FA2D6,0_10px_24px_rgba(0,0,0,0.48)]"
-            : isTraceActive
-              ? "border-accent shadow-[0_0_0_1px_rgba(127,162,214,0.45),0_10px_24px_rgba(0,0,0,0.48)]"
-              : isNeighbor
-                ? "border-accent/65 shadow-[0_0_0_1px_rgba(127,162,214,0.24),0_8px_20px_rgba(0,0,0,0.42)]"
-                : isDimmed
-                  ? selected
-                    ? "border-dashed border-accent/45 opacity-45"
-                    : "border-border/70 opacity-40"
-                  : isRecommended
-                    ? "border-accent/45 shadow-[0_0_18px_rgba(127,162,214,0.08)] hover:border-accent hover:bg-surface-elevated"
-                    : step.isReturnVisit
-                      ? "border-dashed border-[#3A4556] hover:border-accent/60 hover:bg-surface-elevated"
-                      : "border-border hover:border-[#3A4556] hover:bg-surface-elevated",
+          getRoadmapCardStateClassName({
+            selected: Boolean(selected),
+            isTraceActive,
+            isDirectRelated: isNeighbor,
+            isIndirectRelated: false,
+            isDimmed,
+            isDashedIdle: step.isReturnVisit,
+          }),
         )}
       >
         <div className="absolute top-2 right-2 z-10">
@@ -133,9 +126,7 @@ export function StudyStepNode({
             anchorNodeId={step.id}
             ariaLabel={`${isExpanded ? "Collapse" : "Expand"} ${stepDescriptor} subtopics`}
             isExpanded={isExpanded}
-            hasInternalStudyPath={hasInternalStudyPath}
             subtopicCount={subtopicCount}
-            iconOnly
             onToggle={() => onToggleExpandTopic(step.topicId, step.id)}
           />
         </div>
@@ -208,7 +199,7 @@ export function StudyStepNode({
                   <TopicNextBadge testId={`study-step-next-badge-${step.stepNumber}`} />
                 )}
               </div>
-              <h2 className="mt-1 text-[13px] leading-[1.25] font-semibold tracking-tight text-ink-primary">
+              <h2 className="mt-1 text-[14px] leading-[1.2] font-semibold tracking-tight text-ink-primary">
                 {step.topic.title}
               </h2>
             </div>
