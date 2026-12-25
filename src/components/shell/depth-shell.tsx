@@ -103,6 +103,19 @@ interface DepthShellProps {
   prerequisiteEdges: readonly PrerequisiteEdge[];
 }
 
+function RailTooltip({ id, label }: { id: string; label: string }) {
+  return (
+    <span
+      id={id}
+      role="tooltip"
+      data-testid={id}
+      className="pointer-events-none invisible absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-control border border-border bg-surface-elevated px-2.5 py-1 text-xs font-medium text-ink-primary opacity-0 shadow-md transition-[opacity,visibility] duration-[180ms] ease-out peer-hover:visible peer-hover:opacity-100 peer-focus-visible:visible peer-focus-visible:opacity-100 motion-reduce:transition-none"
+    >
+      {label}
+    </span>
+  );
+}
+
 const RAIL_ITEMS = [
   { id: "roadmap", label: "Roadmap", icon: GitBranch },
   { id: "today", label: "Today", icon: CalendarCheck },
@@ -122,7 +135,7 @@ export function DepthShell({
     railCollapsed,
     preferencesHydrated,
     setRailCollapsed,
-    restoreRailCollapsed,
+    setRailCollapsedTransient,
   } = useShellPreferences();
   const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
   const [focusMode, setFocusMode] = useState(INITIAL_FOCUS_MODE_STATE);
@@ -448,7 +461,7 @@ export function DepthShell({
     });
     setFocusMode(nextState);
     if (restored) {
-      restoreRailCollapsed(restored.railCollapsed);
+      setRailCollapsedTransient(restored.railCollapsed);
       commitRightPanelCollapsed(restored.rightPanelCollapsed);
     } else {
       setActiveView("roadmap");
@@ -458,7 +471,7 @@ export function DepthShell({
     focusMode,
     railCollapsed,
     rightPanelCollapsed,
-    restoreRailCollapsed,
+    setRailCollapsedTransient,
     commitRightPanelCollapsed,
   ]);
 
@@ -648,7 +661,7 @@ export function DepthShell({
                     </button>
                   ) : (
                     <span
-                      aria-current="page"
+                      aria-current={crumb.current ? "page" : undefined}
                       data-testid={`breadcrumb-${crumb.id}`}
                       className={cn(
                         "max-w-[220px] truncate px-1.5 py-1",
@@ -757,14 +770,10 @@ export function DepthShell({
                 )}
               </Button>
               {railCollapsed && (
-                <span
+                <RailTooltip
                   id="rail-tooltip-toggle"
-                  role="tooltip"
-                  data-testid="rail-tooltip-toggle"
-                  className="pointer-events-none invisible absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-control border border-border bg-surface-elevated px-2.5 py-1 text-xs font-medium text-ink-primary opacity-0 shadow-md transition-[opacity,visibility] duration-[180ms] ease-out peer-hover:visible peer-hover:opacity-100 peer-focus-visible:visible peer-focus-visible:opacity-100 motion-reduce:transition-none"
-                >
-                  Expand navigation
-                </span>
+                  label="Expand navigation"
+                />
               )}
             </div>
           </div>
@@ -812,14 +821,10 @@ export function DepthShell({
                     {!railCollapsed && <span className="truncate">{item.label}</span>}
                   </button>
                   {railCollapsed && (
-                    <span
+                    <RailTooltip
                       id={`rail-tooltip-${item.id}`}
-                      role="tooltip"
-                      data-testid={`rail-tooltip-${item.id}`}
-                      className="pointer-events-none invisible absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-control border border-border bg-surface-elevated px-2.5 py-1 text-xs font-medium text-ink-primary opacity-0 shadow-md transition-[opacity,visibility] duration-[180ms] ease-out peer-hover:visible peer-hover:opacity-100 peer-focus-visible:visible peer-focus-visible:opacity-100 motion-reduce:transition-none"
-                    >
-                      {item.label}
-                    </span>
+                      label={item.label}
+                    />
                   )}
                 </div>
               );

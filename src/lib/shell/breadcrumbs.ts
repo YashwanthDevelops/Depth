@@ -26,36 +26,17 @@ export function deriveShellBreadcrumbs({
   topicById,
 }: DeriveShellBreadcrumbsInput): readonly ShellBreadcrumbItem[] {
   const rootLabel = activeView === "roadmap" ? "Roadmap" : "All Problems";
+  const topic = panel.kind === "today" ? null : (topicById.get(panel.topicId) ?? null);
 
-  if (panel.kind === "today") {
-    return [{ id: "root", label: rootLabel, action: null, current: true }];
-  }
-
-  const topic = topicById.get(panel.topicId);
   if (!topic) {
     return [{ id: "root", label: rootLabel, action: null, current: true }];
   }
 
-  if (panel.kind === "topic") {
-    return [
-      {
-        id: "root",
-        label: rootLabel,
-        action: { kind: "clear-selection" },
-        current: false,
-      },
-      {
-        id: `topic-${topic.id}`,
-        label: topic.title,
-        action: null,
-        current: true,
-      },
-    ];
-  }
+  const subtopic =
+    panel.kind === "subtopic"
+      ? (topic.subtopics.find((candidate) => candidate.id === panel.subtopicId) ?? null)
+      : null;
 
-  const subtopic = topic.subtopics.find(
-    (candidate) => candidate.id === panel.subtopicId,
-  );
   if (!subtopic) {
     return [
       {

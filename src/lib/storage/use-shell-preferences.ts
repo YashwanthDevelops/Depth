@@ -11,7 +11,7 @@ export interface ShellPreferencesPersistence {
   railCollapsed: boolean;
   preferencesHydrated: boolean;
   setRailCollapsed: (next: boolean | ((previous: boolean) => boolean)) => void;
-  restoreRailCollapsed: (collapsed: boolean) => void;
+  setRailCollapsedTransient: (collapsed: boolean) => void;
 }
 
 export function useShellPreferences(): ShellPreferencesPersistence {
@@ -68,7 +68,7 @@ export function useShellPreferences(): ShellPreferencesPersistence {
     [],
   );
 
-  const restoreRailCollapsed = useCallback((collapsed: boolean) => {
+  const setRailCollapsedTransient = useCallback((collapsed: boolean) => {
     railCollapsedRef.current = collapsed;
     setRailCollapsedState(collapsed);
   }, []);
@@ -77,6 +77,6 @@ export function useShellPreferences(): ShellPreferencesPersistence {
     railCollapsed,
     preferencesHydrated,
     setRailCollapsed,
-    restoreRailCollapsed,
+    setRailCollapsedTransient,
   };
 }
