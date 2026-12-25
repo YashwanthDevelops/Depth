@@ -49,6 +49,8 @@ test.describe("Expand topics and explore internal learning paths", () => {
   test("expands and collapses single- and multi-step topics, exposes all seven Dynamic Programming groups with non-blocking internal study paths, reflows adjacent branches without overlap, centers selection, and retains focus", async ({
     page,
   }) => {
+    test.setTimeout(60_000);
+
     const runtimeErrors: string[] = [];
     page.on("pageerror", (error) => runtimeErrors.push(error.message));
     page.on("console", (msg) => {

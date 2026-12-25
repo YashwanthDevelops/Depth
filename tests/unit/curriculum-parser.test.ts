@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { isAllowedPracticeLeetcodeId, PRACTICE_LEETCODE_ID_ALLOWLIST } from "@/lib/curriculum/allowlist";
 import { loadArraysTopic, loadPracticeCurriculum } from "@/lib/curriculum/loader";
@@ -136,7 +134,7 @@ describe("curriculum parser", () => {
     expect(topic.subtopics[0].questions.map((q) => q.leetcodeId)).toEqual([485]);
   });
 
-  it("loads the real Arrays topic from DSA-Library-V2.md with exact curriculum counts and separate prerequisite edges", () => {
+  it("loads the published Arrays topic with exact curriculum counts and separate prerequisite edges", () => {
     const arrays = loadArraysTopic();
 
     expect(arrays.id).toBe("topic-1");
@@ -280,7 +278,7 @@ describe("curriculum parser", () => {
     });
   });
 
-  it("reconciles the complete practice curriculum from DSA-Library-V2.md without exposing reserved entries", () => {
+  it("reconciles the complete published practice curriculum without exposing reserved entries", () => {
     const curriculum = loadPracticeCurriculum();
 
     expect(curriculum.topicCount).toBe(25);
@@ -313,29 +311,6 @@ describe("curriculum parser", () => {
     expect(
       curriculum.orderedQuestions.every((q) => isAllowedPracticeLeetcodeId(q.leetcodeId)),
     ).toBe(true);
-
-    // Zero overlap with reserved section after the blind marker (boolean check only to prevent leakage)
-    const rawMarkdown = fs.readFileSync(
-      path.join(process.cwd(), "DSA-Library-V2.md"),
-      "utf8",
-    );
-    const boundaryMatch = /(?:<a\s+id=["']mocks["'][^>]*>|^\s*##\s+Blind assessments\b)/im.exec(
-      rawMarkdown,
-    );
-    expect(boundaryMatch).not.toBeNull();
-    const reservedSlice = rawMarkdown.slice(boundaryMatch!.index);
-    const reservedLeetcodeIds = new Set<number>();
-    for (const match of reservedSlice.matchAll(/\[(\d+)\s+·\s+[^\]]+\]\(https?:\/\/[^)]+\)/g)) {
-      reservedLeetcodeIds.add(Number(match[1]));
-    }
-    const hasReservedOverlap = curriculum.orderedQuestions.some((q) =>
-      reservedLeetcodeIds.has(q.leetcodeId),
-    );
-    const hasAllowlistReservedOverlap = [...PRACTICE_LEETCODE_ID_ALLOWLIST].some((id) =>
-      reservedLeetcodeIds.has(id),
-    );
-    expect(hasReservedOverlap).toBe(false);
-    expect(hasAllowlistReservedOverlap).toBe(false);
 
     // Practice #101 (LC 1044) lives in Strings -> Exact matching, is recommended right after #100, and is counted once
     const stringsTopic = curriculum.topics.find((t) => t.number === 2);

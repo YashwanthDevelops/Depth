@@ -1,6 +1,5 @@
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { PRACTICE_LEETCODE_ID_ALLOWLIST } from "@/lib/curriculum/allowlist";
 import { loadPracticeCurriculum } from "@/lib/curriculum/loader";
 import type { PracticeQuestion } from "@/lib/curriculum/types";
 import {
@@ -102,34 +101,10 @@ describe("command palette search and shortcuts", () => {
     expect(searchPracticeQuestions(contaminated, "Synthetic Unreleased").matches).toEqual([]);
     expect(searchPracticeQuestions(contaminated, "").totalMatches).toBe(288);
 
-    // Boolean-only check against DSA-Library-V2.md reserved section (no blind IDs/titles printed)
-    const rawMarkdown = fs.readFileSync(
-      path.join(process.cwd(), "DSA-Library-V2.md"),
-      "utf8",
-    );
-    const boundaryMatch = /(?:<a\s+id=["']mocks["'][^>]*>|^\s*##\s+Blind assessments\b)/im.exec(
-      rawMarkdown,
-    );
-    expect(boundaryMatch).not.toBeNull();
-    const reservedSlice = rawMarkdown.slice(boundaryMatch!.index);
-    const reservedLeetcodeIds = new Set<number>();
-    for (const match of reservedSlice.matchAll(/\[(\d+)\s+·\s+[^\]]+\]\(https?:\/\/[^)]+\)/g)) {
-      reservedLeetcodeIds.add(Number(match[1]));
-    }
-    expect(reservedLeetcodeIds.size).toBeGreaterThan(0);
+    expect(curriculum.orderedQuestions.every((question) =>
+      PRACTICE_LEETCODE_ID_ALLOWLIST.has(question.leetcodeId),
+    )).toBe(true);
 
-    let anyReservedReturned = false;
-    for (const reservedId of reservedLeetcodeIds) {
-      const result = searchPracticeQuestions(
-        curriculum.orderedQuestions,
-        String(reservedId),
-      );
-      if (result.matches.some((question) => question.leetcodeId === reservedId)) {
-        anyReservedReturned = true;
-        break;
-      }
-    }
-    expect(anyReservedReturned).toBe(false);
   });
 
   it("separates slash search mode from Ctrl+K command palette mode and prioritizes exact question matches", () => {

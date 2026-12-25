@@ -1,16 +1,14 @@
-import fs from "node:fs";
-import path from "node:path";
-import { parsePracticeCurriculum, parsePracticeTopic } from "./parser";
+import practiceCurriculum from "./practice-curriculum.json";
 import type { PracticeCurriculum, TopicDetail } from "./types";
 
-function readSourceLibrary(): string {
-  return fs.readFileSync(path.join(process.cwd(), "DSA-Library-V2.md"), "utf8");
-}
+const curriculum = practiceCurriculum as PracticeCurriculum;
 
 export function loadPracticeCurriculum(): PracticeCurriculum {
-  return parsePracticeCurriculum(readSourceLibrary());
+  return curriculum;
 }
 
 export function loadArraysTopic(): TopicDetail {
-  return parsePracticeTopic(readSourceLibrary(), 1);
+  const topic = curriculum.topics.find((candidate) => candidate.number === 1);
+  if (!topic) throw new Error("Topic #1 was not found in practice curriculum.");
+  return topic;
 }

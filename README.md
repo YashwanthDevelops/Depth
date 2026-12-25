@@ -34,7 +34,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) in a desktop browser.
 
-> **Curriculum source:** Depth reads the local `DSA-Library-V2.md` file on the server through a strict practice-only allowlist. The source file is never modified or placed in `public/`.
+> **Curriculum source:** The app uses the checked-in, practice-only curriculum at `src/lib/curriculum/practice-curriculum.json`. The original `DSA-Library-V2.md` research file is private and is not required to install, test, or build Depth.
 
 ## Verification Commands
 
