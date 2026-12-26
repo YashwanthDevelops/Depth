@@ -50,6 +50,9 @@ test.describe("Roadmap dependency and study path view switching", () => {
     await expect(detailPanel).toContainText("Binary search");
     await expect(canvas.getByTestId("topic-node-topic-8")).toHaveAttribute("data-selected", "true");
 
+    // Keep the pointer off the graph so a step appearing under it cannot
+    // trigger hover tracing while we check keyboard selection colors.
+    await page.mouse.move(0, 0);
     await dependencyTab.focus();
     await page.keyboard.press("ArrowRight");
 
