@@ -3,6 +3,14 @@ import {
   type PlannerState,
 } from "@/lib/planner/types";
 import {
+  sanitizeCurriculumOverlay,
+  type CurriculumOverlay,
+} from "@/lib/curriculum/overlay-engine";
+import {
+  sanitizeCollectionsState,
+  type CollectionsState,
+} from "@/lib/collections/collections";
+import {
   sanitizeProblemsViewState,
   type ProblemsViewState,
 } from "@/lib/curriculum/problems-filter";
@@ -61,7 +69,7 @@ import {
 
 const SESSIONS_STORE = "sessions";
 const DB_NAME = "depth-prototype-db";
-const DB_VERSION = 7;
+const DB_VERSION = 8;
 const PREFERENCES_STORE = "preferences";
 const ATTEMPTS_STORE = "attempts";
 const OVERRIDES_STORE = "overrides";
@@ -80,6 +88,10 @@ const FLASHCARDS_STORE = "flashcards";
 const FLASHCARD_REVIEWS_STORE = "flashcardReviews";
 const PLANNER_STORE = "planner";
 const PLANNER_RECORD_KEY = "planner-state";
+const CURRICULUM_OVERLAY_STORE = "curriculumOverlay";
+const CURRICULUM_OVERLAY_RECORD_KEY = "curriculum-overlay";
+const COLLECTIONS_STORE = "collections";
+const COLLECTIONS_RECORD_KEY = "collections-state";
 const VIEWPORT_RECORD_KEY = "roadmap-viewport";
 const SHELL_PREFERENCES_RECORD_KEY = "shell-preferences";
 const PROBLEMS_VIEW_RECORD_KEY = "problems-view-state";
@@ -145,6 +157,12 @@ function openDepthDatabase(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(PLANNER_STORE)) {
         db.createObjectStore(PLANNER_STORE);
+      }
+      if (!db.objectStoreNames.contains(CURRICULUM_OVERLAY_STORE)) {
+        db.createObjectStore(CURRICULUM_OVERLAY_STORE);
+      }
+      if (!db.objectStoreNames.contains(COLLECTIONS_STORE)) {
+        db.createObjectStore(COLLECTIONS_STORE);
       }
     };
 
@@ -701,6 +719,34 @@ export class IndexedDbDepthRepository implements DepthRepository {
     if (!clean) return;
     await this.writeToStore(PLANNER_STORE, (store) => {
       store.put(clean, PLANNER_RECORD_KEY);
+    });
+  }
+
+  async getCurriculumOverlay(): Promise<CurriculumOverlay | null> {
+    const raw = await this.readFromStore<unknown>(CURRICULUM_OVERLAY_STORE, (store) =>
+      store.get(CURRICULUM_OVERLAY_RECORD_KEY),
+    );
+    return raw ? sanitizeCurriculumOverlay(raw) : null;
+  }
+
+  async saveCurriculumOverlay(overlay: CurriculumOverlay): Promise<void> {
+    const clean = sanitizeCurriculumOverlay(overlay);
+    await this.writeToStore(CURRICULUM_OVERLAY_STORE, (store) => {
+      store.put(clean, CURRICULUM_OVERLAY_RECORD_KEY);
+    });
+  }
+
+  async getCollectionsState(): Promise<CollectionsState | null> {
+    const raw = await this.readFromStore<unknown>(COLLECTIONS_STORE, (store) =>
+      store.get(COLLECTIONS_RECORD_KEY),
+    );
+    return raw ? sanitizeCollectionsState(raw) : null;
+  }
+
+  async saveCollectionsState(state: CollectionsState): Promise<void> {
+    const clean = sanitizeCollectionsState(state);
+    await this.writeToStore(COLLECTIONS_STORE, (store) => {
+      store.put(clean, COLLECTIONS_RECORD_KEY);
     });
   }
 }

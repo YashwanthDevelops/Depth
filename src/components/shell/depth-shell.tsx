@@ -18,6 +18,7 @@ import {
   CalendarRange,
   ChevronRight,
   Focus,
+  FolderKanban,
   GitBranch,
   Layers,
   List,
@@ -27,9 +28,22 @@ import {
   Repeat,
   RotateCcw,
   Search,
+  SlidersHorizontal,
 } from "lucide-react";
 import { getPrerequisiteTopicIds } from "@/lib/curriculum/roadmap-graph";
-import type { StudyPath } from "@/lib/curriculum/study-path";
+import { applyCurriculumOverlay } from "@/lib/curriculum/overlay-engine";
+import { buildStudyPath, type StudyPath } from "@/lib/curriculum/study-path";
+import {
+  layoutDependencyRoadmap,
+  layoutStudyPathRoadmap,
+  type RoadmapLayoutResult,
+  type RoadmapViewMode,
+} from "@/lib/roadmap/layout";
+import { useCurriculumOverlay } from "@/lib/storage/use-curriculum-overlay";
+import { useCollections } from "@/lib/storage/use-collections";
+import { CurriculumEditorWorkspace } from "@/components/curriculum/curriculum-editor-workspace";
+import { CollectionsWorkspace } from "@/components/collections/collections-workspace";
+import { ProblemDetailView } from "@/components/curriculum/problem-detail-view";
 import type {
   PracticeCurriculum,
   PracticeQuestion,
@@ -56,10 +70,6 @@ import { TodayPlannerPreview } from "@/components/planner/today-planner-preview"
 import { computeDaySummary } from "@/lib/planner/plan-engine";
 import { studyDayKey } from "@/lib/learning/study-day";
 import { usePlanner } from "@/lib/storage/use-planner";
-import type {
-  RoadmapLayoutResult,
-  RoadmapViewMode,
-} from "@/lib/roadmap/layout";
 import {
   normalizeExpandedTopicIds,
   toggleExpandedTopic,
@@ -170,18 +180,76 @@ const RAIL_ITEMS = [
   { id: "today", label: "Today", icon: CalendarCheck },
   { id: "planner", label: "Planner", icon: CalendarRange },
   { id: "problems", label: "All Problems", icon: List },
+  { id: "collections", label: "Collections", icon: FolderKanban },
+  { id: "editor", label: "Curriculum", icon: SlidersHorizontal },
   { id: "revision", label: "Revision", icon: Repeat },
   { id: "knowledge", label: "Knowledge Base", icon: BookOpen },
   { id: "mistakes", label: "Mistake Journal", icon: AlertTriangle },
 ] as const;
 
 export function DepthShell({
-  curriculum,
-  studyPath,
-  dependencyLayout,
-  studyPathLayout,
-  prerequisiteEdges,
+  curriculum: baseCurriculum,
+  studyPath: baseStudyPath,
+  dependencyLayout: baseDependencyLayout,
+  studyPathLayout: baseStudyPathLayout,
+  prerequisiteEdges: basePrerequisiteEdges,
 }: DepthShellProps) {
+  const curriculumOverlay = useCurriculumOverlay();
+  const collectionsState = useCollections();
+  const [detailQuestionId, setDetailQuestionId] = useState<string | null>(null);
+  const [detailReturnView, setDetailReturnView] = useState<ShellViewId>("roadmap");
+
+  const effective = useMemo(
+    () =>
+      applyCurriculumOverlay(
+        baseCurriculum,
+        basePrerequisiteEdges,
+        curriculumOverlay.state,
+      ),
+    [baseCurriculum, basePrerequisiteEdges, curriculumOverlay.state],
+  );
+  const curriculum = effective.curriculum;
+  const prerequisiteEdges = effective.prerequisiteEdges;
+
+  const hasOverlayChanges =
+    curriculumOverlay.state.customTopics.length > 0 ||
+    curriculumOverlay.state.customSubtopics.length > 0 ||
+    curriculumOverlay.state.topicOrder.length > 0 ||
+    Object.keys(curriculumOverlay.state.topicTitleOverrides).length > 0 ||
+    Object.keys(curriculumOverlay.state.topicRegionOverrides).length > 0 ||
+    Object.keys(curriculumOverlay.state.subtopicTitleOverrides).length > 0 ||
+    Object.keys(curriculumOverlay.state.subtopicOrderByTopic).length > 0 ||
+    curriculumOverlay.state.prerequisiteEdgesOverride !== null ||
+    Object.keys(curriculumOverlay.state.questionOrderBySubtopic).length > 0 ||
+    Object.keys(curriculumOverlay.state.questions).length > 0;
+
+  const studyPath = useMemo(
+    () => (hasOverlayChanges ? buildStudyPath(curriculum) : baseStudyPath),
+    [hasOverlayChanges, curriculum, baseStudyPath],
+  );
+  const studyPathLayout = useMemo(
+    () =>
+      hasOverlayChanges
+        ? layoutStudyPathRoadmap(studyPath, undefined, curriculum.topics)
+        : baseStudyPathLayout,
+    [hasOverlayChanges, studyPath, curriculum.topics, baseStudyPathLayout],
+  );
+  const [dependencyLayout, setDependencyLayout] =
+    useState<RoadmapLayoutResult>(baseDependencyLayout);
+
+  useEffect(() => {
+    if (!hasOverlayChanges) {
+      setDependencyLayout(baseDependencyLayout);
+      return;
+    }
+    let cancelled = false;
+    void layoutDependencyRoadmap(curriculum.topics, prerequisiteEdges).then((next) => {
+      if (!cancelled) setDependencyLayout(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasOverlayChanges, curriculum.topics, prerequisiteEdges, baseDependencyLayout]);
   const [activeView, setActiveView] = useState<ShellViewId>("roadmap");
   const [roadmapViewMode, setRoadmapViewMode] = useState<RoadmapViewMode>(DEFAULT_ROADMAP_VIEW);
   const {
@@ -1375,6 +1443,8 @@ export function DepthShell({
                 item.id === "roadmap" ||
                 item.id === "planner" ||
                 item.id === "problems" ||
+                item.id === "collections" ||
+                item.id === "editor" ||
                 item.id === "revision" ||
                 item.id === "knowledge" ||
                 item.id === "mistakes";
@@ -1580,6 +1650,120 @@ export function DepthShell({
                 )
               }
             />
+          ) : activeView === "collections" ? (
+            <CollectionsWorkspace
+              curriculum={curriculum}
+              collections={collectionsState.state.collections}
+              learningState={learningState}
+              attempts={canonicalAttempts}
+              settings={effectiveLearningSettings}
+              hydrated={collectionsState.hydrated}
+              loadError={collectionsState.loadError}
+              onRetryLoad={collectionsState.retryLoad}
+              onCreateCollection={collectionsState.createCollection}
+              onUpdateCollection={collectionsState.updateCollection}
+              onDeleteCollection={collectionsState.deleteCollection}
+              onAddQuestion={collectionsState.addQuestionToCollection}
+              onRemoveQuestion={collectionsState.removeQuestionFromCollection}
+              onReorderQuestion={collectionsState.reorderQuestionInCollection}
+              onImportCollection={collectionsState.importCollection}
+              onStartSession={(qIds, blind) => {
+                if (qIds.length === 0) return;
+                if (!controller.ready || controller.error) {
+                  show("Today");
+                  return;
+                }
+                if (active) {
+                  show("Solve");
+                  return;
+                }
+                const nextSettings = {
+                  ...controller.state.settings,
+                  blindMode: blind,
+                };
+                controller.send({
+                  type: "begin",
+                  session: createSession(newId(), qIds, Date.now(), nextSettings, { blind }),
+                });
+                show("Solve");
+              }}
+              onOpenQuestionDetail={(qId) => {
+                setDetailReturnView("collections");
+                setDetailQuestionId(qId);
+                setActiveView("problem-detail");
+              }}
+            />
+          ) : activeView === "editor" ? (
+            <CurriculumEditorWorkspace
+              baseCurriculum={baseCurriculum}
+              baseEdges={basePrerequisiteEdges}
+              overlay={curriculumOverlay.state}
+              archivedQuestions={effective.archivedQuestions}
+              attemptCountByQuestion={
+                new Map(
+                  Array.from(effective.allQuestionsById.keys()).map((qId) => [
+                    qId,
+                    canonicalAttempts.filter((a) => a.questionId === qId && !a.deletedAt).length,
+                  ]),
+                )
+              }
+              dailyNewSolvingMinutes={
+                planner.state.activeCycle?.budget.newSolvingMinutes ??
+                planner.state.preferences.budget.newSolvingMinutes
+              }
+              hydrated={curriculumOverlay.hydrated}
+              loadError={curriculumOverlay.loadError}
+              saveError={curriculumOverlay.saveError}
+              onRetryLoad={curriculumOverlay.retryLoad}
+              onRetrySave={curriculumOverlay.retrySave}
+              onSaveOverlay={curriculumOverlay.saveOverlay}
+              onRestoreDefaults={curriculumOverlay.restoreDefaults}
+              onRestoreQuestion={curriculumOverlay.restoreQuestion}
+              onOpenQuestionDetail={(qId) => {
+                setDetailReturnView("editor");
+                setDetailQuestionId(qId);
+                setActiveView("problem-detail");
+              }}
+            />
+          ) : activeView === "problem-detail" && detailQuestionId && effective.allQuestionsById.has(detailQuestionId) ? (
+            <ProblemDetailView
+              question={effective.allQuestionsById.get(detailQuestionId)!}
+              metadata={effective.questionMetadataById.get(detailQuestionId)}
+              curriculum={curriculum}
+              learningState={learningState.byQuestion.get(detailQuestionId)}
+              settings={effectiveLearningSettings}
+              attempts={canonicalAttempts}
+              notes={knowledge.notes}
+              onBack={() => setActiveView(detailReturnView)}
+              onPractice={(qId, blind) => {
+                if (!controller.ready || controller.error) {
+                  show("Today");
+                  return;
+                }
+                if (active) {
+                  show("Solve");
+                  return;
+                }
+                const nextSettings = {
+                  ...controller.state.settings,
+                  blindMode: blind,
+                };
+                controller.send({
+                  type: "begin",
+                  session: createSession(newId(), [qId], Date.now(), nextSettings, { blind }),
+                });
+                show("Solve");
+              }}
+              onUpdateMetadata={curriculumOverlay.updateQuestion}
+              onArchive={curriculumOverlay.archiveQuestion}
+              onRestore={curriculumOverlay.restoreQuestion}
+              onOpenNote={(noteId) => {
+                setSelectedNoteId(noteId);
+                setActiveView("knowledge");
+              }}
+              onCreateNote={(q) => void handleOpenQuestionNote(q)}
+              onOpenRelatedQuestion={(qId) => setDetailQuestionId(qId)}
+            />
           ) : (
             <PracticeCurriculumView
               curriculum={curriculum}
@@ -1726,6 +1910,11 @@ export function DepthShell({
                     isFocusModeActive={focusMode.active}
                     returnLabel={subtopicReturnLabel}
                     onPractice={practice}
+                    onOpenDetail={(qId) => {
+                      setDetailReturnView(activeView);
+                      setDetailQuestionId(qId);
+                      setActiveView("problem-detail");
+                    }}
                     onRecordAttempt={(question, outcome) => {
                       if (active?.queue[0] === question.id) controller.send({ type: "record", outcome });
                       else attemptPersistence.recordAttempt(question, outcome);

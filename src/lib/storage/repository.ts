@@ -3,6 +3,14 @@ import {
   type PlannerState,
 } from "@/lib/planner/types";
 import {
+  sanitizeCurriculumOverlay,
+  type CurriculumOverlay,
+} from "@/lib/curriculum/overlay-engine";
+import {
+  sanitizeCollectionsState,
+  type CollectionsState,
+} from "@/lib/collections/collections";
+import {
   sanitizeProblemsViewState,
   type ProblemsViewState,
 } from "@/lib/curriculum/problems-filter";
@@ -118,6 +126,10 @@ export interface DepthRepository {
   saveFlashcardReview(event: FlashcardReviewEvent): Promise<void>;
   getPlannerState(fallbackTodayKey?: string): Promise<PlannerState | null>;
   savePlannerState(state: PlannerState): Promise<void>;
+  getCurriculumOverlay(): Promise<CurriculumOverlay | null>;
+  saveCurriculumOverlay(overlay: CurriculumOverlay): Promise<void>;
+  getCollectionsState(): Promise<CollectionsState | null>;
+  saveCollectionsState(state: CollectionsState): Promise<void>;
 }
 
 export class MemoryDepthRepository implements DepthRepository {
@@ -155,6 +167,8 @@ export class MemoryDepthRepository implements DepthRepository {
   private flashcardsById = new Map<string, FlashcardSchedule>();
   private flashcardReviewsById = new Map<string, FlashcardReviewEvent>();
   private plannerState: PlannerState | null = null;
+  private curriculumOverlay: CurriculumOverlay | null = null;
+  private collectionsState: CollectionsState | null = null;
 
   async getLearningSettings(): Promise<LearningSettings | null> {
     return this.learningSettings ? sanitizeLearningSettings(this.learningSettings) : null;
@@ -413,6 +427,22 @@ export class MemoryDepthRepository implements DepthRepository {
     const clean = sanitizePlannerState(state, state.preferences.defaultStartDate);
     if (!clean) return;
     this.plannerState = structuredClone(clean);
+  }
+
+  async getCurriculumOverlay(): Promise<CurriculumOverlay | null> {
+    return this.curriculumOverlay ? sanitizeCurriculumOverlay(this.curriculumOverlay) : null;
+  }
+
+  async saveCurriculumOverlay(overlay: CurriculumOverlay): Promise<void> {
+    this.curriculumOverlay = structuredClone(sanitizeCurriculumOverlay(overlay));
+  }
+
+  async getCollectionsState(): Promise<CollectionsState | null> {
+    return this.collectionsState ? sanitizeCollectionsState(this.collectionsState) : null;
+  }
+
+  async saveCollectionsState(state: CollectionsState): Promise<void> {
+    this.collectionsState = structuredClone(sanitizeCollectionsState(state));
   }
 }
 

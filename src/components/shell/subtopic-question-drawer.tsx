@@ -75,6 +75,7 @@ interface SubtopicQuestionDrawerProps {
   isFocusModeActive?: boolean;
   returnLabel: string;
   onPractice: (questionId: string) => void;
+  onOpenDetail?: (questionId: string) => void;
   onRecordAttempt: (
     question: Pick<PracticeQuestion, "id" | "leetcodeId">,
     outcome: AttemptOutcome,
@@ -100,6 +101,7 @@ export function SubtopicQuestionDrawer({
   isFocusModeActive = false,
   returnLabel,
   onPractice,
+  onOpenDetail,
   onRecordAttempt,
   onRetryAttempt,
   onUndoAttempt,
@@ -728,7 +730,19 @@ export function SubtopicQuestionDrawer({
                       </div>
 
                       <div className="mt-3">
-                        <Button size="sm" className="mb-2 w-full" onClick={() => onPractice(question.id)}>Practice in session</Button>
+                        <div className="mb-2 flex gap-1.5">
+                          <Button size="sm" className="flex-1" onClick={() => onPractice(question.id)}>Practice in session</Button>
+                          {onOpenDetail && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              data-testid={`open-detail-${question.id}`}
+                              onClick={() => onOpenDetail(question.id)}
+                            >
+                              Full detail
+                            </Button>
+                          )}
+                        </div>
                         <a
                           href={question.url}
                           target="_blank"
