@@ -1,12 +1,13 @@
 import { createServer } from "node:http";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+
+test.describe.configure({ mode: "default" });
 
 const url = "http://127.0.0.1:3151";
-test("owner reopens a cloud landing page in a clean browser and signs out", async ({
-  browser,
-}) => {
-  test.setTimeout(60000);
+async function startCloud() {
   let saved: unknown[] = [];
+  let migrations: unknown[] = [];
   const auth = createServer(async (req, res) => {
     res.setHeader("Content-Type", "application/json");
     if (req.url === "/auth/v1/user") {
@@ -29,6 +30,15 @@ test("owner reopens a cloud landing page in a clean browser and signs out", asyn
       );
       return;
     }
+    if (req.url?.startsWith("/rest/v1/workspace_migrations")) {
+      if (req.method === "POST") {
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        migrations.push(JSON.parse(body));
+      }
+      res.end(JSON.stringify(migrations));
+      return;
+    }
     if (req.url?.startsWith("/rest/v1/workspace_preferences")) {
       if (req.method === "POST") {
         let body = "";
@@ -41,6 +51,13 @@ test("owner reopens a cloud landing page in a clean browser and signs out", asyn
     res.end("{}");
   });
   await new Promise<void>((resolve) => auth.listen(3152, "127.0.0.1", resolve));
+  return auth;
+}
+test("owner reopens a cloud landing page in a clean browser and signs out", async ({
+  browser,
+}) => {
+  test.setTimeout(60000);
+  const auth = await startCloud();
   const first = await browser.newContext(),
     second = await browser.newContext();
   try {
@@ -123,6 +140,142 @@ test("owner reopens a cloud landing page in a clean browser and signs out", asyn
   } finally {
     await first.close();
     await second.close();
+    auth.close();
+  }
+});
+
+async function evidence(page: Page) {
+  await expect(page.getByTestId("depth-shell")).toHaveAttribute(
+    "data-attempts-hydrated",
+    "true",
+  );
+  const today = await page.getByTestId("today-planner-preview").innerText();
+  await page.keyboard.press("r");
+  await page.getByTestId("revision-tab-upcoming").click();
+  const due = await page
+    .getByTestId("revision-row-lc-485")
+    .getAttribute("data-due-date");
+  expect(due).toBeTruthy();
+  await page.getByRole("button", { name: "Analytics", exact: true }).click();
+  const coverage = await page.getByTestId("analytics-kpi-coverage").innerText();
+  expect(coverage).toContain("1/");
+  await page.getByRole("button", { name: "Data & Backups" }).click();
+  const download = page.waitForEvent("download");
+  await page.getByTestId("export-json-btn").click();
+  const { data, counts } = JSON.parse(
+    await readFile(await (await download).path(), "utf8"),
+  );
+  expect(data.attempts[0].editedAt).toBeTruthy();
+  expect(data.attachments[0].noteId).toBe(data.notes[0].id);
+  return {
+    today,
+    due,
+    coverage,
+    counts,
+    tasks: data.plannerState.activeCycle.tasks,
+    attempt: data.attempts[0],
+    note: data.notes[0],
+    attachment: data.attachments[0],
+  };
+}
+
+test("interrupted migration retries twice and reopens equivalent learning history", async ({
+  browser,
+}) => {
+  test.setTimeout(90000);
+  const auth = await startCloud();
+  const source = await browser.newPage(),
+    clean = await browser.newPage();
+  try {
+    for (const page of [source, clean]) {
+      await page
+        .context()
+        .addCookies([{ url, name: "depth_session", value: "owner" }]);
+      await page.clock.setFixedTime(Date.parse("2026-04-10T10:00:00+05:30"));
+    }
+    await source.goto(url);
+    await source
+      .getByRole("navigation", { name: "Primary navigation" })
+      .getByRole("button", { name: "Mocks" })
+      .click();
+    await source.getByTestId("mocks-open-planner").click();
+    await source
+      .getByTestId("planner-empty")
+      .getByTestId("begin-preparation-button")
+      .click();
+    await expect(source.getByTestId("planner-workspace")).toBeVisible();
+    await source.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const req = indexedDB.open("depth-prototype-db");
+          req.onsuccess = () => {
+            const tx = req.result.transaction(
+              ["attempts", "notes", "attachments"],
+              "readwrite",
+            );
+            const at = new Date().toISOString();
+            tx.objectStore("attempts").put({
+              id: "a",
+              questionId: "lc-485",
+              leetcodeId: 485,
+              outcome: "solved_with_help",
+              recordedAt: at,
+              editedAt: at,
+            });
+            tx.objectStore("notes").put({
+              id: "n",
+              scope: "question",
+              questionId: "lc-485",
+              title: "Example",
+              markdown: "Linked note",
+              revision: 1,
+              createdAt: at,
+              updatedAt: at,
+              attemptContext: { attemptId: "a" },
+            });
+            tx.objectStore("attachments").put({
+              id: "f",
+              noteId: "n",
+              name: "example.txt",
+              dataUrl: "data:text/plain;base64,SGk=",
+              size: 2,
+              mimeType: "text/plain",
+              createdAt: at,
+            });
+            tx.oncomplete = () => resolve();
+            tx.onabort = () => reject();
+          };
+        }),
+    );
+    await source.reload();
+    const before = await evidence(source);
+    await source.getByRole("button", { name: "Migrate history" }).click();
+    const confirm = source.getByRole("button", { name: "Confirm transfer" });
+    await expect(confirm).toBeEnabled();
+    expect(
+      await (await source.request.get(url + "/api/workspace/migration")).json(),
+    ).toBeNull();
+    let interrupts = 2;
+    await source.route("**/api/workspace/migration", async (route) => {
+      if (route.request().method() === "PUT" && interrupts-- > 0) {
+        expect((await route.fetch()).status()).toBe(200);
+        await route.abort();
+      } else await route.continue();
+    });
+    await confirm.click();
+    for (let i = 0; i < 2; i++)
+      await source.getByRole("button", { name: "Retry transfer" }).click();
+    await expect(source.getByText("Transfer verified")).toBeVisible();
+    await clean.goto(url);
+    await clean.getByRole("button", { name: "Migrate history" }).click();
+    await expect(clean.getByText(/Cloud history differs/)).toBeVisible();
+    await clean.getByRole("link", { name: "Open cloud history" }).click();
+    expect(await evidence(clean)).toEqual(before);
+    await source.reload();
+    expect(await evidence(source)).toEqual(before);
+  } finally {
+    await source.close();
+    await clean.close();
     auth.close();
   }
 });

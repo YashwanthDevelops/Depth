@@ -1,4 +1,5 @@
 import { CloudSession } from "@/components/shell/cloud-controls";
+import { CloudCopy } from "@/components/shell/migration";
 import { DepthShell } from "@/components/shell/depth-shell";
 import { loadPracticeCurriculum } from "@/lib/curriculum/loader";
 import { PREREQUISITE_EDGES } from "@/lib/curriculum/roadmap-graph";
@@ -43,7 +44,7 @@ function Gate({
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ auth?: string }>;
+  searchParams: Promise<{ auth?: string; workspace?: string }>;
 }) {
   const jar = await cookies();
   let cloudLanding: StartView | null | undefined;
@@ -99,7 +100,13 @@ export default async function HomePage({
   return cloudLanding === undefined ? (
     shell
   ) : (
-    <CloudSession>{shell}</CloudSession>
+    <CloudSession>
+      {(await searchParams).workspace === "cloud" ? (
+        <CloudCopy>{shell}</CloudCopy>
+      ) : (
+        shell
+      )}
+    </CloudSession>
   );
 }
 

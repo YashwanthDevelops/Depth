@@ -1,6 +1,9 @@
 import { NextRequest } from "next/server";
 import { expect, test, vi, afterEach } from "vitest";
 import { GET, PUT } from "@/app/api/workspace/route";
+import * as migration from "@/app/api/workspace/migration/route";
+import { prepareMigration } from "@/lib/storage/migration";
+import { MemoryDepthRepository } from "@/lib/storage/repository";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -45,6 +48,10 @@ test("workspace reads and writes reject missing, expired and unverified sessions
       expect((await (method === "GET" ? GET : PUT)(request)).status).toBe(
         email ? 403 : 401,
       );
+      expect(
+        (await (method === "GET" ? migration.GET : migration.PUT)(request))
+          .status,
+      ).toBe(email ? 403 : 401);
     }
   }
 });
@@ -87,6 +94,39 @@ test("owner saves only a valid landing page and reads it through their session",
   expect((await PUT(request("bad"))).status).toBe(400);
   expect((await PUT(request("problems"))).ok).toBe(true);
   expect(await (await GET(request())).json()).toBe("problems");
+  rows = [];
+  const snapshot = prepareMigration(
+    await new MemoryDepthRepository().exportAllData(),
+  );
+  const commit = (value: unknown) =>
+    migration.PUT(
+      new NextRequest("https://depth.example/api/workspace/migration", {
+        method: "PUT",
+        headers: {
+          cookie: "depth_session=owner",
+          origin: "https://depth.example",
+        },
+        body: JSON.stringify(value),
+      }),
+    );
+  expect((await commit({ snapshot })).status).toBe(400);
+  expect(
+    (
+      await commit({
+        confirmed: true,
+        snapshot: { ...snapshot, schemaVersion: 100 },
+      })
+    ).status,
+  ).toBe(400);
+  expect(rows).toHaveLength(0);
+  expect((await commit({ confirmed: true, snapshot })).ok).toBe(true);
+  expect(await (await migration.GET(request())).json()).toEqual(snapshot);
+  const different = structuredClone(snapshot);
+  different.data.sessions.settings.minutes++;
+  expect((await commit({ confirmed: true, snapshot: different })).status).toBe(
+    409,
+  );
+  expect(await (await migration.GET(request())).json()).toEqual(snapshot);
 });
 
 test("Google redirects use PKCE and cancellation never creates a session", async () => {

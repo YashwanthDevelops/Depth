@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { startViews, type StartView } from "@/lib/storage/workspace";
+import { MigrationControl } from "./migration";
 
 const SignOut = createContext<() => void>(() => {});
 
@@ -152,6 +153,7 @@ export function CloudControls({ initial }: { initial: StartView | null }) {
         <button onClick={() => save(view)}>Retry</button>
       )}
 
+      <MigrationControl />
       <SignOutButton />
     </div>
   );

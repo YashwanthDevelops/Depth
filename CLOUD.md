@@ -20,7 +20,17 @@ Use a dedicated Supabase project and a fresh HTTPS origin. The migration restric
 
 Use origins without trailing slashes. The owner addresses must match. No service role key is needed. With all four variables absent the local prototype remains available without sign-in. Partial configuration blocks the workspace.
 
-Choose **Cloud landing page** in the header. This overrides the local planner default across browsers. Study history stays in the current browser. Sign in again when the access token expires. Sign-out clears this browser's session and requests local session revocation in Supabase. Use a trusted browser profile because local study data remains in IndexedDB.
+Choose **Cloud landing page** in the header. This overrides the local planner default across browsers. Sign in again when the access token expires. Sign-out clears this browser's session and requests local session revocation in Supabase. Use a trusted browser profile because local study data remains in IndexedDB.
+
+## Transfer preparation history once
+
+Apply [the history migration](supabase/migrations/202612270001_migration.sql) after the workspace migration. The owner can insert one snapshot and read it. Existing history cannot be replaced through this flow.
+
+1. Finish any assessments and let pending saves complete. If the prototype uses another origin, export JSON in **Data & Backups** there and restore it in an empty browser profile on the private origin. Keep the original profile.
+2. Select **Migrate history**. Compare local and cloud counts, download the local backup and choose **Confirm transfer**. The snapshot excludes unfinished assessments and unreleased prompts. If the connection drops, retry the same transfer. A different cloud snapshot blocks the write.
+3. After verification, choose **Open cloud history**. In a fresh browser, sign in and choose **Migrate history** then **Open cloud history**. The first open checks the restored records in a separate IndexedDB database before showing the workspace. **Return to local history** opens the original database.
+
+This is a one-time transfer. Edits after opening the copy stay in that browser. The transfer sends one JSON request including inline attachments. If the host rejects its size, keep the local backup and original workspace.
 
 ## Verification
 

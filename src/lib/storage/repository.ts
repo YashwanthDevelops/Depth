@@ -651,6 +651,10 @@ export class MemoryDepthRepository implements DepthRepository {
 
 let cachedRepository: DepthRepository | null = null;
 
+export function selectMigratedRepository(repository: IndexedDbDepthRepository) {
+  cachedRepository = repository;
+}
+
 export function getDepthRepository(): DepthRepository {
   if (cachedRepository) {
     return cachedRepository;

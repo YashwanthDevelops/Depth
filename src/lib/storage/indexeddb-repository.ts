@@ -135,12 +135,17 @@ const ALL_STORES = [
   ATTACHMENTS_STORE,
 ] as const;
 
-function openDepthDatabase(): Promise<IDBDatabase> {
+const MIGRATION_STORE = "migration";
+
+function openDepthDatabase(name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = window.indexedDB.open(DB_NAME, DB_VERSION);
+    const request = window.indexedDB.open(name, DB_VERSION);
 
     request.onupgradeneeded = () => {
       const db = request.result;
+      if (name !== DB_NAME && !db.objectStoreNames.contains(MIGRATION_STORE)) {
+        db.createObjectStore(MIGRATION_STORE);
+      }
       if (!db.objectStoreNames.contains(SESSIONS_STORE)) {
         db.createObjectStore(SESSIONS_STORE);
       }
@@ -216,12 +221,22 @@ function openDepthDatabase(): Promise<IDBDatabase> {
 }
 
 export class IndexedDbDepthRepository implements DepthRepository {
+  constructor(readonly name = DB_NAME) {}
+
+  async isReconciled() {
+    return (await this.readFromStore(MIGRATION_STORE, store => store.get("verified"))) === true;
+  }
+
+  async markReconciled() {
+    await this.writeToStore(MIGRATION_STORE, store => store.put(true, "verified"));
+  }
+
   readonly durable = true;
   private dbPromise: Promise<IDBDatabase> | null = null;
 
   private getDatabase(): Promise<IDBDatabase> {
     if (!this.dbPromise) {
-      const dbPromise = openDepthDatabase().catch((error) => {
+      const dbPromise = openDepthDatabase(this.name).catch((error) => {
         this.dbPromise = null;
         throw error;
       });
