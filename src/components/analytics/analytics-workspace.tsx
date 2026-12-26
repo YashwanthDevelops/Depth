@@ -39,6 +39,7 @@ export interface AnalyticsWorkspaceProps {
   curriculum: PracticeCurriculum;
   archivedQuestions: readonly PracticeQuestion[];
   questionMetadataById: ReadonlyMap<string, QuestionMetadata>;
+  sessions: readonly import("@/lib/learning/solve-session").SolveSession[];
   attempts: readonly AttemptRecord[];
   overrides: readonly QuestionOverride[];
   settings: LearningSettings;
@@ -389,6 +390,7 @@ export function AnalyticsWorkspace({
   curriculum,
   archivedQuestions,
   questionMetadataById,
+  sessions,
   attempts,
   overrides,
   settings,
@@ -414,6 +416,7 @@ export function AnalyticsWorkspace({
         curriculum,
         archivedQuestions,
         questionMetadataById,
+        sessions,
         attempts,
         overrides,
         settings,
@@ -426,6 +429,7 @@ export function AnalyticsWorkspace({
       curriculum,
       archivedQuestions,
       questionMetadataById,
+      sessions,
       attempts,
       overrides,
       settings,
@@ -464,6 +468,14 @@ export function AnalyticsWorkspace({
     );
   }
 
+  const r = snapshot.readiness;
+  const rates = [
+    ["Practice coverage", r.coverage, "Active questions attempted in any mode, counted once."],
+    ["Independent first attempts", r.first, "First full solve per question in this cycle. Retries cannot replace it."],
+    ["Independent scheduled reviews", r.reviews, "Full solves on or after the due date. The weakest result counts once per review day per question."],
+    ["Independent timed solves", r.timed, `Full solves within the session target. Excluded ${r.missingTime} missing time. Current targets used for ${r.fallbackTargets} without saved targets.`],
+    ["Independent mock questions", r.mocks, `Attempted questions finished by the shared deadline across all topics in this cycle. Excluded ${r.untouched} untouched slots.`],
+  ] as const;
   const maxTagCount = snapshot.mistakeTags.items[0]?.attemptCount ?? 1;
 
   return (
@@ -646,6 +658,43 @@ export function AnalyticsWorkspace({
                 ? "No eligible scheduled reviews yet"
                 : `${snapshot.retention.lapsedCount} lapsed · ${snapshot.retention.nonFullSolveCount} recall/other excluded`}
             </p>
+          </div>
+        </section>
+
+        <section aria-label="Readiness baseline" className="space-y-2">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-sm font-semibold text-ink-primary">Readiness baseline</h2>
+            <span role="status" className="font-mono text-sm text-ink-primary">
+              {r.score === null ? "Waiting for evidence" : formatPct(r.score)}
+            </span>
+          </div>
+          <p className="text-xs text-ink-secondary">
+            This describes recorded performance. Once all five rates have samples, each contributes
+            20% using its unrounded value. Failures, assisted solves and late finishes stay in the counts.
+          </p>
+          <div className="overflow-x-auto rounded-card border border-border bg-surface">
+            <table className="w-full min-w-[620px] text-left text-xs">
+              <thead className="text-ink-muted">
+                <tr>
+                  <th className="p-3">Measure</th>
+                  <th className="p-3 text-right">Count</th>
+                  <th className="p-3 text-right">Rate</th>
+                  <th className="p-3">What counts</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rates.map(([label, rate, rule]) => (
+                  <tr key={label} className="border-t border-border">
+                    <th scope="row" className="p-3 font-medium text-ink-primary">{label}</th>
+                    <td className="p-3 text-right font-mono">{rate.numerator}/{rate.denominator}</td>
+                    <td className="whitespace-nowrap p-3 text-right font-mono">
+                      {rate.percent === null ? "No sample" : formatPct(rate.percent)}
+                    </td>
+                    <td className="p-3 text-ink-secondary">{rule}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
 

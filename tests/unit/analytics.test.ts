@@ -1,3 +1,4 @@
+import { createSession } from "@/lib/learning/solve-session";
 import { describe, expect, it } from "vitest";
 import type { PracticeCurriculum } from "@/lib/curriculum/types";
 import type { QuestionMetadata } from "@/lib/curriculum/overlay-types";
@@ -154,6 +155,120 @@ function makeMetadataMap(): Map<string, QuestionMetadata> {
 
 describe("analytics snapshot", () => {
   const nowMs = Date.parse("2026-04-01T12:00:00.000Z");
+
+  function fictionalMocks(): NonNullable<ReturnType<typeof createEmptyPlannerState>["mockHistory"]> {
+    return [
+      {
+        id: "mh-1",
+        submissionId: "sub-1",
+        sessionId: "ms-1",
+        slotId: "slot-1",
+        pairId: "pair-1",
+        pairOrder: 1,
+        label: "Mock 01",
+        deadlineOutcome: "submitted",
+        startedAtMs: nowMs - 3600_000,
+        deadlineAtMs: nowMs,
+        endedAtMs: nowMs - 600_000,
+        durationMinutes: 60,
+        elapsedActiveMs: 3000_000,
+        totalQuestionActiveMs: 3000_000,
+        totalPausedMs: 0,
+        timingStudyDay: "2026-04-01",
+        savedAtMs: nowMs,
+        pairNote: "",
+        questions: [
+          {
+            itemId: "pair-1-a",
+            label: "Fictional A",
+            attempted: true,
+            markedDone: true,
+            activeMs: 1500_000,
+            firstWorkedAtMs: nowMs - 3600_000,
+            lastWorkedAtMs: nowMs - 2100_000,
+            outcome: "confident_and_optimal",
+            note: "",
+            releasedToRevision: true,
+          },
+          {
+            itemId: "pair-1-b",
+            label: "Fictional B",
+            attempted: true,
+            markedDone: false,
+            activeMs: 1500_000,
+            firstWorkedAtMs: nowMs - 2100_000,
+            lastWorkedAtMs: nowMs - 600_000,
+            outcome: "solved_with_help",
+            note: "",
+            releasedToRevision: true,
+          },
+        ],
+        summary: {
+          attemptedCount: 2,
+          untouchedCount: 0,
+          independentCount: 1,
+          assistedOrFailedCount: 1,
+          pairOutcome: "completed",
+        },
+      },
+    ];
+  }
+
+  it("withholds incomplete readiness and reconciles a corrected due review", () => {
+    const plannerState = createEmptyPlannerState("2026-04-01");
+    const success = "confident_and_optimal";
+    const attempts: AttemptRecord[] = [
+      { id: "a", questionId: "lc-1", leetcodeId: 1, recordedAt: "2026-03-01T10:00:00Z", outcome: success, durationMs: 600000 },
+      { id: "b", questionId: "lc-2", leetcodeId: 2, recordedAt: "2026-03-01T10:00:00Z", outcome: "solved_with_help", durationMs: 600000 },
+      { id: "c", questionId: "lc-3", leetcodeId: 3, recordedAt: "2026-03-01T10:00:00Z", outcome: success, mode: "recall" },
+      { id: "d", questionId: "lc-1", leetcodeId: 1, recordedAt: "2026-03-15T10:00:00Z", outcome: "could_not_solve", durationMs: 3600000 },
+      { id: "e", questionId: "lc-2", leetcodeId: 2, recordedAt: "2026-03-15T10:00:00Z", outcome: "could_not_solve", durationMs: 3600000 },
+    ];
+    const read = () => deriveAnalyticsSnapshot({
+      curriculum: makeCurriculum(), archivedQuestions: [], questionMetadataById: new Map(),
+      attempts, overrides: [], settings: DEFAULT_LEARNING_SETTINGS, plannerState,
+      cycleScopeId: "all_history", topicScopeId: "all", nowMs,
+    }).readiness;
+    expect(read().score).toBeNull();
+    plannerState.mockHistory = fictionalMocks();
+    plannerState.mockHistory[0].questions[1].outcome = success;
+    expect(read()).toMatchObject({
+      coverage: { numerator: 3, denominator: 4 },
+      first: { numerator: 1, denominator: 2 },
+      reviews: { numerator: 0, denominator: 2 },
+      timed: { numerator: 1, denominator: 4 },
+      mocks: { numerator: 2, denominator: 2 },
+      score: 50,
+    });
+    attempts[4].outcome = success;
+    expect(read().score).toBe(60);
+  });
+
+  it("uses saved targets, preserves first failures and excludes untouched and untimed evidence", () => {
+    const session = createSession("s", ["lc-1"], nowMs);
+    session.settings.targets.Easy = 5;
+    const plannerState = createEmptyPlannerState("2026-04-01");
+    plannerState.mockHistory = fictionalMocks();
+    const mock = plannerState.mockHistory[0];
+    mock.endedAtMs = mock.deadlineAtMs + 1;
+    mock.questions[1].attempted = false;
+    const base = { questionId: "lc-1", leetcodeId: 1, outcome: "confident_and_optimal" as const };
+    const { readiness } = deriveAnalyticsSnapshot({
+      curriculum: makeCurriculum(), archivedQuestions: [], questionMetadataById: new Map(),
+      attempts: [
+        { ...base, id: "retry", recordedAt: "2026-03-01T11:00:00Z", sessionId: "s", durationMs: 360000 },
+        { ...base, id: "first", recordedAt: "2026-03-01T10:00:00Z", outcome: "could_not_solve" },
+      ],
+      sessions: [session], overrides: [], settings: DEFAULT_LEARNING_SETTINGS, plannerState,
+      cycleScopeId: "all_history", topicScopeId: "all", nowMs,
+    });
+    expect(readiness).toMatchObject({
+      first: { numerator: 0, denominator: 1 },
+      timed: { numerator: 0, denominator: 1 },
+      mocks: { numerator: 0, denominator: 1 },
+      missingTime: 1, untouched: 1, score: null,
+    });
+  });
 
   it("computes unique coverage, ever-independent, and mastery without inflating retries, multiple tags, or archived items", () => {
     const curriculum = makeCurriculum();
@@ -401,61 +516,7 @@ describe("analytics snapshot", () => {
       extraWorkOptInDays: [],
     };
     planner.activeCycle = activeCycle;
-    planner.mockHistory = [
-      {
-        id: "mh-1",
-        submissionId: "sub-1",
-        sessionId: "ms-1",
-        slotId: "slot-1",
-        pairId: "pair-1",
-        pairOrder: 1,
-        label: "Mock 01",
-        deadlineOutcome: "submitted",
-        startedAtMs: nowMs - 3600_000,
-        deadlineAtMs: nowMs,
-        endedAtMs: nowMs - 600_000,
-        durationMinutes: 60,
-        elapsedActiveMs: 3000_000,
-        totalQuestionActiveMs: 3000_000,
-        totalPausedMs: 0,
-        timingStudyDay: "2026-04-01",
-        savedAtMs: nowMs,
-        pairNote: "",
-        questions: [
-          {
-            itemId: "pair-1-a",
-            label: "Fictional A",
-            attempted: true,
-            markedDone: true,
-            activeMs: 1500_000,
-            firstWorkedAtMs: nowMs - 3600_000,
-            lastWorkedAtMs: nowMs - 2100_000,
-            outcome: "confident_and_optimal",
-            note: "",
-            releasedToRevision: true,
-          },
-          {
-            itemId: "pair-1-b",
-            label: "Fictional B",
-            attempted: true,
-            markedDone: false,
-            activeMs: 1500_000,
-            firstWorkedAtMs: nowMs - 2100_000,
-            lastWorkedAtMs: nowMs - 600_000,
-            outcome: "solved_with_help",
-            note: "",
-            releasedToRevision: true,
-          },
-        ],
-        summary: {
-          attemptedCount: 2,
-          untouchedCount: 0,
-          independentCount: 1,
-          assistedOrFailedCount: 1,
-          pairOutcome: "completed",
-        },
-      },
-    ];
+    planner.mockHistory = fictionalMocks();
 
     const attempts: AttemptRecord[] = [
       // Prior cycle attempt (before Mar 20)
@@ -500,6 +561,13 @@ describe("analytics snapshot", () => {
     });
 
     // Only lc-2 from current cycle counts; mock results stay separate
+    const laterPlanner = { ...planner, mockHistory: fictionalMocks() };
+    laterPlanner.mockHistory[0].timingStudyDay = "2026-02-01";
+    expect(deriveAnalyticsSnapshot({
+      curriculum, archivedQuestions: [], questionMetadataById: new Map(), attempts,
+      overrides: [], settings: DEFAULT_LEARNING_SETTINGS, plannerState: laterPlanner,
+      cycleScopeId: "active", topicScopeId: "all", nowMs,
+    }).readiness.mocks.denominator).toBe(0);
     expect(activeSnap.overall.coveredCount).toBe(1);
     expect(activeSnap.overall.everIndependentCount).toBe(0);
     expect(activeSnap.mockSummary.savedMockCount).toBe(1);

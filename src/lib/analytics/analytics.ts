@@ -1,3 +1,4 @@
+import type { SolveSession } from "@/lib/learning/solve-session";
 import type { Difficulty, PracticeCurriculum, PracticeQuestion } from "@/lib/curriculum/types";
 import type { QuestionMetadata } from "@/lib/curriculum/overlay-types";
 import {
@@ -137,6 +138,7 @@ export interface AnalyticsSnapshot {
   cycleOptions: AnalyticsCycleOption[];
   selectedCycle: AnalyticsCycleOption;
   topicScopeId: string;
+  readiness: ReturnType<typeof computeReadiness>;
   overall: AnalyticsProgressSummary;
   byTopic: TopicAnalyticsRow[];
   solveTimesByDifficulty: Record<Difficulty, DifficultySolveTimeStats>;
@@ -148,6 +150,7 @@ export interface AnalyticsSnapshot {
 }
 
 export interface DeriveAnalyticsInput {
+  sessions?: readonly SolveSession[];
   curriculum: PracticeCurriculum;
   archivedQuestions: readonly PracticeQuestion[];
   questionMetadataById: ReadonlyMap<string, QuestionMetadata>;
@@ -559,6 +562,10 @@ function computeRetentionSummary(
         continue;
       }
 
+      if (dueDate !== null) {
+        eligibleReviews += 1;
+        retainedCount += 1;
+      }
       if (!hasBaseline) {
         hasBaseline = true;
         lastWasIndependent = true;
@@ -569,9 +576,7 @@ function computeRetentionSummary(
         continue;
       }
 
-      // Scheduled review on or after due date
-      eligibleReviews += 1;
-      retainedCount += 1;
+
       if (lastWasIndependent && intervalDays !== null) {
         if (!overDoubleTarget) {
           intervalDays = nextProgressionInterval(intervalDays, settings.progressionIntervals);
@@ -595,6 +600,76 @@ function computeRetentionSummary(
     nonFullSolveCount,
     byMode,
   };
+}
+
+function rate(numerator: number, denominator: number) {
+  return { numerator, denominator, percent: denominator ? 100 * numerator / denominator : null };
+}
+
+function computeReadiness(
+  overall: AnalyticsProgressSummary,
+  retention: RetentionSummary,
+  questions: readonly PracticeQuestion[],
+  byQuestion: ReadonlyMap<string, AttemptRecord[]>,
+  input: DeriveAnalyticsInput,
+  cycle: AnalyticsCycleOption,
+) {
+  const targets = new Map(input.sessions?.map(s => [s.id, s.settings.targets]));
+  let fallbackTargets = 0;
+  let firstCount = 0;
+  let firstSuccess = 0;
+  let timedCount = 0;
+  let onTime = 0;
+  let missingTime = 0;
+  for (const question of questions) {
+    const solves = (byQuestion.get(question.id) ?? []).filter(isQualifyingFullSolve);
+    if (!solves.length) continue;
+    firstCount++;
+    if (isIndependentAttempt(solves[0])) firstSuccess++;
+    for (const attempt of solves) {
+      if (attempt.durationMs === undefined) {
+        missingTime++;
+        continue;
+      }
+      timedCount++;
+      const saved = attempt.sessionId ? targets.get(attempt.sessionId) : undefined;
+      if (!saved) fallbackTargets++;
+      const target = (saved ?? input.settings.targets)[question.difficulty];
+      if (isIndependentAttempt(attempt) && attempt.durationMs <= target * MINUTE_MS) onTime++;
+    }
+  }
+
+  let attempted = 0;
+  let withinDeadline = 0;
+  let untouched = 0;
+  for (const mock of input.plannerState.mockHistory ?? []) {
+    if (!cycle.includeLegacy && cycle.startDate && mock.timingStudyDay < cycle.startDate) continue;
+    if (!cycle.includeLegacy && cycle.archivedBeforeIso && mock.startedAtMs < Date.parse(cycle.archivedBeforeIso)) continue;
+    if (cycle.kind === "archived" && cycle.endDate && mock.timingStudyDay > cycle.endDate) continue;
+    for (const question of mock.questions) {
+      if (!question.attempted) {
+        untouched++;
+        continue;
+      }
+      attempted++;
+      if (mock.endedAtMs <= mock.deadlineAtMs && question.outcome && isIndependentOutcome(question.outcome)) {
+        withinDeadline++;
+      }
+    }
+  }
+
+  const rates = {
+    coverage: rate(overall.coveredCount, overall.activeCount),
+    first: rate(firstSuccess, firstCount),
+    reviews: rate(retention.retainedCount, retention.eligibleReviews),
+    timed: rate(onTime, timedCount),
+    mocks: rate(withinDeadline, attempted),
+  };
+  const components = Object.values(rates);
+  const score = components.every(r => r.percent !== null)
+    ? components.reduce((sum, r) => sum + r.percent!, 0) / components.length
+    : null;
+  return { ...rates, score, missingTime, fallbackTargets, untouched };
 }
 
 function computeMockSummary(plannerState: PlannerState): MockAnalyticsSummary {
@@ -826,6 +901,7 @@ export function deriveAnalyticsSnapshot(input: DeriveAnalyticsInput): AnalyticsS
     }
   }
 
+  const retention = computeRetentionSummary(scopedQuestions, effectiveByQuestion, settings);
   return {
     todayKey,
     cycleOptions,
@@ -840,7 +916,8 @@ export function deriveAnalyticsSnapshot(input: DeriveAnalyticsInput): AnalyticsS
     },
     helpUsage: computeHelpUsage(scopedEffectiveAttempts),
     mistakeTags: computeMistakeTags(scopedEffectiveAttempts),
-    retention: computeRetentionSummary(scopedQuestions, effectiveByQuestion, settings),
+    retention,
+    readiness: computeReadiness(overall, retention, scopedQuestions, effectiveByQuestion, input, selectedCycle),
     mockSummary: computeMockSummary(plannerState),
     drillDown: {
       topicId: validTopic ? validTopic.id : null,

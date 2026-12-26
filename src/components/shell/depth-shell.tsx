@@ -1753,6 +1753,7 @@ export function DepthShell({
             />
           ) : activeView === "analytics" ? (
             <AnalyticsWorkspace
+              sessions={sessions}
               curriculum={curriculum}
               archivedQuestions={effective.archivedQuestions}
               questionMetadataById={effective.questionMetadataById}

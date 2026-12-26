@@ -18,6 +18,12 @@ test("open Analytics from desktop shell, inspect empty states, filter topic, cor
   await page.getByRole("button", { name: "Analytics", exact: true }).click();
   await expect(page.getByTestId("analytics-workspace")).toBeVisible();
 
+  const readiness = page.getByRole("region", { name: "Readiness baseline" });
+  await expect(readiness).toContainText("Waiting for evidence");
+  await expect(readiness).toContainText("Independent mock questions");
+  const first = readiness.getByRole("row", { name: /Independent first attempts/ });
+  await expect(first).toContainText("0/0");
+
   // Verify empty states before any attempts exist
   await expect(page.getByTestId("analytics-kpi-coverage")).toContainText("0/");
   await expect(page.getByTestId("analytics-kpi-retention")).toContainText(
@@ -47,6 +53,9 @@ test("open Analytics from desktop shell, inspect empty states, filter topic, cor
     "Missing time: 1",
   );
 
+  await expect(first).toContainText("0/1");
+  await expect(readiness).toContainText("1 missing time");
+
   // Filter to topic-1 via topic scope selector
   await page.getByTestId("analytics-topic-select").selectOption("topic-1");
   await expect(page.getByTestId("analytics-drilldown")).toContainText(
@@ -57,7 +66,9 @@ test("open Analytics from desktop shell, inspect empty states, filter topic, cor
   const card = page.getByTestId("analytics-question-lc-485");
   await expect(card).toBeVisible();
   const outcomeSelect = card.locator("select").first();
-  await outcomeSelect.selectOption("confident_and_optimal");
+  await outcomeSelect.focus();
+  await outcomeSelect.press("End");
+  await expect(first).toContainText("1/1");
 
   // Counts immediately reconcile: Ever independent becomes 1/
   await expect(page.getByTestId("analytics-kpi-independent")).toContainText("1/");
@@ -68,6 +79,7 @@ test("open Analytics from desktop shell, inspect empty states, filter topic, cor
   await expect(page.getByTestId("analytics-kpi-coverage")).toContainText("0/");
   await expect(page.getByTestId("analytics-kpi-independent")).toContainText("0/");
   await expect(card).toContainText("Removed attempts");
+  await expect(first).toContainText("0/0");
 
   await card.getByRole("button", { name: "Undo remove" }).click();
   await expect(page.getByTestId("analytics-kpi-coverage")).toContainText("1/");
