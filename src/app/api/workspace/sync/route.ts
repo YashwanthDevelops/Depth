@@ -136,7 +136,6 @@ function parsePutBody(body: unknown, authOwner: string): PutPayload {
     return { ok: false, status: 400 };
   try {
     const snapshot = validateMigration(rawSnapshot);
-    checkCatalog(snapshot.data.curriculumOverlay);
     return { ok: true, revision, snapshot };
   } catch {
     return { ok: false, status: 400 };
@@ -165,6 +164,7 @@ async function handle(request: NextRequest) {
     }
     const parsed = parsePutBody(body, auth.owner);
     if (!parsed.ok) return new Response(null, { status: parsed.status });
+    if (!checkCatalog(parsed.snapshot.data.curriculumOverlay?.questions ?? {})) return new Response(null, { status: 400 });
     const saved = await compareAndSwap(
       token,
       auth.owner,

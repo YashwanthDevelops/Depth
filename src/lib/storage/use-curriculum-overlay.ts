@@ -117,15 +117,14 @@ export function useCurriculumOverlay(repository?: DepthRepository, cloud = false
     retrySave,
     saveOverlay: async (next: CurriculumOverlay) => {
       const catalog = Object.values(next.questions);
-      if (cloud && catalog.some(q => q.isCustom || q.leetcodeId || q.externalId || q.url)) {
+      if (cloud && catalog.length) {
         try {
-          const response = await fetch("/api/workspace/mock", {
+          const response = await fetch("/api/workspace/catalog", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ catalog }),
           });
           if (!response.ok) throw Error();
         } catch {
-          setSaveError("Catalog could not be validated. Check your entries and connection.");
           return false;
         }
       }

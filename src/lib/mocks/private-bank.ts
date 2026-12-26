@@ -6,15 +6,23 @@ const practice = loadPracticeCurriculum().topics.flatMap((t) =>
   t.subtopics.flatMap((s) => s.questions),
 );
 
-export function privateBank(extra: Parameters<typeof validateBank>[1] = []) {
+export function privateBank() {
   return validateBank(JSON.parse(process.env.DEPTH_MOCK_BANK ?? "null"), [
     ...practice,
-    ...extra,
   ]);
 }
 
-export function checkCatalog(overlay: CurriculumOverlay | null) {
-  const edits = Object.values(overlay?.questions ?? {});
-  if (edits.some((q) => q.isCustom || q.url || q.leetcodeId || q.externalId))
-    privateBank(edits);
+export function checkCatalog(edits: CurriculumOverlay["questions"]) {
+  const questions = Object.values(edits);
+  if (
+    !questions.some((q) => q.isCustom || q.url || q.leetcodeId || q.externalId)
+  )
+    return true;
+  const bank = privateBank();
+  try {
+    validateBank(bank, questions);
+    return true;
+  } catch {
+    return false;
+  }
 }

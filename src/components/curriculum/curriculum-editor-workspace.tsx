@@ -192,9 +192,15 @@ export function CurriculumEditorWorkspace({
     );
   }
 
+  const saveValidated = async (next: CurriculumOverlay) => {
+    if (await onSaveOverlay(next)) return true;
+    setStatusMessage("Catalog could not be validated. Check your entries and connection, then try again.");
+    return false;
+  };
+
   const handleSaveAtomic = async () => {
     if (!validation.valid) return;
-    if (!await onSaveOverlay(activeDraft)) return;
+    if (!(await saveValidated(activeDraft))) return;
     setHistory(createDraftHistory(activeDraft));
     setIsDirty(false);
     setStatusMessage("Curriculum changes saved and synced across roadmap, search, and planner.");
@@ -330,7 +336,7 @@ export function CurriculumEditorWorkspace({
       skipDuplicates: true,
     });
 
-    if (!await onSaveOverlay(next)) return;
+    if (!(await saveValidated(next))) return;
     setHistory(createDraftHistory(next));
     setIsDirty(false);
     setSingleUrl("");
@@ -359,7 +365,7 @@ export function CurriculumEditorWorkspace({
       existingSubtopicQuestionIds: (bulkSubtopicObj?.questions ?? []).map((q) => q.id),
       skipDuplicates,
     });
-    if (!await onSaveOverlay(next)) return;
+    if (!(await saveValidated(next))) return;
     setHistory(createDraftHistory(next));
     setIsDirty(false);
     setImportRows([]);

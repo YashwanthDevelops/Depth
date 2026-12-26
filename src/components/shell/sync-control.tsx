@@ -28,6 +28,14 @@ async function request(body?: unknown) {
 
 type Review = { revision: number; conflicts: Conflict[] };
 
+// Only the migrated workspace owns a sync checkpoint. A Start must not
+// upload local history from the pre-migration workspace.
+let flushPlan: (() => Promise<boolean>) | undefined;
+
+export async function syncBeforeMock() {
+  return flushPlan ? flushPlan() : true;
+}
+
 export function SyncControl() {
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [status, setStatus] = useState("Checking sync…");
@@ -46,7 +54,7 @@ export function SyncControl() {
       if (options?.auto && (busy.current || reviewRef.current)) return;
       busy.current = true;
       try {
-        await navigator.locks.request(repo.name, async () => {
+        return await navigator.locks.request(repo.name, async () => {
           const base = await repo.syncCheckpoint();
           if (!base) throw Error();
           setLastSyncedAt(base.syncedAt);
@@ -91,6 +99,7 @@ export function SyncControl() {
           setReview(undefined);
           setLastSyncedAt(checkpoint.syncedAt);
           setStatus("");
+          return !result.changed;
         });
       } catch {
         setFailed(true);
@@ -102,12 +111,14 @@ export function SyncControl() {
     [],
   );
   useEffect(() => {
+    flushPlan = async () => !reviewRef.current && (await runSync()) === true;
     const check = () => void runSync({ auto: true });
     check();
     const timer = setInterval(check, 5000);
     window.addEventListener("online", check);
     window.addEventListener("offline", check);
     return () => {
+      flushPlan = undefined;
       clearInterval(timer);
       window.removeEventListener("online", check);
       window.removeEventListener("offline", check);

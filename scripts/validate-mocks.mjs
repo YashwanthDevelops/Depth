@@ -1,4 +1,4 @@
-﻿import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { validateBank } from "../src/lib/mocks/mock-bank.ts";
 import practice from "../src/lib/curriculum/practice-curriculum.json" with { type: "json" };
 try {

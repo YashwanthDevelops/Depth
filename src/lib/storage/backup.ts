@@ -1,4 +1,3 @@
-import { releasedOnly } from "./released-only";
 import { sanitizeCollectionsState } from "@/lib/collections/collections";
 import { sanitizeCurriculumOverlay } from "@/lib/curriculum/overlay-engine";
 import { sanitizeProblemsViewState } from "@/lib/curriculum/problems-filter";
@@ -397,12 +396,41 @@ export function validateAndPreviewBackup(
   };
 }
 
+function exportableSnapshot(source: DepthDataSnapshot): DepthDataSnapshot {
+  const planner = source.plannerState;
+  const sessions = planner?.mockSessions;
+  if (!planner) return source;
+  const isPrivate = (s: NonNullable<typeof sessions>[number]) =>
+    s.privateSitting || s.questions.some(q => q.prompt.startsWith("https://leetcode.com/problems/"));
+  if (!sessions?.some(isPrivate) && !planner.mockAssessmentDrafts?.length && !planner.mockHistory?.length) return source;
+  const assessed = new Set(planner.mockHistory?.map(h => h.sessionId));
+  const mockSessions = sessions?.flatMap(session => {
+    if (!isPrivate(session)) return [session];
+    if (!assessed.has(session.id)) {
+      return [];
+    }
+    const copy = structuredClone(session);
+    for (const question of copy.questions) question.prompt = "";
+    return [copy];
+  });
+  return {
+    ...source,
+    plannerState: {
+      ...planner,
+      mockSessions,
+      mockAssessmentDrafts: planner.mockAssessmentDrafts?.filter(d =>
+        mockSessions?.some(s => s.submission?.submissionId === d.submissionId)),
+      mockHistory: planner.mockHistory?.filter(h => mockSessions?.some(s => s.id === h.sessionId)),
+    },
+  };
+}
+
 export function createJsonBackupEnvelope(
   source: DepthDataSnapshot,
   nowIso: string = new Date().toISOString(),
   bundleType: "json" | "zip" = "json",
 ): DepthBackupEnvelope {
-  const snapshot = source.plannerState?.mockSessions?.length ? releasedOnly(source) : source;
+  const snapshot = exportableSnapshot(source);
   return {
     format: BACKUP_FORMAT,
     schemaVersion: BACKUP_SCHEMA_VERSION,

@@ -35,6 +35,7 @@ export function validateBank(input: unknown, catalog: Candidate[]): Pair[] {
       if (
         ids.has(Number(q.leetcodeId)) ||
         ids.has(Number(q.externalId)) ||
+        slugs.has(String(q.externalId).trim().toLowerCase()) ||
         (slug && slugs.has(slug))
       )
         throw Error();
