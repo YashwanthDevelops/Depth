@@ -473,7 +473,7 @@ export function AnalyticsWorkspace({
     ["Practice coverage", r.coverage, "Active questions attempted in any mode, counted once."],
     ["Independent first attempts", r.first, "First full solve per question in this cycle. Retries cannot replace it."],
     ["Independent scheduled reviews", r.reviews, "Full solves on or after the due date. The weakest result counts once per review day per question."],
-    ["Independent timed solves", r.timed, `Full solves within the session target. Excluded ${r.missingTime} missing time. Current targets used for ${r.fallbackTargets} without saved targets.`],
+    ["Independent timed solves", r.timed, `Full solves within the session target. Excluded ${r.missingTime} missing time. Default targets (Easy 15, Medium 30, Hard 45 min) used for ${r.fallbackTargets} without saved targets.`],
     ["Independent mock questions", r.mocks, `Attempted questions finished by the shared deadline across all topics in this cycle. Excluded ${r.untouched} untouched slots.`],
   ] as const;
   const maxTagCount = snapshot.mistakeTags.items[0]?.attemptCount ?? 1;

@@ -270,6 +270,25 @@ describe("analytics snapshot", () => {
     });
   });
 
+  it("honors a manual review date and keeps legacy targets stable across settings changes", () => {
+    const base = { questionId: "lc-1", leetcodeId: 1, outcome: "confident_and_optimal" as const };
+    const { readiness } = deriveAnalyticsSnapshot({
+      curriculum: makeCurriculum(), archivedQuestions: [], questionMetadataById: new Map(),
+      attempts: [
+        { ...base, id: "first", recordedAt: "2026-03-01T10:00:00Z", durationMs: 600000 },
+        { ...base, id: "review", recordedAt: "2026-03-04T10:00:00Z" },
+      ],
+      overrides: [{ questionId: "lc-1", updatedAt: "2026-03-02T10:00:00Z", manualDueDate: "2026-03-04" }],
+      settings: { ...DEFAULT_LEARNING_SETTINGS, targets: { Easy: 5, Medium: 30, Hard: 45 } },
+      plannerState: createEmptyPlannerState("2026-04-01"),
+      cycleScopeId: "all_history", topicScopeId: "all", nowMs,
+    });
+    expect(readiness).toMatchObject({
+      reviews: { numerator: 1, denominator: 1 },
+      timed: { numerator: 1, denominator: 1 },
+    });
+  });
+
   it("computes unique coverage, ever-independent, and mastery without inflating retries, multiple tags, or archived items", () => {
     const curriculum = makeCurriculum();
     const archivedQuestions = [makeArchivedQuestion()];

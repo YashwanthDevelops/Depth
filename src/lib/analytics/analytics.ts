@@ -8,6 +8,7 @@ import {
   type RevisionMode,
 } from "@/lib/learning/attempts";
 import {
+  DEFAULT_LEARNING_SETTINGS,
   classifyAttemptSeverity,
   deriveLearningState,
   resetIntervalForTier,
@@ -275,6 +276,14 @@ export function resolveAnalyticsCycles(
   return options;
 }
 
+function inCycle(cycle: AnalyticsCycleOption, day: string, timestamp: number) {
+  if (!cycle.includeLegacy) {
+    if (cycle.archivedBeforeIso && timestamp < Date.parse(cycle.archivedBeforeIso)) return false;
+    if (cycle.startDate && day < cycle.startDate) return false;
+  }
+  return cycle.kind !== "archived" || !cycle.endDate || day <= cycle.endDate;
+}
+
 export function filterAttemptsForCycle(
   attempts: readonly AttemptRecord[],
   cycle: AnalyticsCycleOption,
@@ -287,21 +296,7 @@ export function filterAttemptsForCycle(
     const recordedMs = Date.parse(attempt.recordedAt);
     if (Number.isNaN(recordedMs)) return false;
 
-    if (!cycle.includeLegacy && cycle.archivedBeforeIso) {
-      const cutoffMs = Date.parse(cycle.archivedBeforeIso);
-      if (!Number.isNaN(cutoffMs) && recordedMs < cutoffMs) {
-        return false;
-      }
-    }
-
-    const dayKey = studyDayKey(recordedMs, studyDayConfig);
-    if (!cycle.includeLegacy && cycle.startDate && dayKey < cycle.startDate) {
-      return false;
-    }
-    if (cycle.kind === "archived" && cycle.endDate && dayKey > cycle.endDate) {
-      return false;
-    }
-    return true;
+    return inCycle(cycle, studyDayKey(recordedMs, studyDayConfig), recordedMs);
   });
 
   const effective: AttemptRecord[] = [];
@@ -468,7 +463,9 @@ function computeRetentionSummary(
   questions: readonly PracticeQuestion[],
   attemptsByQuestion: ReadonlyMap<string, AttemptRecord[]>,
   settings: LearningSettings,
+  overrides: readonly QuestionOverride[],
 ): RetentionSummary {
+  const byId = new Map(overrides.map(o => [o.questionId, o]));
   let eligibleReviews = 0;
   let retainedCount = 0;
   let lapsedCount = 0;
@@ -502,6 +499,7 @@ function computeRetentionSummary(
     const orderedDays = Array.from(byDay.keys()).sort();
     const targetMs = (settings.targets[question.difficulty] ?? 30) * MINUTE_MS;
 
+    let override = byId.get(question.id);
     let hasBaseline = false;
     let lastWasIndependent = false;
     let intervalDays: number | null = null;
@@ -534,6 +532,10 @@ function computeRetentionSummary(
       const overDoubleTarget =
         typeof effectiveDuration === "number" && effectiveDuration > 2 * targetMs;
 
+      if (override?.manualDueDate && Date.parse(dayAttempts[0].recordedAt) > Date.parse(override.updatedAt)) {
+        dueDate = override.manualDueDate;
+        override = undefined;
+      }
       const isEarly = dueDate !== null && dayKey < dueDate;
       if (isEarly && !hasEarlyReassessment) {
         earlyPracticeCount += 1;
@@ -634,7 +636,7 @@ function computeReadiness(
       timedCount++;
       const saved = attempt.sessionId ? targets.get(attempt.sessionId) : undefined;
       if (!saved) fallbackTargets++;
-      const target = (saved ?? input.settings.targets)[question.difficulty];
+      const target = (saved ?? DEFAULT_LEARNING_SETTINGS.targets)[question.difficulty];
       if (isIndependentAttempt(attempt) && attempt.durationMs <= target * MINUTE_MS) onTime++;
     }
   }
@@ -643,9 +645,7 @@ function computeReadiness(
   let withinDeadline = 0;
   let untouched = 0;
   for (const mock of input.plannerState.mockHistory ?? []) {
-    if (!cycle.includeLegacy && cycle.startDate && mock.timingStudyDay < cycle.startDate) continue;
-    if (!cycle.includeLegacy && cycle.archivedBeforeIso && mock.startedAtMs < Date.parse(cycle.archivedBeforeIso)) continue;
-    if (cycle.kind === "archived" && cycle.endDate && mock.timingStudyDay > cycle.endDate) continue;
+    if (!inCycle(cycle, mock.timingStudyDay, mock.startedAtMs)) continue;
     for (const question of mock.questions) {
       if (!question.attempted) {
         untouched++;
@@ -901,7 +901,7 @@ export function deriveAnalyticsSnapshot(input: DeriveAnalyticsInput): AnalyticsS
     }
   }
 
-  const retention = computeRetentionSummary(scopedQuestions, effectiveByQuestion, settings);
+  const retention = computeRetentionSummary(scopedQuestions, effectiveByQuestion, settings, overrides);
   return {
     todayKey,
     cycleOptions,
