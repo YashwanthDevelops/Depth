@@ -50,6 +50,10 @@ and seeded sessions. Every deployed check below remains pending.
 
 - `npm test` passed 317 tests across 64 files. `npm run typecheck` and
   `npm run build` exited 0.
+- `npm run test:e2e` exited 0 with 80 Chromium tests passed in 4.2 minutes.
+  Isolated tests covered access denial, sign-out, migration retries, offline
+  convergence, backup recovery, reminder permissions, study and mock flows.
+  They did not exercise live Google consent or a second physical device.
 - `node scripts/validate-mocks.mjs` matched the expected 54 distinct entries,
   27 ordered pairs and zero practice overlaps locally.
 
