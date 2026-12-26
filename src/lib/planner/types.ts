@@ -165,7 +165,15 @@ export interface CustomMilestone {
   refId?: string;
 }
 
+export interface DailyGoal {
+  target: number;
+  fresh: number;
+  reviews: number;
+  mocks: number;
+}
+
 export interface PreparationCycle {
+  pastGoals?: Record<string, DailyGoal>;
   id: string;
   type: CycleType;
   status: CycleStatus;
@@ -587,6 +595,13 @@ export function sanitizePreparationCycle(raw: unknown): PreparationCycle | null 
 
   return {
     id: raw.id,
+    ...(isObj(raw.pastGoals) ? {
+      pastGoals: Object.fromEntries(Object.entries(raw.pastGoals).flatMap(([key, g]) =>
+        isDayKey(key) && isObj(g) ? [[key, {
+          target: nonNegInt(g.target, 0), fresh: nonNegInt(g.fresh, 0),
+          reviews: nonNegInt(g.reviews, 0), mocks: nonNegInt(g.mocks, 0),
+        }]] : [])),
+    } : {}),
     type,
     status,
     startDate: raw.startDate,

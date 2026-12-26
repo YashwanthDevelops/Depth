@@ -1,8 +1,8 @@
+import { studyMinutes } from "./weekly";
 import type { StudyPath } from "@/lib/curriculum/study-path";
 import type { Difficulty, PracticeCurriculum, RegionName } from "@/lib/curriculum/types";
 import type { DerivedLearningState } from "@/lib/learning/spaced-repetition";
 import {
-  activeDurationOnStudyDay,
   addStudyDays,
   diffStudyDays,
   type StudyDayConfig,
@@ -800,11 +800,7 @@ export function computeDaySummary(input: {
   const scheduledTotalMinutes =
     scheduledSolveMinutes + scheduledRevisionMinutes + scheduledReflectionMinutes + scheduledMockMinutes;
 
-  let completedMs = 0;
-  for (const session of sessions) {
-    completedMs += activeDurationOnStudyDay(session.intervals, dayKey, nowMs, studyDayConfig);
-  }
-  const completedSessionMinutes = Math.round(completedMs / 60_000);
+  const completedSessionMinutes = studyMinutes(sessions, nowMs, studyDayConfig).get(dayKey) ?? 0;
   const remainingMinutes = Math.max(0, scheduledTotalMinutes - completedSessionMinutes);
   const overloaded = scheduledTotalMinutes > capacityMinutes && (capacityMinutes > 0 || scheduledTotalMinutes > 0);
   const overflowMinutes = Math.max(0, scheduledTotalMinutes - capacityMinutes);

@@ -83,6 +83,7 @@ import {
   estimateSolvingPace,
   type ForecastSessionLike,
 } from "@/lib/planner/forecast";
+import { studyMinutes, weeklyActivity } from "@/lib/planner/weekly";
 import { studyDayKey } from "@/lib/learning/study-day";
 import { usePlanner } from "@/lib/storage/use-planner";
 import {
@@ -363,18 +364,31 @@ export function DepthShell({
     }
   }, [planner.hydrated, planner.state.activeCycle, planner.state.preferences.defaultLandingPage]);
 
+  const activitySessions = useMemo(() => [
+    ...sessions,
+    ...(planner.state.mockSessions ?? []).flatMap(({ submission: result, cycleId }) =>
+      result && cycleId === planner.state.activeCycle?.id ? [{
+        id: result.submissionId, started: result.startedAtMs,
+        intervals: [{ kind: "mock", start: result.endedAtMs - result.elapsedActiveMs, end: result.endedAtMs }],
+      }] : []),
+  ], [sessions, planner.state.mockSessions, planner.state.activeCycle?.id]);
+  const activity = useMemo(() => planner.state.activeCycle
+    ? weeklyActivity(planner.state.activeCycle, todayStudyDayKey,
+        studyMinutes(activitySessions, nowMs, learningPersistence.settings.studyDay))
+    : null, [planner.state.activeCycle, todayStudyDayKey, activitySessions, nowMs, learningPersistence.settings.studyDay]);
+
   const todayPlannerSummary = useMemo(
     () =>
       planner.state.activeCycle
         ? computeDaySummary({
             cycle: planner.state.activeCycle,
             dayKey: todayStudyDayKey,
-            sessions,
+            sessions: activitySessions,
             nowMs,
             studyDayConfig: learningPersistence.settings.studyDay,
           })
         : null,
-    [planner.state.activeCycle, todayStudyDayKey, sessions, nowMs, learningPersistence.settings.studyDay],
+    [planner.state.activeCycle, todayStudyDayKey, activitySessions, nowMs, learningPersistence.settings.studyDay],
   );
   const canonicalAttempts = useMemo(
     () =>
@@ -1433,6 +1447,11 @@ export function DepthShell({
             {controller.error ? "Session needs attention" : "Resume session"}
           </button>}
           <OfflineIndicatorBadge online={offlineStatus.online} />
+          {activity && !focusMode.active && (
+            <button className="shrink-0 text-xs text-accent" onClick={() => setActiveView("analytics")}>
+              {activity.streak}-day streak
+            </button>
+          )}
           <PracticeProgress
             progress={curriculumProgress}
             isLoading={!attemptPersistence.attemptsHydrated}
@@ -1682,7 +1701,7 @@ export function DepthShell({
               studyPath={studyPath}
               learningState={learningState}
               attempts={canonicalAttempts}
-              sessions={sessions}
+              sessions={activitySessions}
               forecast={todayForecast}
               studyDayConfig={effectiveLearningSettings.studyDay}
               hasLegacyAttempts={canonicalAttempts.length > 0}
@@ -1753,6 +1772,10 @@ export function DepthShell({
             />
           ) : activeView === "analytics" ? (
             <AnalyticsWorkspace
+              activity={activity}
+              finish={todayForecast?.projectedFinishDate}
+              onForecast={() => setActiveView("planner")}
+              onPractice={() => setActiveView("problems")}
               sessions={sessions}
               curriculum={curriculum}
               archivedQuestions={effective.archivedQuestions}
@@ -2116,6 +2139,7 @@ export function DepthShell({
                       planner.hydrated ? (
                         planner.state.activeCycle && todayPlannerSummary ? (
                           <TodayPlannerPreview
+                            streak={activity?.streak ?? 0}
                             cycle={planner.state.activeCycle}
                             daySummary={todayPlannerSummary}
                             forecast={todayForecast}

@@ -7,6 +7,7 @@ import type { PreparationCycle } from "@/lib/planner/types";
 import { Button } from "@/components/ui/button";
 
 interface TodayPlannerPreviewProps {
+  streak: number;
   cycle: PreparationCycle;
   daySummary: DaySummary;
   forecast?: ForecastReport | null;
@@ -21,6 +22,7 @@ const PHASE_LABELS: Record<1 | 2 | 3, string> = {
 };
 
 export function TodayPlannerPreview({
+  streak,
   cycle,
   daySummary,
   forecast,
@@ -54,6 +56,9 @@ export function TodayPlannerPreview({
         </button>
       </div>
 
+      <p className="mt-1 text-ink-secondary">{streak}-day streak ? {daySummary.capacityMinutes === 0
+        ? "Rest day" : daySummary.completedSessionMinutes >= daySummary.capacityMinutes
+        ? "Full target met" : "30m for streak"}</p>
       <div className="mt-1.5 flex items-center justify-between text-[11px] text-ink-secondary tabular-nums">
         <span>
           {daySummary.completedSessionMinutes}m / {daySummary.scheduledTotalMinutes}m planned

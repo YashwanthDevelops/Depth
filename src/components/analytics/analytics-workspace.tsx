@@ -35,7 +35,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-export interface AnalyticsWorkspaceProps {
+import { WeeklyReport, type WeeklyProps } from "./weekly-report";
+
+export interface AnalyticsWorkspaceProps extends WeeklyProps {
   curriculum: PracticeCurriculum;
   archivedQuestions: readonly PracticeQuestion[];
   questionMetadataById: ReadonlyMap<string, QuestionMetadata>;
@@ -387,6 +389,7 @@ function QuestionDrillCard({
 }
 
 export function AnalyticsWorkspace({
+  activity, finish, onForecast, onPractice,
   curriculum,
   archivedQuestions,
   questionMetadataById,
@@ -555,6 +558,12 @@ export function AnalyticsWorkspace({
         </div>
 
         {/* Summary KPI Cards */}
+        <WeeklyReport
+          activity={activity} finish={finish} onForecast={onForecast} onPractice={onPractice}
+          onRevision={onOpenRevision} onMocks={onOpenMocks}
+          input={{ curriculum, archivedQuestions, questionMetadataById, sessions, attempts, overrides,
+            settings, plannerState, cycleScopeId: "active", topicScopeId: "all", nowMs }}
+        />
         <section
           aria-label="Progress summary"
           className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"

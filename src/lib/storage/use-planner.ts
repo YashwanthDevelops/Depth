@@ -1,5 +1,6 @@
 "use client";
 
+import { preserveGoals } from "@/lib/planner/weekly";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StudyPath } from "@/lib/curriculum/study-path";
 import {
@@ -163,8 +164,12 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
   const commit = useCallback(
     (updater: (prev: PlannerState) => PlannerState) => {
       const nextRaw = updater(stateRef.current);
+      const previous = stateRef.current.activeCycle;
       const next: PlannerState = {
         ...nextRaw,
+        ...(previous && nextRaw.activeCycle?.id === previous.id && previous !== nextRaw.activeCycle
+          ? { activeCycle: preserveGoals(previous, nextRaw.activeCycle, todayKey) }
+          : {}),
         revision: stateRef.current.revision + 1,
       };
       setState(next);
@@ -180,7 +185,7 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
           );
         });
     },
-    [repo],
+    [repo, todayKey],
   );
 
   const retrySave = useCallback(() => {
