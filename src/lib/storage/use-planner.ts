@@ -55,6 +55,16 @@ import {
   type MockSession,
   type MockStartResult,
 } from "@/lib/mocks/mock-session";
+import {
+  createOrResumeAssessmentDraft,
+  recordMockFollowUpReview as appendMockFollowUpReview,
+  saveMockAssessment as persistMockAssessment,
+  updateAssessmentDraftPairNote,
+  updateAssessmentDraftQuestion,
+  type SaveMockAssessmentResult,
+} from "@/lib/mocks/mock-assessment";
+import type { AttemptOutcome } from "@/lib/learning/attempts";
+import type { LearningSettings } from "@/lib/learning/spaced-repetition";
 import { getDepthRepository, type DepthRepository } from "./repository";
 
 export interface UsePlannerOptions {
@@ -666,6 +676,156 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
     [commit],
   );
 
+  const handleStartOrResumeMockAssessment = useCallback(
+    (slotId: string, nowMs?: number) => {
+      const ts = nowMs ?? Date.now();
+      commit((prev) => {
+        const session = (prev.mockSessions ?? []).find((s) => s.slotId === slotId);
+        if (!session || !session.submission) return prev;
+        const drafts = prev.mockAssessmentDrafts ?? [];
+        const existingDraft = drafts.find(
+          (d) => d.submissionId === session.submission!.submissionId,
+        );
+        const nextDraft = createOrResumeAssessmentDraft(session, existingDraft, ts);
+        if (existingDraft && existingDraft === nextDraft) return prev;
+        return {
+          ...prev,
+          mockAssessmentDrafts: [
+            ...drafts.filter((d) => d.submissionId !== nextDraft.submissionId),
+            nextDraft,
+          ],
+        };
+      });
+    },
+    [commit],
+  );
+
+  const handleUpdateMockAssessmentQuestion = useCallback(
+    (
+      slotId: string,
+      itemId: string,
+      patch: { outcome?: AttemptOutcome | null; note?: string },
+      nowMs?: number,
+    ) => {
+      const ts = nowMs ?? Date.now();
+      commit((prev) => {
+        const session = (prev.mockSessions ?? []).find((s) => s.slotId === slotId);
+        if (!session || !session.submission) return prev;
+        const drafts = prev.mockAssessmentDrafts ?? [];
+        const existingDraft = drafts.find(
+          (d) => d.submissionId === session.submission!.submissionId,
+        );
+        const baseDraft = createOrResumeAssessmentDraft(session, existingDraft, ts);
+        const nextDraft = updateAssessmentDraftQuestion(
+          baseDraft,
+          session,
+          itemId,
+          patch,
+          ts,
+        );
+        if (existingDraft && nextDraft === existingDraft) return prev;
+        return {
+          ...prev,
+          mockAssessmentDrafts: [
+            ...drafts.filter((d) => d.submissionId !== nextDraft.submissionId),
+            nextDraft,
+          ],
+        };
+      });
+    },
+    [commit],
+  );
+
+  const handleUpdateMockAssessmentPairNote = useCallback(
+    (slotId: string, pairNote: string, nowMs?: number) => {
+      const ts = nowMs ?? Date.now();
+      commit((prev) => {
+        const session = (prev.mockSessions ?? []).find((s) => s.slotId === slotId);
+        if (!session || !session.submission) return prev;
+        const drafts = prev.mockAssessmentDrafts ?? [];
+        const existingDraft = drafts.find(
+          (d) => d.submissionId === session.submission!.submissionId,
+        );
+        const baseDraft = createOrResumeAssessmentDraft(session, existingDraft, ts);
+        const nextDraft = updateAssessmentDraftPairNote(baseDraft, pairNote, ts);
+        return {
+          ...prev,
+          mockAssessmentDrafts: [
+            ...drafts.filter((d) => d.submissionId !== nextDraft.submissionId),
+            nextDraft,
+          ],
+        };
+      });
+    },
+    [commit],
+  );
+
+  const handleSaveMockAssessment = useCallback(
+    (
+      slotId: string,
+      settings: LearningSettings,
+      nowMs?: number,
+    ): SaveMockAssessmentResult => {
+      const ts = nowMs ?? Date.now();
+      const current = stateRef.current;
+      const session = (current.mockSessions ?? []).find((s) => s.slotId === slotId);
+      if (!session || !session.submission) {
+        return {
+          ok: false,
+          reason: "not-assessable",
+          message: "Self-assessment is only available after submission or deadline expiry.",
+        };
+      }
+      const draft = (current.mockAssessmentDrafts ?? []).find(
+        (d) => d.submissionId === session.submission!.submissionId,
+      );
+      const result = persistMockAssessment({
+        session,
+        draft,
+        existingHistory: current.mockHistory ?? [],
+        existingReviewItems: current.mockReviewItems ?? [],
+        settings,
+        nowMs: ts,
+      });
+      if (!result.ok) return result;
+      commit((prev) => {
+        const subId = session.submission!.submissionId;
+        return {
+          ...prev,
+          mockHistory: result.history,
+          mockReviewItems: result.reviewItems,
+          mockAssessmentDrafts: (prev.mockAssessmentDrafts ?? []).filter(
+            (d) => d.submissionId !== subId,
+          ),
+        };
+      });
+      return result;
+    },
+    [commit],
+  );
+
+  const handleRecordMockFollowUpReview = useCallback(
+    (
+      reviewItemId: string,
+      outcome: AttemptOutcome,
+      note?: string,
+      nowMs?: number,
+    ) => {
+      const ts = nowMs ?? Date.now();
+      commit((prev) => ({
+        ...prev,
+        mockReviewItems: appendMockFollowUpReview({
+          reviewItems: prev.mockReviewItems ?? [],
+          reviewItemId,
+          outcome,
+          note,
+          nowMs: ts,
+        }),
+      }));
+    },
+    [commit],
+  );
+
   const handleUndo = useCallback(() => {
     commit((prev) => undoLastPlannerAction(prev));
   }, [commit]);
@@ -715,6 +875,11 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
     pauseActiveMock: handlePauseActiveMock,
     resumeActiveMock: handleResumeActiveMock,
     submitActiveMock: handleSubmitActiveMock,
+    startOrResumeMockAssessment: handleStartOrResumeMockAssessment,
+    updateMockAssessmentQuestion: handleUpdateMockAssessmentQuestion,
+    updateMockAssessmentPairNote: handleUpdateMockAssessmentPairNote,
+    saveMockAssessment: handleSaveMockAssessment,
+    recordMockFollowUpReview: handleRecordMockFollowUpReview,
     undo: handleUndo,
     canUndo: state.undoStack.length > 0,
   };

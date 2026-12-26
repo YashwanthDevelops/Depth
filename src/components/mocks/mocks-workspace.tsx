@@ -19,6 +19,8 @@ import {
   getMockSessionForSlot,
   type MockStartResult,
 } from "@/lib/mocks/mock-session";
+import type { SaveMockAssessmentResult } from "@/lib/mocks/mock-assessment";
+import type { AttemptOutcome } from "@/lib/learning/attempts";
 import {
   MAX_MOCK_DURATION_MINUTES,
   MIN_MOCK_DURATION_MINUTES,
@@ -27,6 +29,7 @@ import {
 } from "@/lib/planner/types";
 import { Button } from "@/components/ui/button";
 import { MockSubmissionSummary } from "./mock-submission-summary";
+import { MockHistoryList, MockSelfAssessmentPanel } from "./mock-self-assessment";
 
 interface MocksWorkspaceProps {
   todayKey: string;
@@ -45,6 +48,14 @@ interface MocksWorkspaceProps {
   onReconcileMocks: () => void;
   onRegenerateMocks: () => void;
   onStartMock?: (slotId: string) => MockStartResult;
+  onStartOrResumeAssessment?: (slotId: string) => void;
+  onUpdateAssessmentQuestion?: (
+    slotId: string,
+    itemId: string,
+    patch: { outcome?: AttemptOutcome | null; note?: string },
+  ) => void;
+  onUpdateAssessmentPairNote?: (slotId: string, note: string) => void;
+  onSaveAssessment?: (slotId: string) => SaveMockAssessmentResult;
   hasActiveSolveSession?: boolean;
 }
 
@@ -73,10 +84,16 @@ export function MocksWorkspace({
   onReconcileMocks,
   onRegenerateMocks,
   onStartMock,
+  onStartOrResumeAssessment,
+  onUpdateAssessmentQuestion,
+  onUpdateAssessmentPairNote,
+  onSaveAssessment,
   hasActiveSolveSession = false,
 }: MocksWorkspaceProps) {
   const cycle = plannerState.activeCycle;
   const mockSessions = plannerState.mockSessions ?? [];
+  const mockDrafts = plannerState.mockAssessmentDrafts ?? [];
+  const mockHistory = plannerState.mockHistory ?? [];
   const activeMockSession = getActiveMockSession(mockSessions);
   const pauseAllowed = Boolean(plannerState.preferences.mockPauseAllowed);
   const [durationDraft, setDurationDraft] = useState(
@@ -85,6 +102,7 @@ export function MocksWorkspace({
   const [moveTargets, setMoveTargets] = useState<Record<string, string>>({});
   const [startError, setStartError] = useState<string | null>(null);
   const [viewedSubmissionSlotId, setViewedSubmissionSlotId] = useState<string | null>(null);
+  const [assessmentCollapsedSlotId, setAssessmentCollapsedSlotId] = useState<string | null>(null);
 
   useEffect(() => {
     if (cycle) {
@@ -92,18 +110,24 @@ export function MocksWorkspace({
     }
   }, [cycle]);
 
-  const latestSubmission = useMemo(() => {
+  const latestCompletedSession = useMemo(() => {
     const completed = mockSessions.filter((s) => s.submission !== null);
     if (completed.length === 0) return null;
     if (viewedSubmissionSlotId) {
       const matched = completed.find((s) => s.slotId === viewedSubmissionSlotId);
-      if (matched?.submission) return matched.submission;
+      if (matched) return matched;
     }
     return completed
       .slice()
-      .sort((a, b) => (b.submission!.endedAtMs ?? 0) - (a.submission!.endedAtMs ?? 0))[0]
-      ?.submission ?? null;
+      .sort((a, b) => (b.submission!.endedAtMs ?? 0) - (a.submission!.endedAtMs ?? 0))[0] ?? null;
   }, [mockSessions, viewedSubmissionSlotId]);
+  const latestSubmission = latestCompletedSession?.submission ?? null;
+  const activeAssessmentDraft = latestSubmission
+    ? mockDrafts.find((d) => d.submissionId === latestSubmission.submissionId)
+    : undefined;
+  const activeSavedEntry = latestSubmission
+    ? mockHistory.find((h) => h.submissionId === latestSubmission.submissionId)
+    : undefined;
 
   const report = useMemo(() => (cycle ? getMockScheduleReport(cycle) : null), [cycle]);
 
@@ -239,17 +263,31 @@ export function MocksWorkspace({
                       const slotSession = getMockSessionForSlot(mockSessions, slot.id);
                       const hasSubmission = Boolean(slotSession?.submission);
                       const paddedOrder = String(slot.pairOrder).padStart(2, "0");
-                      if (hasSubmission) {
+                      if (hasSubmission && slotSession?.submission) {
+                        const subId = slotSession.submission.submissionId;
+                        const hasDraft = mockDrafts.some((d) => d.submissionId === subId);
+                        const isSaved = mockHistory.some((h) => h.submissionId === subId);
                         return (
                           <Button
                             size="sm"
                             variant="secondary"
-                            data-testid={`mock-view-result-${paddedOrder}`}
-                            onClick={() => setViewedSubmissionSlotId(slot.id)}
+                            data-testid={
+                              hasDraft
+                                ? `mock-resume-assessment-${paddedOrder}`
+                                : `mock-view-result-${paddedOrder}`
+                            }
+                            onClick={() => {
+                              setViewedSubmissionSlotId(slot.id);
+                              setAssessmentCollapsedSlotId(null);
+                            }}
                             className="h-6 px-2 text-[10px]"
                           >
                             <Eye className="mr-1 h-3 w-3" aria-hidden="true" />
-                            View result
+                            {isSaved
+                              ? "View result"
+                              : hasDraft
+                                ? "Resume assessment"
+                                : "Assess"}
                           </Button>
                         );
                       }
@@ -447,6 +485,35 @@ export function MocksWorkspace({
             }
           />
         )}
+        {latestCompletedSession &&
+          latestSubmission &&
+          onStartOrResumeAssessment &&
+          onUpdateAssessmentQuestion &&
+          onUpdateAssessmentPairNote &&
+          onSaveAssessment &&
+          assessmentCollapsedSlotId !== latestCompletedSession.slotId && (
+            <MockSelfAssessmentPanel
+              session={latestCompletedSession}
+              draft={activeAssessmentDraft}
+              savedEntry={activeSavedEntry}
+              onStartOrResume={() => onStartOrResumeAssessment(latestCompletedSession.slotId)}
+              onUpdateQuestion={(itemId, patch) =>
+                onUpdateAssessmentQuestion(latestCompletedSession.slotId, itemId, patch)
+              }
+              onUpdatePairNote={(note) =>
+                onUpdateAssessmentPairNote(latestCompletedSession.slotId, note)
+              }
+              onSave={() => onSaveAssessment(latestCompletedSession.slotId)}
+              onInterrupt={() => setAssessmentCollapsedSlotId(latestCompletedSession.slotId)}
+            />
+          )}
+        <MockHistoryList
+          history={mockHistory}
+          onSelectSlot={(slotId) => {
+            setViewedSubmissionSlotId(slotId);
+            setAssessmentCollapsedSlotId(null);
+          }}
+        />
         <div
           data-testid="mocks-summary"
           className="grid grid-cols-2 gap-3 sm:grid-cols-5"

@@ -41,6 +41,10 @@ import {
   type RevisionSortId,
   type RevisionViewId,
 } from "@/lib/learning/revision-queue";
+import {
+  deriveMockReviewState,
+  type MockReviewItem,
+} from "@/lib/mocks/mock-assessment";
 import { isValidTimeZone } from "@/lib/learning/study-day";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -84,6 +88,8 @@ export interface RevisionWorkspaceProps {
     options: { blind: boolean; revisionMode: RevisionMode },
   ) => void;
   onOpenQuestion: (question: PracticeQuestion) => void;
+  mockReviewItems?: readonly MockReviewItem[];
+  onRecordMockReview?: (reviewItemId: string, outcome: AttemptOutcome, note?: string) => void;
 }
 
 export function RevisionWorkspace({
@@ -103,6 +109,8 @@ export function RevisionWorkspace({
   onRestoreAttempt,
   onStartRevisionSession,
   onOpenQuestion,
+  mockReviewItems = [],
+  onRecordMockReview,
 }: RevisionWorkspaceProps) {
   const [view, setView] = useState<RevisionViewId>("due");
   const [topicId, setTopicId] = useState<string>("all");
@@ -122,6 +130,23 @@ export function RevisionWorkspace({
     previous: AttemptRecord;
     label: string;
   } | null>(null);
+  const [expandedMockReviewId, setExpandedMockReviewId] = useState<string | null>(null);
+  const [mockReviewNotes, setMockReviewNotes] = useState<Record<string, string>>({});
+
+  const derivedMockReviews = useMemo(
+    () =>
+      mockReviewItems
+        .map((item) => ({
+          item,
+          derived: deriveMockReviewState(item, settings, learning.todayKey),
+        }))
+        .sort((a, b) => {
+          const ad = a.derived.dueDate ?? "9999-12-31";
+          const bd = b.derived.dueDate ?? "9999-12-31";
+          return ad.localeCompare(bd) || a.item.pairOrder - b.item.pairOrder;
+        }),
+    [mockReviewItems, settings, learning.todayKey],
+  );
 
   const workspace = useMemo(
     () =>
@@ -569,6 +594,130 @@ export function RevisionWorkspace({
 
       {/* Scrollable body */}
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4 space-y-5">
+        {derivedMockReviews.length > 0 && (
+          <section
+            data-testid="revision-mock-reviews"
+            aria-label="Released mock review items"
+            className="rounded-card border border-border bg-surface p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-xs font-semibold text-ink-primary">
+                  Released mock questions ({derivedMockReviews.length})
+                </h2>
+                <p className="text-[11px] text-ink-secondary">
+                  Only attempted mock questions are released here. Separate from practice coverage,
+                  independent progress and mastery.
+                </p>
+              </div>
+              <span className="font-mono text-[11px] text-ink-secondary">
+                Due now: {derivedMockReviews.filter((m) => m.derived.isDue).length}
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              {derivedMockReviews.map(({ item, derived }) => {
+                const isExpanded = expandedMockReviewId === item.id;
+                const noteDraft = mockReviewNotes[item.id] ?? "";
+                return (
+                  <div
+                    key={item.id}
+                    data-testid={`mock-review-item-${item.itemId}`}
+                    className="rounded-control border border-border bg-canvas"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-xs">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-ink-primary">{item.label}</span>
+                          <span className="rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] text-ink-secondary">
+                            {item.mockLabel}
+                          </span>
+                          <span className="rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] text-ink-secondary">
+                            Mock initial: {getAttemptOutcomeMeta(item.initialOutcome).shortLabel}
+                          </span>
+                          {derived.followUpCount > 0 && (
+                            <span className="rounded border border-accent/40 bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent">
+                              {derived.followUpCount} ordinary{" "}
+                              {derived.followUpCount === 1 ? "review" : "reviews"}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-ink-secondary font-mono">
+                          {derived.dueDate && (
+                            <span>
+                              Due {derived.dueDate}
+                              {derived.overdueDays > 0 && ` (${derived.overdueDays}d overdue)`}
+                            </span>
+                          )}
+                          {derived.intervalDays !== null && (
+                            <span>Interval {derived.intervalDays}d</span>
+                          )}
+                          <span>{derived.isDue ? "Due" : "Upcoming"}</span>
+                        </div>
+                      </div>
+                      {onRecordMockReview && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          data-testid={`mock-review-toggle-${item.itemId}`}
+                          onClick={() =>
+                            setExpandedMockReviewId(isExpanded ? null : item.id)
+                          }
+                        >
+                          {isExpanded ? "Close" : "Record review"}
+                        </Button>
+                      )}
+                    </div>
+
+                    {isExpanded && onRecordMockReview && (
+                      <div className="space-y-3 border-t border-border bg-surface/60 px-3 py-3 text-xs">
+                        {item.prompt && (
+                          <p className="rounded-control border border-border bg-canvas px-3 py-2 text-ink-secondary">
+                            {item.prompt}
+                          </p>
+                        )}
+                        <p className="text-[11px] text-ink-secondary">{derived.explanation}</p>
+                        <label className="block space-y-1 text-[11px] text-ink-secondary">
+                          <span>Ordinary review note (optional)</span>
+                          <input
+                            type="text"
+                            value={noteDraft}
+                            onChange={(e) =>
+                              setMockReviewNotes((prev) => ({
+                                ...prev,
+                                [item.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="Optional takeaway for this follow-up review"
+                            className="w-full rounded-control border border-border bg-canvas px-2.5 py-1 text-xs text-ink-primary"
+                          />
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {ATTEMPT_OUTCOMES.map((meta) => (
+                            <Button
+                              key={meta.id}
+                              size="sm"
+                              variant="secondary"
+                              data-testid={`mock-review-record-${item.itemId}-${meta.id}`}
+                              onClick={() => {
+                                onRecordMockReview(item.id, meta.id, noteDraft);
+                                setMockReviewNotes((prev) => ({ ...prev, [item.id]: "" }));
+                                setExpandedMockReviewId(null);
+                              }}
+                            >
+                              {meta.shortLabel}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {/* Weak-pattern practice & Prior-solve assessment banners */}
         {(weakPatterns.length > 0 || priorSolveQueue.length > 0) && (
           <div className="grid gap-3 md:grid-cols-2">

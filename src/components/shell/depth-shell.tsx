@@ -1709,6 +1709,18 @@ export function DepthShell({
                   hasActiveSolveSession: Boolean(active),
                 })
               }
+              onStartOrResumeAssessment={(slotId) =>
+                planner.startOrResumeMockAssessment(slotId)
+              }
+              onUpdateAssessmentQuestion={(slotId, itemId, patch) =>
+                planner.updateMockAssessmentQuestion(slotId, itemId, patch)
+              }
+              onUpdateAssessmentPairNote={(slotId, note) =>
+                planner.updateMockAssessmentPairNote(slotId, note)
+              }
+              onSaveAssessment={(slotId) =>
+                planner.saveMockAssessment(slotId, effectiveLearningSettings)
+              }
             />
           ) : activeView === "revision" ? (
             <RevisionWorkspace
@@ -1737,6 +1749,10 @@ export function DepthShell({
               onDeleteAttempt={handleDeleteAttempt}
               onRestoreAttempt={handleRestoreAttempt}
               onStartRevisionSession={handleStartRevisionSession}
+              mockReviewItems={planner.state.mockReviewItems ?? []}
+              onRecordMockReview={(reviewItemId, outcome, note) =>
+                planner.recordMockFollowUpReview(reviewItemId, outcome, note)
+              }
               onOpenQuestion={(question) =>
                 handleSelectSubtopic(
                   question.topicId,

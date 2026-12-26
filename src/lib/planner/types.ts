@@ -1,6 +1,14 @@
 import type { Difficulty, RegionName } from "@/lib/curriculum/types";
 import { isRevisionMode, type RevisionMode } from "@/lib/learning/attempts";
 import { sanitizeMockSession, type MockSession } from "@/lib/mocks/mock-session";
+import {
+  sanitizeMockAssessmentDraft,
+  sanitizeMockHistoryEntry,
+  sanitizeMockReviewItem,
+  type MockAssessmentDraft,
+  type MockHistoryEntry,
+  type MockReviewItem,
+} from "@/lib/mocks/mock-assessment";
 
 export type CycleType = "full" | "second_pass" | "revision_only";
 export type CycleStatus = "active" | "paused" | "completed" | "archived";
@@ -196,6 +204,9 @@ export interface PlannerState {
   archivedCycles: PreparationCycle[];
   undoStack: PlannerUndoEntry[];
   mockSessions?: MockSession[];
+  mockAssessmentDrafts?: MockAssessmentDraft[];
+  mockHistory?: MockHistoryEntry[];
+  mockReviewItems?: MockReviewItem[];
 }
 
 export const DEFAULT_PLANNER_CYCLE_DAYS = 90;
@@ -233,6 +244,9 @@ export function createEmptyPlannerState(todayKey: string): PlannerState {
     archivedCycles: [],
     undoStack: [],
     mockSessions: [],
+    mockAssessmentDrafts: [],
+    mockHistory: [],
+    mockReviewItems: [],
   };
 }
 
@@ -630,6 +644,38 @@ export function sanitizePlannerState(raw: unknown, fallbackTodayKey: string): Pl
         .filter((s): s is MockSession => s !== null)
     : [];
 
+  const mockAssessmentDrafts: MockAssessmentDraft[] = Array.isArray(raw.mockAssessmentDrafts)
+    ? raw.mockAssessmentDrafts
+        .map(sanitizeMockAssessmentDraft)
+        .filter((d): d is MockAssessmentDraft => d !== null)
+    : [];
+
+  const rawMockHistory: MockHistoryEntry[] = Array.isArray(raw.mockHistory)
+    ? raw.mockHistory
+        .map(sanitizeMockHistoryEntry)
+        .filter((h): h is MockHistoryEntry => h !== null)
+    : [];
+  const seenSubmissionIds = new Set<string>();
+  const mockHistory: MockHistoryEntry[] = [];
+  for (const entry of rawMockHistory) {
+    if (seenSubmissionIds.has(entry.submissionId)) continue;
+    seenSubmissionIds.add(entry.submissionId);
+    mockHistory.push(entry);
+  }
+
+  const rawMockReviewItems: MockReviewItem[] = Array.isArray(raw.mockReviewItems)
+    ? raw.mockReviewItems
+        .map(sanitizeMockReviewItem)
+        .filter((r): r is MockReviewItem => r !== null)
+    : [];
+  const seenReviewIds = new Set<string>();
+  const mockReviewItems: MockReviewItem[] = [];
+  for (const item of rawMockReviewItems) {
+    if (seenReviewIds.has(item.id)) continue;
+    seenReviewIds.add(item.id);
+    mockReviewItems.push(item);
+  }
+
   return {
     revision: typeof raw.revision === "number" && Number.isSafeInteger(raw.revision) ? raw.revision : 0,
     onboardingDismissed: Boolean(raw.onboardingDismissed),
@@ -638,5 +684,8 @@ export function sanitizePlannerState(raw: unknown, fallbackTodayKey: string): Pl
     archivedCycles,
     undoStack,
     mockSessions,
+    mockAssessmentDrafts,
+    mockHistory,
+    mockReviewItems,
   };
 }
