@@ -1760,7 +1760,7 @@ export function DepthShell({
               overrides={learningPersistence.overrides}
               settings={effectiveLearningSettings}
               plannerState={planner.state}
-              nowMs={Date.now()}
+              nowMs={nowMs}
               isLoading={!attemptPersistence.attemptsHydrated || !learningPersistence.hydrated}
               error={
                 learningPersistence.error ??

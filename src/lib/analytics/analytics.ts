@@ -219,7 +219,10 @@ function cycleLabel(cycle: PreparationCycle, prefix: string): string {
   return `${prefix}: ${typeLabel} (${cycle.startDate} – ${cycle.targetEndDate})`;
 }
 
-export function resolveAnalyticsCycles(plannerState: PlannerState): AnalyticsCycleOption[] {
+export function resolveAnalyticsCycles(
+  plannerState: PlannerState,
+  studyDayConfig?: StudyDayConfig,
+): AnalyticsCycleOption[] {
   const options: AnalyticsCycleOption[] = [];
 
   if (plannerState.activeCycle) {
@@ -236,14 +239,19 @@ export function resolveAnalyticsCycles(plannerState: PlannerState): AnalyticsCyc
   }
 
   for (const archived of plannerState.archivedCycles) {
+    const completedMs = archived.completedAt ? Date.parse(archived.completedAt) : Number.NaN;
+    const endDate =
+      !Number.isNaN(completedMs) && studyDayConfig
+        ? studyDayKey(completedMs, studyDayConfig)
+        : archived.completedAt
+          ? archived.completedAt.slice(0, 10)
+          : archived.targetEndDate;
     options.push({
       id: `archived:${archived.id}`,
       label: cycleLabel(archived, "Archived"),
       kind: "archived",
       startDate: archived.startDate,
-      endDate: archived.completedAt
-        ? archived.completedAt.slice(0, 10)
-        : archived.targetEndDate,
+      endDate,
       archivedBeforeIso: archived.archivedBeforeIso ?? null,
       includeLegacy: archived.legacyChoice === "include_history",
     });
@@ -631,7 +639,7 @@ export function deriveAnalyticsSnapshot(input: DeriveAnalyticsInput): AnalyticsS
   } = input;
 
   const todayKey = studyDayKey(nowMs, settings.studyDay);
-  const cycleOptions = resolveAnalyticsCycles(plannerState);
+  const cycleOptions = resolveAnalyticsCycles(plannerState, settings.studyDay);
   const selectedCycle =
     cycleOptions.find((c) => c.id === cycleScopeId) ?? cycleOptions[0]!;
 

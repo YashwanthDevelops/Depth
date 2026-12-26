@@ -17,7 +17,8 @@ import type { QuestionMetadata } from "@/lib/curriculum/overlay-types";
 import {
   ATTEMPT_OUTCOMES,
   getAttemptOutcomeMeta,
-  type AttemptOutcome,
+  isAttemptOutcome,
+  isIndependentOutcome,
   type AttemptRecord,
 } from "@/lib/learning/attempts";
 import {
@@ -70,7 +71,7 @@ function formatAttemptDuration(attempt: AttemptRecord): string {
     return "0 min (measured)";
   }
   const mins = attempt.durationMs / 60_000;
-  return `${mins < 1 ? mins.toFixed(1) : mins.toFixed(1).replace(/\.0$/, "")} min`;
+  return `${mins.toFixed(1).replace(/\.0$/, "")} min`;
 }
 
 function formatDate(iso: string): string {
@@ -275,7 +276,7 @@ function QuestionDrillCard({
           ) : (
             <ul className="space-y-1.5" aria-label={`Effective attempts for ${question.title}`}>
               {effectiveAttempts.map((attempt) => {
-                const modeLabel = attempt.mode ? attempt.mode.replace("_", " ") : "full solve";
+                const modeLabel = attempt.mode ? attempt.mode.replaceAll("_", " ") : "full solve";
                 return (
                   <li
                     key={attempt.id}
@@ -316,11 +317,16 @@ function QuestionDrillCard({
                         id={`outcome-${attempt.id}`}
                         aria-label={`Outcome for ${question.title} on ${formatDate(attempt.recordedAt)}`}
                         value={attempt.outcome}
-                        onChange={(e) =>
-                          onUpdateAttempt(attempt.id, {
-                            outcome: e.target.value as AttemptOutcome,
-                          })
-                        }
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          if (!isAttemptOutcome(next)) return;
+                          const patch: Partial<AttemptRecord> = isIndependentOutcome(next)
+                            ? { outcome: next, assistance: 0, gaveUp: false }
+                            : next === "could_not_solve"
+                              ? { outcome: next }
+                              : { outcome: next, gaveUp: false };
+                          onUpdateAttempt(attempt.id, patch);
+                        }}
                         className="rounded-control border border-border bg-surface px-2 py-1 font-mono text-[11px] text-ink-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-primary"
                       >
                         {ATTEMPT_OUTCOMES.map((meta) => (
