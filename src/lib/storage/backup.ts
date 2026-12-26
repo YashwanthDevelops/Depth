@@ -339,6 +339,13 @@ export function validateAndPreviewBackup(
     warnings.push(`${orphanAttachments} attachment(s) reference a note missing from this backup.`);
   }
 
+  const plannerFallbackDate =
+    isRecord(rawData.plannerState) &&
+    isRecord(rawData.plannerState.preferences) &&
+    typeof rawData.plannerState.preferences.defaultStartDate === "string"
+      ? rawData.plannerState.preferences.defaultStartDate
+      : new Date().toISOString().slice(0, 10);
+
   const snapshot: DepthDataSnapshot = {
     viewportState: sanitizeRoadmapViewportState(rawData.viewportState),
     shellPreferences: sanitizeShellPreferences(rawData.shellPreferences),
@@ -365,7 +372,9 @@ export function validateAndPreviewBackup(
     resources,
     flashcardSchedules,
     flashcardReviews,
-    plannerState: rawData.plannerState ? sanitizePlannerState(rawData.plannerState, "2026-01-01") : null,
+    plannerState: rawData.plannerState
+      ? sanitizePlannerState(rawData.plannerState, plannerFallbackDate)
+      : null,
     curriculumOverlay: rawData.curriculumOverlay
       ? sanitizeCurriculumOverlay(rawData.curriculumOverlay)
       : null,
@@ -515,22 +524,31 @@ function encodeBinaryZip(entries: readonly BinaryZipEntry[]): Uint8Array {
   return out;
 }
 
-function decodeBinaryZip(bytes: Uint8Array): BinaryZipEntry[] {
+function decodeBinaryZip(bytes: Uint8Array): { entries: BinaryZipEntry[]; errors: string[] } {
   const decoder = new TextDecoder();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const entries: BinaryZipEntry[] = [];
+  const errors: string[] = [];
   let pos = 0;
   while (pos + 30 <= bytes.length && view.getUint32(pos, true) === 0x04034b50) {
+    const expectedCrc = view.getUint32(pos + 14, true);
     const dataLen = view.getUint32(pos + 18, true);
     const nameLen = view.getUint16(pos + 26, true);
     const extraLen = view.getUint16(pos + 28, true);
     const name = decoder.decode(bytes.subarray(pos + 30, pos + 30 + nameLen));
     const start = pos + 30 + nameLen + extraLen;
-    if (start + dataLen > bytes.length) break;
-    entries.push({ name, data: bytes.subarray(start, start + dataLen) });
+    if (start + dataLen > bytes.length) {
+      errors.push(`ZIP archive entry "${name}" is truncated.`);
+      break;
+    }
+    const data = bytes.subarray(start, start + dataLen);
+    if (crc32(data) !== expectedCrc) {
+      errors.push(`ZIP archive entry "${name}" failed CRC32 integrity check.`);
+    }
+    entries.push({ name, data });
     pos = start + dataLen;
   }
-  return entries;
+  return { entries, errors };
 }
 
 function sanitizeZipFilename(name: string): string {
@@ -640,7 +658,10 @@ export function parseBackupFileBytes(bytes: Uint8Array, filename: string): Backu
         warnings: [],
       };
     }
-    const entries = decodeBinaryZip(bytes);
+    const { entries, errors: zipErrors } = decodeBinaryZip(bytes);
+    if (zipErrors.length > 0) {
+      return { valid: false, errors: zipErrors, warnings: [] };
+    }
     const byName = new Map(entries.map((e) => [e.name, e.data]));
     const backupJsonBytes = byName.get("backup.json");
     if (!backupJsonBytes) {
@@ -670,7 +691,13 @@ export function parseBackupFileBytes(bytes: Uint8Array, filename: string): Backu
         if (Array.isArray(manifest.attachments)) {
           for (const meta of manifest.attachments) {
             const fileBytes = byName.get(meta.zipPath);
-            if (!fileBytes) continue;
+            if (!fileBytes) {
+              return {
+                valid: false,
+                errors: [`ZIP bundle is missing attachment "${meta.name}" (${meta.zipPath}).`],
+                warnings: [],
+              };
+            }
             externalAttachments.push({
               id: meta.id,
               noteId: meta.noteId ?? null,
@@ -683,7 +710,11 @@ export function parseBackupFileBytes(bytes: Uint8Array, filename: string): Backu
           }
         }
       } catch {
-        // Proceed with backup.json even if manifest is unreadable
+        return {
+          valid: false,
+          errors: ["ZIP bundle contains an unreadable manifest.json."],
+          warnings: [],
+        };
       }
     }
 

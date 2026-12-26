@@ -292,6 +292,19 @@ describe("backup and restore", () => {
     expect(counts.curriculumEdits).toBe(0);
   });
 
+  it("rejects corrupted ZIP bytes via CRC32 integrity check", async () => {
+    const repo = new MemoryDepthRepository();
+    await seedRepository(repo);
+    const bundleBytes = createCompleteBackupBundle(await repo.exportAllData(), "2026-12-26T12:00:00.000Z");
+    const corrupted = new Uint8Array(bundleBytes);
+    // Flip a byte inside the first local entry payload (after 30-byte header + filename)
+    corrupted[50] = corrupted[50] ^ 0xff;
+    const result = parseBackupFileBytes(corrupted, "corrupted.zip");
+    expect(result.valid).toBe(false);
+    if (result.valid) return;
+    expect(result.errors.some((e) => e.includes("CRC32"))).toBe(true);
+  });
+
   it("initializes cross-tab sync client safely without throwing", () => {
     const client = createCrossTabSyncClient("depth-test-sync");
     const unsubscribe = client.subscribe(() => undefined);

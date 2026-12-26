@@ -38,6 +38,7 @@ import {
   type StorageCounts,
 } from "@/lib/storage/backup-types";
 import { getCrossTabSyncClient } from "@/lib/storage/cross-tab-sync";
+import { DB_NAME, DB_VERSION } from "@/lib/storage/indexeddb-repository";
 import { getDepthRepository } from "@/lib/storage/repository";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -49,15 +50,21 @@ interface DataBackupWorkspaceProps {
   onWorkspaceReset: () => void;
 }
 
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+
 const COUNT_LABELS: Array<{ key: keyof StorageCounts; label: string }> = [
   { key: "attempts", label: "Attempts" },
   { key: "sessions", label: "Sessions" },
+  { key: "overrides", label: "Question Overrides" },
   { key: "notes", label: "Notes" },
   { key: "noteFolders", label: "Folders" },
   { key: "noteVersions", label: "Note Versions" },
   { key: "noteDrafts", label: "Drafts" },
   { key: "mistakeStates", label: "Mistake States" },
+  { key: "theoryOverrides", label: "Theory Notes" },
+  { key: "theoryTimeRecords", label: "Theory Timers" },
   { key: "templateOverrides", label: "Java Templates" },
+  { key: "templateVersions", label: "Template Versions" },
   { key: "patterns", label: "Patterns" },
   { key: "resources", label: "Resources" },
   { key: "flashcardSchedules", label: "Flashcards" },
@@ -205,14 +212,17 @@ export function DataBackupWorkspace({
         // Storage Manager API optional
       }
 
-      const reminder = evaluateBackupReminder(meta, counts);
+      const pendingMigration = Boolean(
+        meta?.lastSeenDbVersion && meta.lastSeenDbVersion < DB_VERSION,
+      );
+      const reminder = evaluateBackupReminder(meta, counts, Date.now(), pendingMigration);
       setAttachments(attList);
       setHealth({
         durable: repository.durable,
         locationLabel: repository.durable
           ? "IndexedDB (local browser storage)"
           : "In-memory fallback (session only)",
-        dbName: repository.durable ? "depth-prototype-db" : "memory",
+        dbName: repository.durable ? DB_NAME : "memory",
         usageBytes,
         quotaBytes,
         persisted,
@@ -234,71 +244,61 @@ export function DataBackupWorkspace({
     void refreshHealth();
   }, [refreshHealth]);
 
-  const handleExportJson = useCallback(async () => {
-    setBusyAction("export-json");
-    setNotice(null);
-    try {
-      const nowIso = new Date().toISOString();
-      const snapshot = await repository.exportAllData();
-      const json = serializeJsonBackup(snapshot, nowIso);
-      const stamp = nowIso.slice(0, 10);
-      triggerDownload(`depth-backup-${stamp}.json`, json, "application/json");
-      const nextMeta: BackupMeta = {
-        ...(snapshot.backupMeta ?? EMPTY_BACKUP_META),
-        lastExportAt: nowIso,
-        lastExportFormat: "json",
-      };
-      await repository.saveBackupMeta(nextMeta);
-      getCrossTabSyncClient().broadcast("data-changed", "backup-exported-json");
-      setNotice({ kind: "success", text: `Exported versioned JSON backup (depth-backup-${stamp}.json).` });
-      await refreshHealth();
-    } catch (err) {
-      setNotice({
-        kind: "error",
-        text: err instanceof Error ? err.message : "Failed to export JSON backup.",
-      });
-    } finally {
-      setBusyAction(null);
-    }
-  }, [repository, refreshHealth]);
+  const runExport = useCallback(
+    async (format: "json" | "zip") => {
+      setBusyAction(`export-${format}`);
+      setNotice(null);
+      try {
+        const nowIso = new Date().toISOString();
+        const snapshot = await repository.exportAllData();
+        const stamp = nowIso.slice(0, 10);
+        if (format === "json") {
+          const json = serializeJsonBackup(snapshot, nowIso);
+          triggerDownload(`depth-backup-${stamp}.json`, json, "application/json");
+        } else {
+          const zipBytes = createCompleteBackupBundle(snapshot, nowIso);
+          triggerDownload(`depth-bundle-${stamp}.zip`, zipBytes, "application/zip");
+        }
+        const nextMeta: BackupMeta = {
+          ...(snapshot.backupMeta ?? EMPTY_BACKUP_META),
+          lastExportAt: nowIso,
+          lastExportFormat: format,
+          lastSeenDbVersion: DB_VERSION,
+        };
+        await repository.saveBackupMeta(nextMeta);
+        getCrossTabSyncClient().broadcast("data-changed", `backup-exported-${format}`);
+        setNotice({
+          kind: "success",
+          text:
+            format === "json"
+              ? `Exported versioned JSON backup (depth-backup-${stamp}.json).`
+              : `Exported complete bundle with ${snapshot.attachments.length} attachment(s) (depth-bundle-${stamp}.zip).`,
+        });
+        await refreshHealth();
+      } catch (err) {
+        setNotice({
+          kind: "error",
+          text:
+            err instanceof Error
+              ? err.message
+              : `Failed to export ${format === "json" ? "JSON backup" : "complete backup bundle"}.`,
+        });
+      } finally {
+        setBusyAction(null);
+      }
+    },
+    [repository, refreshHealth],
+  );
 
-  const handleExportZip = useCallback(async () => {
-    setBusyAction("export-zip");
-    setNotice(null);
-    try {
-      const nowIso = new Date().toISOString();
-      const snapshot = await repository.exportAllData();
-      const zipBytes = createCompleteBackupBundle(snapshot, nowIso);
-      const stamp = nowIso.slice(0, 10);
-      triggerDownload(`depth-bundle-${stamp}.zip`, zipBytes, "application/zip");
-      const nextMeta: BackupMeta = {
-        ...(snapshot.backupMeta ?? EMPTY_BACKUP_META),
-        lastExportAt: nowIso,
-        lastExportFormat: "zip",
-      };
-      await repository.saveBackupMeta(nextMeta);
-      getCrossTabSyncClient().broadcast("data-changed", "backup-exported-zip");
-      setNotice({
-        kind: "success",
-        text: `Exported complete bundle with ${snapshot.attachments.length} attachment(s) (depth-bundle-${stamp}.zip).`,
-      });
-      await refreshHealth();
-    } catch (err) {
-      setNotice({
-        kind: "error",
-        text: err instanceof Error ? err.message : "Failed to export complete backup bundle.",
-      });
-    } finally {
-      setBusyAction(null);
-    }
-  }, [repository, refreshHealth]);
+  const handleExportJson = useCallback(() => runExport("json"), [runExport]);
+  const handleExportZip = useCallback(() => runExport("zip"), [runExport]);
 
   const handleAttachmentUpload = useCallback(
     async (event: ChangeEvent<HTMLInputElement>) => {
       const file = event.target.files?.[0];
       event.target.value = "";
       if (!file) return;
-      if (file.size > 5 * 1024 * 1024) {
+      if (file.size > MAX_ATTACHMENT_BYTES) {
         setNotice({
           kind: "error",
           text: "Attachment exceeds 5 MB limit for local offline storage.",

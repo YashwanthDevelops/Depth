@@ -13,6 +13,15 @@ export interface SyncMessage {
   detail?: string;
 }
 
+const VALID_SYNC_TYPES = new Set<SyncMessageType>([
+  "data-changed",
+  "backup-restored",
+  "destructive-action",
+  "attempts-updated",
+  "notes-updated",
+  "planner-updated",
+]);
+
 const CHANNEL_NAME = "depth-sync";
 
 function createTabId(): string {
@@ -48,7 +57,13 @@ export function createCrossTabSyncClient(
         const data = event.data;
         if (!data || typeof data !== "object") return;
         const msg = data as Partial<SyncMessage>;
-        if (typeof msg.type !== "string" || typeof msg.senderId !== "string") return;
+        if (
+          typeof msg.type !== "string" ||
+          !VALID_SYNC_TYPES.has(msg.type as SyncMessageType) ||
+          typeof msg.senderId !== "string"
+        ) {
+          return;
+        }
         if (msg.senderId === tabId) return;
         const normalized: SyncMessage = {
           type: msg.type as SyncMessageType,

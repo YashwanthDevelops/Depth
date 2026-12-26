@@ -79,8 +79,8 @@ import {
 } from "@/lib/knowledge/types";
 
 const SESSIONS_STORE = "sessions";
-const DB_NAME = "depth-prototype-db";
-const DB_VERSION = 9;
+export const DB_NAME = "depth-prototype-db";
+export const DB_VERSION = 9;
 const PREFERENCES_STORE = "preferences";
 const ATTEMPTS_STORE = "attempts";
 const OVERRIDES_STORE = "overrides";
