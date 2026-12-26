@@ -41,6 +41,8 @@ import type { WikilinkCandidate } from "@/lib/knowledge/knowledge-service";
 import type { EditorMode } from "@/lib/knowledge/types";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { JavaCodeEditor } from "./java-code-editor";
+import { MermaidDiagram } from "./mermaid-diagram";
 
 export interface RichMarkdownEditorProps {
   value: string;
@@ -113,6 +115,7 @@ export function RichMarkdownEditor({
   onFollowWikilink,
 }: RichMarkdownEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
   const [history, setHistory] = useState<HistoryStack<string>>(() => createHistoryStack(value));
   const [cursor, setCursor] = useState(0);
   const [slashIndex, setSlashIndex] = useState(0);
@@ -374,9 +377,34 @@ export function RichMarkdownEditor({
         <Button size="sm" variant="ghost" aria-label="Insert math block" title="Math block" onClick={() => insertSnippet("$$\nT(n) = O(n)\n$$")}>
           <Sigma className="h-3.5 w-3.5" />
         </Button>
-        <Button size="sm" variant="ghost" aria-label="Insert media" title="Media block" onClick={() => insertSnippet("![Diagram](https://example.com/diagram.png)")}>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label="Insert media"
+          title="Upload local image or insert image markdown"
+          onClick={() => imageInputRef.current?.click()}
+        >
           <ImageIcon className="h-3.5 w-3.5" />
         </Button>
+        <input
+          ref={imageInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+              const url = typeof reader.result === "string" ? reader.result : "";
+              if (url.startsWith("data:image/")) {
+                insertSnippet(`![${file.name.replace(/\]/g, "")}](${url})`);
+              }
+            };
+            reader.readAsDataURL(file);
+            e.target.value = "";
+          }}
+        />
         <Button size="sm" variant="ghost" aria-label="Insert diagram" title="Diagram block" onClick={() => insertSnippet("```mermaid\ngraph LR\n  A[Start] --> B[End]\n```")}>
           <Workflow className="h-3.5 w-3.5" />
         </Button>
@@ -643,23 +671,36 @@ export function RichMarkdownEditor({
                       </div>
                     )}
                     {block.type === "code" && (
-                      <div className="overflow-x-auto rounded-control border border-border bg-canvas">
-                        <div className="border-b border-border px-3 py-1 font-mono text-[10px] uppercase text-ink-secondary">
-                          {block.language}
+                      block.language.toLowerCase() === "java" ? (
+                        <JavaCodeEditor
+                          value={block.content}
+                          readOnly
+                          fontSize={fontSize}
+                          tabSize={tabSize}
+                          showLineNumbers={lineNumbers}
+                          minHeight="80px"
+                          label="Java"
+                          ariaLabel="Java code block preview"
+                        />
+                      ) : (
+                        <div className="overflow-x-auto rounded-control border border-border bg-canvas">
+                          <div className="border-b border-border px-3 py-1 font-mono text-[10px] uppercase text-ink-secondary">
+                            {block.language}
+                          </div>
+                          <pre className="p-3 font-mono text-xs leading-relaxed text-ink-primary">
+                            {lineNumbers
+                              ? block.content.split("\n").map((line, i) => (
+                                  <div key={i} className="flex gap-3">
+                                    <span className="w-6 select-none text-right text-ink-secondary/50">
+                                      {i + 1}
+                                    </span>
+                                    <span>{line || " "}</span>
+                                  </div>
+                                ))
+                              : block.content}
+                          </pre>
                         </div>
-                        <pre className="p-3 font-mono text-xs leading-relaxed text-ink-primary">
-                          {lineNumbers
-                            ? block.content.split("\n").map((line, i) => (
-                                <div key={i} className="flex gap-3">
-                                  <span className="w-6 select-none text-right text-ink-secondary/50">
-                                    {i + 1}
-                                  </span>
-                                  <span>{line || " "}</span>
-                                </div>
-                              ))
-                            : block.content}
-                        </pre>
-                      </div>
+                      )
                     )}
                     {block.type === "media" && (
                       <figure className="overflow-hidden rounded-control border border-border bg-canvas p-2">
@@ -678,12 +719,16 @@ export function RichMarkdownEditor({
                     )}
                     {block.type === "diagram" && (
                       <div className="rounded-control border border-border bg-canvas p-3">
-                        <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-accent">
+                        <div className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-accent">
                           <Workflow className="h-3 w-3" /> Diagram ({block.language})
                         </div>
-                        <pre className="overflow-x-auto font-mono text-xs text-ink-primary">
-                          {block.content}
-                        </pre>
+                        {block.language.toLowerCase() === "mermaid" ? (
+                          <MermaidDiagram code={block.content} />
+                        ) : (
+                          <pre className="overflow-x-auto font-mono text-xs text-ink-primary">
+                            {block.content}
+                          </pre>
+                        )}
                       </div>
                     )}
                     {block.type === "divider" && <hr className="border-border" />}

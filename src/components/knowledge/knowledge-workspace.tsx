@@ -52,13 +52,23 @@ import {
   triggerDownload,
 } from "@/lib/knowledge/io";
 import type { UseKnowledgeReturn } from "@/lib/storage/use-knowledge";
+import { useStudyLibrary } from "@/lib/storage/use-study-library";
+import type { AttemptRecord } from "@/lib/learning/attempts";
+import { findPatternsForTarget } from "@/lib/knowledge/patterns";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { RichMarkdownEditor } from "./rich-markdown-editor";
+import { TemplatesWorkspace } from "./templates-workspace";
+import { TheoryResourcesWorkspace } from "./theory-resources-workspace";
+import { PatternsWorkspace } from "./patterns-workspace";
+import { FlashcardsWorkspace } from "./flashcards-workspace";
+import { JavaCodeEditor } from "./java-code-editor";
 
 function makeLocalId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`}`;
 }
+
+export type KnowledgeTabId = "notes" | "templates" | "theory" | "patterns" | "flashcards";
 
 export interface KnowledgeWorkspaceProps {
   curriculum: PracticeCurriculum;
@@ -67,6 +77,10 @@ export interface KnowledgeWorkspaceProps {
   onSelectNoteId: (noteId: string | null) => void;
   concealedQuestionIds: ReadonlySet<string>;
   onOpenQuestion: (question: PracticeQuestion) => void;
+  attempts?: readonly AttemptRecord[];
+  onPracticePattern?: (questionIds: string[], patternName: string) => void;
+  initialTab?: KnowledgeTabId;
+  initialTopicId?: string | null;
 }
 
 type NavFilter = "all" | "favorites" | "recent" | "unfiled" | `folder:${string}`;
@@ -78,7 +92,21 @@ export function KnowledgeWorkspace({
   onSelectNoteId,
   concealedQuestionIds,
   onOpenQuestion,
+  attempts = [],
+  onPracticePattern,
+  initialTab = "notes",
+  initialTopicId = null,
 }: KnowledgeWorkspaceProps) {
+  const library = useStudyLibrary();
+  const [activeTab, setActiveTab] = useState<KnowledgeTabId>(initialTab);
+  const [focusedTemplateId, setFocusedTemplateId] = useState<string | null>(null);
+  const [focusedTopicId, setFocusedTopicId] = useState<string | null>(initialTopicId);
+
+  useEffect(() => {
+    if (initialTopicId) {
+      setFocusedTopicId(initialTopicId);
+    }
+  }, [initialTopicId]);
   const {
     hydrated,
     error,
@@ -421,8 +449,83 @@ export function KnowledgeWorkspace({
   return (
     <div
       data-testid="knowledge-workspace"
-      className="flex h-full min-h-0 flex-1 overflow-hidden bg-canvas text-ink-primary"
+      className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-canvas text-ink-primary"
     >
+      {/* Top segmented navigation for Knowledge Base & Study Library */}
+      {!distractionFree && (
+        <nav
+          aria-label="Knowledge Base sections"
+          className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-sidebar px-3 py-1.5"
+        >
+          {(
+            [
+              ["notes", "Notes"],
+              ["templates", "Templates"],
+              ["theory", "Theory & Resources"],
+              ["patterns", "Patterns"],
+              ["flashcards", "Flashcards"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              data-testid={`knowledge-tab-${id}`}
+              onClick={() => setActiveTab(id)}
+              className={cn(
+                "shrink-0 cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                activeTab === id
+                  ? "bg-surface-elevated text-ink-primary"
+                  : "text-ink-secondary hover:bg-surface hover:text-ink-primary",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {activeTab === "templates" ? (
+        <div className="flex min-h-0 flex-1 overflow-hidden p-4">
+          <TemplatesWorkspace
+            library={library}
+            editorPreferences={editorPreferences}
+            initialTemplateId={focusedTemplateId}
+          />
+        </div>
+      ) : activeTab === "theory" ? (
+        <div className="flex min-h-0 flex-1 overflow-hidden p-4">
+          <TheoryResourcesWorkspace
+            curriculum={curriculum}
+            library={library}
+            concealedQuestionIds={concealedQuestionIds}
+            initialTopicId={focusedTopicId}
+          />
+        </div>
+      ) : activeTab === "patterns" ? (
+        <div className="flex min-h-0 flex-1 overflow-hidden p-4">
+          <PatternsWorkspace
+            curriculum={curriculum}
+            library={library}
+            attempts={attempts}
+            concealedQuestionIds={concealedQuestionIds}
+            onOpenQuestion={onOpenQuestion}
+            onPracticePattern={onPracticePattern}
+            onOpenTemplate={(templateId) => {
+              setFocusedTemplateId(templateId);
+              setActiveTab("templates");
+            }}
+          />
+        </div>
+      ) : activeTab === "flashcards" ? (
+        <div className="flex min-h-0 flex-1 overflow-hidden p-4">
+          <FlashcardsWorkspace
+            notes={notes}
+            library={library}
+            concealedQuestionIds={concealedQuestionIds}
+          />
+        </div>
+      ) : (
+      <div className="flex min-h-0 flex-1 overflow-hidden">
       {/* Left Sidebar (Folders, Filters, Search, Notes list) */}
       {!distractionFree && (
         <aside className="flex w-72 shrink-0 flex-col border-r border-border bg-sidebar">
@@ -1001,25 +1104,43 @@ export function KnowledgeWorkspace({
 
               <div className="grid gap-3 md:grid-cols-2">
                 {NOTE_SECTIONS.filter((meta) => draftNote.enabledSections.includes(meta.key)).map(
-                  (meta) => (
-                    <label key={meta.key} className="space-y-1 text-xs text-ink-secondary">
-                      <span className="font-medium text-ink-primary">{meta.label}</span>
-                      <textarea
-                        value={draftNote.sections[meta.key] ?? ""}
-                        placeholder={meta.placeholder}
-                        onChange={(e) =>
-                          updateLocalNote((prev) => ({
-                            ...prev,
-                            sections: { ...prev.sections, [meta.key]: e.target.value },
-                          }))
-                        }
-                        className={cn(
-                          "min-h-[84px] w-full rounded-control border border-border bg-sidebar p-2.5 text-xs text-ink-primary focus:outline-none",
-                          meta.isCode && "font-mono",
-                        )}
-                      />
-                    </label>
-                  ),
+                  (meta) =>
+                    meta.isCode ? (
+                      <div key={meta.key} className="space-y-1 text-xs text-ink-secondary md:col-span-2">
+                        <span className="font-medium text-ink-primary">{meta.label}</span>
+                        <JavaCodeEditor
+                          value={draftNote.sections[meta.key] ?? ""}
+                          onChange={(next) =>
+                            updateLocalNote((prev) => ({
+                              ...prev,
+                              sections: { ...prev.sections, [meta.key]: next },
+                            }))
+                          }
+                          fontSize={editorPreferences.fontSize}
+                          tabSize={editorPreferences.tabSize}
+                          showLineNumbers={editorPreferences.lineNumbers}
+                          defaultWrap={editorPreferences.lineWrap ?? true}
+                          minHeight="160px"
+                          label="Java"
+                          ariaLabel="Note Java code editor"
+                        />
+                      </div>
+                    ) : (
+                      <label key={meta.key} className="space-y-1 text-xs text-ink-secondary">
+                        <span className="font-medium text-ink-primary">{meta.label}</span>
+                        <textarea
+                          value={draftNote.sections[meta.key] ?? ""}
+                          placeholder={meta.placeholder}
+                          onChange={(e) =>
+                            updateLocalNote((prev) => ({
+                              ...prev,
+                              sections: { ...prev.sections, [meta.key]: e.target.value },
+                            }))
+                          }
+                          className="min-h-[84px] w-full rounded-control border border-border bg-sidebar p-2.5 text-xs text-ink-primary focus:outline-none"
+                        />
+                      </label>
+                    ),
                 )}
               </div>
             </section>
@@ -1250,6 +1371,31 @@ export function KnowledgeWorkspace({
                       </p>
                     </button>
                   ))}
+                  {(() => {
+                    const linkedPatterns = findPatternsForTarget(library.patterns, {
+                      questionId: draftNote.questionId,
+                      topicId: draftNote.topicId,
+                      concealedQuestionIds,
+                    });
+                    if (linkedPatterns.length === 0) return null;
+                    return (
+                      <div className="mt-3 space-y-1.5 border-t border-border pt-2">
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-secondary">
+                          Linked patterns
+                        </div>
+                        {linkedPatterns.map((pat) => (
+                          <button
+                            key={pat.id}
+                            type="button"
+                            onClick={() => setActiveTab("patterns")}
+                            className="w-full cursor-pointer rounded-control border border-border bg-surface px-2.5 py-1.5 text-left text-[11px] text-ink-primary hover:border-accent/50"
+                          >
+                            {pat.name}
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
               )
             ) : (
@@ -1339,6 +1485,8 @@ export function KnowledgeWorkspace({
             )}
           </div>
         </aside>
+      )}
+      </div>
       )}
     </div>
   );

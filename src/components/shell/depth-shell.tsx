@@ -1418,6 +1418,24 @@ export function DepthShell({
               selectedNoteId={selectedNoteId}
               onSelectNoteId={setSelectedNoteId}
               concealedQuestionIds={concealedQuestionIds}
+              attempts={canonicalAttempts}
+              onPracticePattern={(questionIds) => {
+                const target = questionIds
+                  .filter((id) => !concealedQuestionIds.has(id))
+                  .map((id) => questions.get(id))
+                  .find((q): q is PracticeQuestion => q !== undefined);
+                if (target) {
+                  handleSelectSubtopic(
+                    target.topicId,
+                    target.subtopicId,
+                    undefined,
+                    target.id,
+                    "today",
+                  );
+                } else {
+                  setActiveView("problems");
+                }
+              }}
               onOpenQuestion={(question) =>
                 handleSelectSubtopic(
                   question.topicId,

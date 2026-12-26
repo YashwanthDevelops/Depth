@@ -26,22 +26,38 @@ import {
 } from "@/lib/learning/spaced-repetition";
 import {
   sanitizeEditorPreferences,
+  sanitizeFlashcardReviewEvent,
+  sanitizeFlashcardSchedule,
+  sanitizeJavaTemplateOverride,
+  sanitizeJavaTemplateVersion,
   sanitizeKnowledgeNote,
+  sanitizeLearningResource,
   sanitizeMistakeLessonState,
   sanitizeNoteDraft,
   sanitizeNoteFolder,
   sanitizeNoteVersion,
+  sanitizePatternEntry,
+  sanitizeTheoryTimeRecord,
+  sanitizeTopicTheoryOverride,
   type EditorPreferences,
+  type FlashcardReviewEvent,
+  type FlashcardSchedule,
+  type JavaTemplateOverride,
+  type JavaTemplateVersion,
   type KnowledgeNote,
+  type LearningResource,
   type MistakeLessonState,
   type NoteDraftRecord,
   type NoteFolder,
   type NoteVersion,
+  type PatternEntry,
+  type TheoryTimeRecord,
+  type TopicTheoryOverride,
 } from "@/lib/knowledge/types";
 
 const SESSIONS_STORE = "sessions";
 const DB_NAME = "depth-prototype-db";
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 const PREFERENCES_STORE = "preferences";
 const ATTEMPTS_STORE = "attempts";
 const OVERRIDES_STORE = "overrides";
@@ -50,6 +66,14 @@ const NOTE_FOLDERS_STORE = "noteFolders";
 const NOTE_VERSIONS_STORE = "noteVersions";
 const NOTE_DRAFTS_STORE = "noteDrafts";
 const MISTAKE_STATES_STORE = "mistakeStates";
+const THEORY_OVERRIDES_STORE = "theoryOverrides";
+const THEORY_TIME_STORE = "theoryTime";
+const TEMPLATE_OVERRIDES_STORE = "templateOverrides";
+const TEMPLATE_VERSIONS_STORE = "templateVersions";
+const PATTERNS_STORE = "patterns";
+const RESOURCES_STORE = "resources";
+const FLASHCARDS_STORE = "flashcards";
+const FLASHCARD_REVIEWS_STORE = "flashcardReviews";
 const VIEWPORT_RECORD_KEY = "roadmap-viewport";
 const SHELL_PREFERENCES_RECORD_KEY = "shell-preferences";
 const PROBLEMS_VIEW_RECORD_KEY = "problems-view-state";
@@ -88,6 +112,30 @@ function openDepthDatabase(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(MISTAKE_STATES_STORE)) {
         db.createObjectStore(MISTAKE_STATES_STORE, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(THEORY_OVERRIDES_STORE)) {
+        db.createObjectStore(THEORY_OVERRIDES_STORE, { keyPath: "topicId" });
+      }
+      if (!db.objectStoreNames.contains(THEORY_TIME_STORE)) {
+        db.createObjectStore(THEORY_TIME_STORE, { keyPath: "topicId" });
+      }
+      if (!db.objectStoreNames.contains(TEMPLATE_OVERRIDES_STORE)) {
+        db.createObjectStore(TEMPLATE_OVERRIDES_STORE, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(TEMPLATE_VERSIONS_STORE)) {
+        db.createObjectStore(TEMPLATE_VERSIONS_STORE, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(PATTERNS_STORE)) {
+        db.createObjectStore(PATTERNS_STORE, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(RESOURCES_STORE)) {
+        db.createObjectStore(RESOURCES_STORE, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(FLASHCARDS_STORE)) {
+        db.createObjectStore(FLASHCARDS_STORE, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(FLASHCARD_REVIEWS_STORE)) {
+        db.createObjectStore(FLASHCARD_REVIEWS_STORE, { keyPath: "id" });
       }
     };
 
@@ -480,6 +528,155 @@ export class IndexedDbDepthRepository implements DepthRepository {
     const clean = sanitizeEditorPreferences(prefs);
     await this.writeToStore(PREFERENCES_STORE, (store) => {
       store.put(clean, EDITOR_PREFERENCES_RECORD_KEY);
+    });
+  }
+
+  async getTheoryOverrides(): Promise<TopicTheoryOverride[]> {
+    const raw = await this.readFromStore<unknown[]>(THEORY_OVERRIDES_STORE, (store) =>
+      store.getAll(),
+    );
+    if (!Array.isArray(raw)) return [];
+    return raw.map(sanitizeTopicTheoryOverride).filter((o): o is TopicTheoryOverride => o !== null);
+  }
+
+  async saveTheoryOverride(override: TopicTheoryOverride): Promise<void> {
+    const clean = sanitizeTopicTheoryOverride(override);
+    if (!clean) return;
+    await this.writeToStore(THEORY_OVERRIDES_STORE, (store) => {
+      store.put(clean);
+    });
+  }
+
+  async getTheoryTimeRecords(): Promise<TheoryTimeRecord[]> {
+    const raw = await this.readFromStore<unknown[]>(THEORY_TIME_STORE, (store) => store.getAll());
+    if (!Array.isArray(raw)) return [];
+    return raw.map(sanitizeTheoryTimeRecord).filter((r): r is TheoryTimeRecord => r !== null);
+  }
+
+  async saveTheoryTimeRecord(record: TheoryTimeRecord): Promise<void> {
+    const clean = sanitizeTheoryTimeRecord(record);
+    if (!clean) return;
+    await this.writeToStore(THEORY_TIME_STORE, (store) => {
+      store.put(clean);
+    });
+  }
+
+  async getTemplateOverrides(): Promise<JavaTemplateOverride[]> {
+    const raw = await this.readFromStore<unknown[]>(TEMPLATE_OVERRIDES_STORE, (store) =>
+      store.getAll(),
+    );
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map(sanitizeJavaTemplateOverride)
+      .filter((t): t is JavaTemplateOverride => t !== null);
+  }
+
+  async saveTemplateOverride(override: JavaTemplateOverride): Promise<void> {
+    const clean = sanitizeJavaTemplateOverride(override);
+    if (!clean) return;
+    await this.writeToStore(TEMPLATE_OVERRIDES_STORE, (store) => {
+      store.put(clean);
+    });
+  }
+
+  async deleteTemplateOverride(id: string): Promise<void> {
+    if (!id) return;
+    await this.writeToStore(TEMPLATE_OVERRIDES_STORE, (store) => {
+      store.delete(id);
+    });
+  }
+
+  async getTemplateVersions(templateId?: string): Promise<JavaTemplateVersion[]> {
+    const raw = await this.readFromStore<unknown[]>(TEMPLATE_VERSIONS_STORE, (store) =>
+      store.getAll(),
+    );
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map(sanitizeJavaTemplateVersion)
+      .filter(
+        (v): v is JavaTemplateVersion => v !== null && (!templateId || v.templateId === templateId),
+      );
+  }
+
+  async saveTemplateVersion(version: JavaTemplateVersion): Promise<void> {
+    const clean = sanitizeJavaTemplateVersion(version);
+    if (!clean) return;
+    await this.writeToStore(TEMPLATE_VERSIONS_STORE, (store) => {
+      store.put(clean);
+    });
+  }
+
+  async getPatterns(): Promise<PatternEntry[]> {
+    const raw = await this.readFromStore<unknown[]>(PATTERNS_STORE, (store) => store.getAll());
+    if (!Array.isArray(raw)) return [];
+    return raw.map(sanitizePatternEntry).filter((p): p is PatternEntry => p !== null);
+  }
+
+  async savePattern(pattern: PatternEntry): Promise<void> {
+    const clean = sanitizePatternEntry(pattern);
+    if (!clean) return;
+    await this.writeToStore(PATTERNS_STORE, (store) => {
+      store.put(clean);
+    });
+  }
+
+  async deletePattern(patternId: string): Promise<void> {
+    if (!patternId) return;
+    await this.writeToStore(PATTERNS_STORE, (store) => {
+      store.delete(patternId);
+    });
+  }
+
+  async getLearningResources(): Promise<LearningResource[]> {
+    const raw = await this.readFromStore<unknown[]>(RESOURCES_STORE, (store) => store.getAll());
+    if (!Array.isArray(raw)) return [];
+    return raw.map(sanitizeLearningResource).filter((r): r is LearningResource => r !== null);
+  }
+
+  async saveLearningResource(resource: LearningResource): Promise<void> {
+    const clean = sanitizeLearningResource(resource);
+    if (!clean) return;
+    await this.writeToStore(RESOURCES_STORE, (store) => {
+      store.put(clean);
+    });
+  }
+
+  async deleteLearningResource(resourceId: string): Promise<void> {
+    if (!resourceId) return;
+    await this.writeToStore(RESOURCES_STORE, (store) => {
+      store.delete(resourceId);
+    });
+  }
+
+  async getFlashcardSchedules(): Promise<FlashcardSchedule[]> {
+    const raw = await this.readFromStore<unknown[]>(FLASHCARDS_STORE, (store) => store.getAll());
+    if (!Array.isArray(raw)) return [];
+    return raw.map(sanitizeFlashcardSchedule).filter((c): c is FlashcardSchedule => c !== null);
+  }
+
+  async saveFlashcardSchedule(schedule: FlashcardSchedule): Promise<void> {
+    const clean = sanitizeFlashcardSchedule(schedule);
+    if (!clean) return;
+    await this.writeToStore(FLASHCARDS_STORE, (store) => {
+      store.put(clean);
+    });
+  }
+
+  async getFlashcardReviews(): Promise<FlashcardReviewEvent[]> {
+    const raw = await this.readFromStore<unknown[]>(FLASHCARD_REVIEWS_STORE, (store) =>
+      store.getAll(),
+    );
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map(sanitizeFlashcardReviewEvent)
+      .filter((e): e is FlashcardReviewEvent => e !== null);
+  }
+
+  async saveFlashcardReview(event: FlashcardReviewEvent): Promise<void> {
+    const clean = sanitizeFlashcardReviewEvent(event);
+    if (!clean) return;
+    await this.writeToStore(FLASHCARD_REVIEWS_STORE, (store) => {
+      store.put(clean);
     });
   }
 }

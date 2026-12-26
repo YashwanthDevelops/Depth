@@ -26,17 +26,33 @@ import {
 } from "@/lib/learning/spaced-repetition";
 import {
   sanitizeEditorPreferences,
+  sanitizeFlashcardReviewEvent,
+  sanitizeFlashcardSchedule,
+  sanitizeJavaTemplateOverride,
+  sanitizeJavaTemplateVersion,
   sanitizeKnowledgeNote,
+  sanitizeLearningResource,
   sanitizeMistakeLessonState,
   sanitizeNoteDraft,
   sanitizeNoteFolder,
   sanitizeNoteVersion,
+  sanitizePatternEntry,
+  sanitizeTheoryTimeRecord,
+  sanitizeTopicTheoryOverride,
   type EditorPreferences,
+  type FlashcardReviewEvent,
+  type FlashcardSchedule,
+  type JavaTemplateOverride,
+  type JavaTemplateVersion,
   type KnowledgeNote,
+  type LearningResource,
   type MistakeLessonState,
   type NoteDraftRecord,
   type NoteFolder,
   type NoteVersion,
+  type PatternEntry,
+  type TheoryTimeRecord,
+  type TopicTheoryOverride,
 } from "@/lib/knowledge/types";
 
 export interface SaveNoteResult {
@@ -77,6 +93,25 @@ export interface DepthRepository {
   saveMistakeState(state: MistakeLessonState): Promise<void>;
   getEditorPreferences(): Promise<EditorPreferences | null>;
   saveEditorPreferences(prefs: EditorPreferences): Promise<void>;
+  getTheoryOverrides(): Promise<TopicTheoryOverride[]>;
+  saveTheoryOverride(override: TopicTheoryOverride): Promise<void>;
+  getTheoryTimeRecords(): Promise<TheoryTimeRecord[]>;
+  saveTheoryTimeRecord(record: TheoryTimeRecord): Promise<void>;
+  getTemplateOverrides(): Promise<JavaTemplateOverride[]>;
+  saveTemplateOverride(override: JavaTemplateOverride): Promise<void>;
+  deleteTemplateOverride(id: string): Promise<void>;
+  getTemplateVersions(templateId?: string): Promise<JavaTemplateVersion[]>;
+  saveTemplateVersion(version: JavaTemplateVersion): Promise<void>;
+  getPatterns(): Promise<PatternEntry[]>;
+  savePattern(pattern: PatternEntry): Promise<void>;
+  deletePattern(patternId: string): Promise<void>;
+  getLearningResources(): Promise<LearningResource[]>;
+  saveLearningResource(resource: LearningResource): Promise<void>;
+  deleteLearningResource(resourceId: string): Promise<void>;
+  getFlashcardSchedules(): Promise<FlashcardSchedule[]>;
+  saveFlashcardSchedule(schedule: FlashcardSchedule): Promise<void>;
+  getFlashcardReviews(): Promise<FlashcardReviewEvent[]>;
+  saveFlashcardReview(event: FlashcardReviewEvent): Promise<void>;
 }
 
 export class MemoryDepthRepository implements DepthRepository {
@@ -105,6 +140,14 @@ export class MemoryDepthRepository implements DepthRepository {
   private noteDraftsById = new Map<string, NoteDraftRecord>();
   private mistakeStatesById = new Map<string, MistakeLessonState>();
   private editorPreferences: EditorPreferences | null = null;
+  private theoryOverridesByTopic = new Map<string, TopicTheoryOverride>();
+  private theoryTimeByTopic = new Map<string, TheoryTimeRecord>();
+  private templateOverridesById = new Map<string, JavaTemplateOverride>();
+  private templateVersionsById = new Map<string, JavaTemplateVersion>();
+  private patternsById = new Map<string, PatternEntry>();
+  private resourcesById = new Map<string, LearningResource>();
+  private flashcardsById = new Map<string, FlashcardSchedule>();
+  private flashcardReviewsById = new Map<string, FlashcardReviewEvent>();
 
   async getLearningSettings(): Promise<LearningSettings | null> {
     return this.learningSettings ? sanitizeLearningSettings(this.learningSettings) : null;
@@ -259,6 +302,100 @@ export class MemoryDepthRepository implements DepthRepository {
 
   async saveEditorPreferences(prefs: EditorPreferences): Promise<void> {
     this.editorPreferences = sanitizeEditorPreferences(prefs);
+  }
+
+  async getTheoryOverrides(): Promise<TopicTheoryOverride[]> {
+    return Array.from(this.theoryOverridesByTopic.values()).map((o) => structuredClone(o));
+  }
+
+  async saveTheoryOverride(override: TopicTheoryOverride): Promise<void> {
+    const clean = sanitizeTopicTheoryOverride(override);
+    if (!clean) return;
+    this.theoryOverridesByTopic.set(clean.topicId, clean);
+  }
+
+  async getTheoryTimeRecords(): Promise<TheoryTimeRecord[]> {
+    return Array.from(this.theoryTimeByTopic.values()).map((r) => structuredClone(r));
+  }
+
+  async saveTheoryTimeRecord(record: TheoryTimeRecord): Promise<void> {
+    const clean = sanitizeTheoryTimeRecord(record);
+    if (!clean) return;
+    this.theoryTimeByTopic.set(clean.topicId, clean);
+  }
+
+  async getTemplateOverrides(): Promise<JavaTemplateOverride[]> {
+    return Array.from(this.templateOverridesById.values()).map((t) => structuredClone(t));
+  }
+
+  async saveTemplateOverride(override: JavaTemplateOverride): Promise<void> {
+    const clean = sanitizeJavaTemplateOverride(override);
+    if (!clean) return;
+    this.templateOverridesById.set(clean.id, clean);
+  }
+
+  async deleteTemplateOverride(id: string): Promise<void> {
+    this.templateOverridesById.delete(id);
+  }
+
+  async getTemplateVersions(templateId?: string): Promise<JavaTemplateVersion[]> {
+    return Array.from(this.templateVersionsById.values())
+      .filter((v) => !templateId || v.templateId === templateId)
+      .map((v) => structuredClone(v));
+  }
+
+  async saveTemplateVersion(version: JavaTemplateVersion): Promise<void> {
+    const clean = sanitizeJavaTemplateVersion(version);
+    if (!clean) return;
+    this.templateVersionsById.set(clean.id, clean);
+  }
+
+  async getPatterns(): Promise<PatternEntry[]> {
+    return Array.from(this.patternsById.values()).map((p) => structuredClone(p));
+  }
+
+  async savePattern(pattern: PatternEntry): Promise<void> {
+    const clean = sanitizePatternEntry(pattern);
+    if (!clean) return;
+    this.patternsById.set(clean.id, clean);
+  }
+
+  async deletePattern(patternId: string): Promise<void> {
+    this.patternsById.delete(patternId);
+  }
+
+  async getLearningResources(): Promise<LearningResource[]> {
+    return Array.from(this.resourcesById.values()).map((r) => structuredClone(r));
+  }
+
+  async saveLearningResource(resource: LearningResource): Promise<void> {
+    const clean = sanitizeLearningResource(resource);
+    if (!clean) return;
+    this.resourcesById.set(clean.id, clean);
+  }
+
+  async deleteLearningResource(resourceId: string): Promise<void> {
+    this.resourcesById.delete(resourceId);
+  }
+
+  async getFlashcardSchedules(): Promise<FlashcardSchedule[]> {
+    return Array.from(this.flashcardsById.values()).map((c) => structuredClone(c));
+  }
+
+  async saveFlashcardSchedule(schedule: FlashcardSchedule): Promise<void> {
+    const clean = sanitizeFlashcardSchedule(schedule);
+    if (!clean) return;
+    this.flashcardsById.set(clean.id, clean);
+  }
+
+  async getFlashcardReviews(): Promise<FlashcardReviewEvent[]> {
+    return Array.from(this.flashcardReviewsById.values()).map((e) => structuredClone(e));
+  }
+
+  async saveFlashcardReview(event: FlashcardReviewEvent): Promise<void> {
+    const clean = sanitizeFlashcardReviewEvent(event);
+    if (!clean) return;
+    this.flashcardReviewsById.set(clean.id, clean);
   }
 }
 

@@ -147,6 +147,7 @@ export interface EditorPreferences {
   fontSize: number;
   tabSize: 2 | 4;
   lineNumbers: boolean;
+  lineWrap?: boolean;
   defaultSections: NoteSectionKey[];
   autosaveDelayMs: number;
   autoSnapshotIntervalMs: number;
@@ -159,6 +160,7 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   fontSize: 14,
   tabSize: 2,
   lineNumbers: true,
+  lineWrap: true,
   defaultSections: [...DEFAULT_ENABLED_SECTIONS],
   autosaveDelayMs: 600,
   autoSnapshotIntervalMs: 120_000,
@@ -431,6 +433,7 @@ export function sanitizeEditorPreferences(value: unknown): EditorPreferences {
     fontSize,
     tabSize: value.tabSize === 4 ? 4 : 2,
     lineNumbers: typeof value.lineNumbers === "boolean" ? value.lineNumbers : true,
+    lineWrap: typeof value.lineWrap === "boolean" ? value.lineWrap : true,
     defaultSections: sanitizeEnabledSections(value.defaultSections),
     autosaveDelayMs,
     autoSnapshotIntervalMs,
@@ -457,5 +460,386 @@ export function sanitizeMistakeLessonState(value: unknown): MistakeLessonState |
       typeof value.updatedAt === "string" && !Number.isNaN(Date.parse(value.updatedAt))
         ? value.updatedAt
         : now,
+  };
+}
+
+// --- Issue #38: Starter theory, Java templates, patterns, resources, flashcards ---
+
+export interface TopicTheoryOverride {
+  topicId: string;
+  baseVersion: number;
+  personalNotes: string;
+  personalPitfalls: string;
+  personalJavaNotes: string;
+  updatedAt: string;
+}
+
+export interface ActiveTimeInterval {
+  startMs: number;
+  endMs: number;
+}
+
+export interface TheoryTimeRecord {
+  topicId: string;
+  totalActiveSeconds: number;
+  intervals: ActiveTimeInterval[];
+  updatedAt: string;
+}
+
+export interface JavaTemplateOverride {
+  id: string;
+  title?: string;
+  category?: string;
+  code: string;
+  useCases?: string;
+  timeComplexity?: string;
+  spaceComplexity?: string;
+  pitfalls?: string;
+  topicIds?: string[];
+  isCustom?: boolean;
+  revision: number;
+  updatedAt: string;
+}
+
+export interface JavaTemplateVersion {
+  id: string;
+  templateId: string;
+  revision: number;
+  label?: string;
+  code: string;
+  useCases?: string;
+  timeComplexity?: string;
+  spaceComplexity?: string;
+  pitfalls?: string;
+  createdAt: string;
+}
+
+export interface PatternEntry {
+  id: string;
+  name: string;
+  summary: string;
+  recognitionCues: string[];
+  topicIds: string[];
+  questionIds: string[];
+  templateIds: string[];
+  mistakeTags: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type LearningResourceType =
+  | "video"
+  | "playlist"
+  | "article"
+  | "repository"
+  | "course"
+  | "documentation";
+
+export const LEARNING_RESOURCE_TYPES: readonly { id: LearningResourceType; label: string }[] = [
+  { id: "video", label: "Video" },
+  { id: "playlist", label: "Playlist" },
+  { id: "article", label: "Article" },
+  { id: "repository", label: "Repository" },
+  { id: "course", label: "Course" },
+  { id: "documentation", label: "Documentation" },
+] as const;
+
+const VALID_RESOURCE_TYPES: ReadonlySet<string> = new Set(
+  LEARNING_RESOURCE_TYPES.map((t) => t.id),
+);
+
+export interface ResourceTimestamp {
+  time: string;
+  note: string;
+}
+
+export interface LearningResource {
+  id: string;
+  title: string;
+  url: string;
+  type: LearningResourceType;
+  topicId?: string;
+  patternId?: string;
+  questionId?: string;
+  timestamps: ResourceTimestamp[];
+  annotation: string;
+  favorite: boolean;
+  completed: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type FlashcardPromptKind = "approach" | "complexity" | "edge_cases";
+
+export type FlashcardRating = "forgot" | "partial" | "remembered";
+
+export interface FlashcardSchedule {
+  id: string;
+  noteId: string;
+  questionId?: string;
+  kind: FlashcardPromptKind;
+  intervalDays: number;
+  streak: number;
+  lapses: number;
+  lastRating?: FlashcardRating;
+  lastReviewedAt?: string;
+  dueAt: string;
+  updatedAt: string;
+}
+
+export interface FlashcardReviewEvent {
+  id: string;
+  cardId: string;
+  noteId: string;
+  rating: FlashcardRating;
+  previousIntervalDays: number;
+  nextIntervalDays: number;
+  reviewedAt: string;
+}
+
+function validIso(value: unknown, fallback: string): string {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : fallback;
+}
+
+export function sanitizeTopicTheoryOverride(value: unknown): TopicTheoryOverride | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.topicId !== "string" || !value.topicId.trim()) return null;
+  const now = new Date(0).toISOString();
+  return {
+    topicId: value.topicId.trim(),
+    baseVersion:
+      typeof value.baseVersion === "number" && Number.isInteger(value.baseVersion) && value.baseVersion >= 1
+        ? value.baseVersion
+        : 1,
+    personalNotes: typeof value.personalNotes === "string" ? value.personalNotes : "",
+    personalPitfalls: typeof value.personalPitfalls === "string" ? value.personalPitfalls : "",
+    personalJavaNotes: typeof value.personalJavaNotes === "string" ? value.personalJavaNotes : "",
+    updatedAt: validIso(value.updatedAt, now),
+  };
+}
+
+export function sanitizeTheoryTimeRecord(value: unknown): TheoryTimeRecord | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.topicId !== "string" || !value.topicId.trim()) return null;
+  const now = new Date(0).toISOString();
+  const intervals: ActiveTimeInterval[] = [];
+  if (Array.isArray(value.intervals)) {
+    for (const item of value.intervals) {
+      if (
+        isRecord(item) &&
+        typeof item.startMs === "number" &&
+        typeof item.endMs === "number" &&
+        Number.isFinite(item.startMs) &&
+        Number.isFinite(item.endMs) &&
+        item.endMs > item.startMs
+      ) {
+        intervals.push({ startMs: item.startMs, endMs: item.endMs });
+      }
+    }
+  }
+  const totalActiveSeconds =
+    typeof value.totalActiveSeconds === "number" &&
+    Number.isFinite(value.totalActiveSeconds) &&
+    value.totalActiveSeconds >= 0
+      ? Math.round(value.totalActiveSeconds)
+      : 0;
+  return {
+    topicId: value.topicId.trim(),
+    totalActiveSeconds,
+    intervals: intervals.slice(-200),
+    updatedAt: validIso(value.updatedAt, now),
+  };
+}
+
+export function sanitizeJavaTemplateOverride(value: unknown): JavaTemplateOverride | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.id !== "string" || !value.id.trim()) return null;
+  if (typeof value.code !== "string") return null;
+  const now = new Date(0).toISOString();
+  const revision =
+    typeof value.revision === "number" && Number.isInteger(value.revision) && value.revision >= 1
+      ? value.revision
+      : 1;
+  return {
+    id: value.id.trim(),
+    ...(typeof value.title === "string" && value.title.trim() ? { title: value.title.trim() } : {}),
+    ...(typeof value.category === "string" && value.category.trim()
+      ? { category: value.category.trim() }
+      : {}),
+    code: value.code,
+    ...(typeof value.useCases === "string" ? { useCases: value.useCases } : {}),
+    ...(typeof value.timeComplexity === "string" ? { timeComplexity: value.timeComplexity } : {}),
+    ...(typeof value.spaceComplexity === "string" ? { spaceComplexity: value.spaceComplexity } : {}),
+    ...(typeof value.pitfalls === "string" ? { pitfalls: value.pitfalls } : {}),
+    ...(Array.isArray(value.topicIds) ? { topicIds: sanitizeStringArray(value.topicIds) } : {}),
+    ...(typeof value.isCustom === "boolean" ? { isCustom: value.isCustom } : {}),
+    revision,
+    updatedAt: validIso(value.updatedAt, now),
+  };
+}
+
+export function sanitizeJavaTemplateVersion(value: unknown): JavaTemplateVersion | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.id !== "string" || !value.id.trim()) return null;
+  if (typeof value.templateId !== "string" || !value.templateId.trim()) return null;
+  if (typeof value.code !== "string") return null;
+  const now = new Date(0).toISOString();
+  return {
+    id: value.id.trim(),
+    templateId: value.templateId.trim(),
+    revision:
+      typeof value.revision === "number" && Number.isInteger(value.revision) && value.revision >= 1
+        ? value.revision
+        : 1,
+    ...(typeof value.label === "string" && value.label.trim() ? { label: value.label.trim() } : {}),
+    code: value.code,
+    ...(typeof value.useCases === "string" ? { useCases: value.useCases } : {}),
+    ...(typeof value.timeComplexity === "string" ? { timeComplexity: value.timeComplexity } : {}),
+    ...(typeof value.spaceComplexity === "string" ? { spaceComplexity: value.spaceComplexity } : {}),
+    ...(typeof value.pitfalls === "string" ? { pitfalls: value.pitfalls } : {}),
+    createdAt: validIso(value.createdAt, now),
+  };
+}
+
+export function sanitizePatternEntry(value: unknown): PatternEntry | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.id !== "string" || !value.id.trim()) return null;
+  if (typeof value.name !== "string" || !value.name.trim()) return null;
+  const now = new Date(0).toISOString();
+  return {
+    id: value.id.trim(),
+    name: value.name.trim(),
+    summary: typeof value.summary === "string" ? value.summary : "",
+    recognitionCues: sanitizeStringArray(value.recognitionCues),
+    topicIds: sanitizeStringArray(value.topicIds),
+    questionIds: sanitizeStringArray(value.questionIds),
+    templateIds: sanitizeStringArray(value.templateIds),
+    mistakeTags: sanitizeStringArray(value.mistakeTags),
+    createdAt: validIso(value.createdAt, now),
+    updatedAt: validIso(value.updatedAt, now),
+  };
+}
+
+export function isSafeResourceUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("/")) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+export function sanitizeLearningResource(value: unknown): LearningResource | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.id !== "string" || !value.id.trim()) return null;
+  if (typeof value.title !== "string" || !value.title.trim()) return null;
+  if (typeof value.url !== "string" || !isSafeResourceUrl(value.url)) return null;
+  const type: LearningResourceType =
+    typeof value.type === "string" && VALID_RESOURCE_TYPES.has(value.type)
+      ? (value.type as LearningResourceType)
+      : "article";
+  const timestamps: ResourceTimestamp[] = [];
+  if (Array.isArray(value.timestamps)) {
+    for (const item of value.timestamps) {
+      if (isRecord(item) && typeof item.time === "string" && item.time.trim()) {
+        timestamps.push({
+          time: item.time.trim(),
+          note: typeof item.note === "string" ? item.note.trim() : "",
+        });
+      }
+    }
+  }
+  const now = new Date(0).toISOString();
+  return {
+    id: value.id.trim(),
+    title: value.title.trim(),
+    url: value.url.trim(),
+    type,
+    ...(typeof value.topicId === "string" && value.topicId.trim() ? { topicId: value.topicId.trim() } : {}),
+    ...(typeof value.patternId === "string" && value.patternId.trim()
+      ? { patternId: value.patternId.trim() }
+      : {}),
+    ...(typeof value.questionId === "string" && value.questionId.trim()
+      ? { questionId: value.questionId.trim() }
+      : {}),
+    timestamps,
+    annotation: typeof value.annotation === "string" ? value.annotation : "",
+    favorite: Boolean(value.favorite),
+    completed: Boolean(value.completed),
+    createdAt: validIso(value.createdAt, now),
+    updatedAt: validIso(value.updatedAt, now),
+  };
+}
+
+export function sanitizeFlashcardSchedule(value: unknown): FlashcardSchedule | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.id !== "string" || !value.id.trim()) return null;
+  if (typeof value.noteId !== "string" || !value.noteId.trim()) return null;
+  const kind: FlashcardPromptKind =
+    value.kind === "approach" || value.kind === "complexity" || value.kind === "edge_cases"
+      ? value.kind
+      : "approach";
+  const lastRating: FlashcardRating | undefined =
+    value.lastRating === "forgot" ||
+    value.lastRating === "partial" ||
+    value.lastRating === "remembered"
+      ? value.lastRating
+      : undefined;
+  const now = new Date(0).toISOString();
+  return {
+    id: value.id.trim(),
+    noteId: value.noteId.trim(),
+    ...(typeof value.questionId === "string" && value.questionId.trim()
+      ? { questionId: value.questionId.trim() }
+      : {}),
+    kind,
+    intervalDays:
+      typeof value.intervalDays === "number" && Number.isFinite(value.intervalDays) && value.intervalDays >= 0
+        ? value.intervalDays
+        : 0,
+    streak:
+      typeof value.streak === "number" && Number.isInteger(value.streak) && value.streak >= 0
+        ? value.streak
+        : 0,
+    lapses:
+      typeof value.lapses === "number" && Number.isInteger(value.lapses) && value.lapses >= 0
+        ? value.lapses
+        : 0,
+    ...(lastRating ? { lastRating } : {}),
+    ...(typeof value.lastReviewedAt === "string" && !Number.isNaN(Date.parse(value.lastReviewedAt))
+      ? { lastReviewedAt: value.lastReviewedAt }
+      : {}),
+    dueAt: validIso(value.dueAt, now),
+    updatedAt: validIso(value.updatedAt, now),
+  };
+}
+
+export function sanitizeFlashcardReviewEvent(value: unknown): FlashcardReviewEvent | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.id !== "string" || !value.id.trim()) return null;
+  if (typeof value.cardId !== "string" || !value.cardId.trim()) return null;
+  if (typeof value.noteId !== "string" || !value.noteId.trim()) return null;
+  const rating: FlashcardRating =
+    value.rating === "forgot" || value.rating === "partial" || value.rating === "remembered"
+      ? value.rating
+      : "partial";
+  const now = new Date(0).toISOString();
+  return {
+    id: value.id.trim(),
+    cardId: value.cardId.trim(),
+    noteId: value.noteId.trim(),
+    rating,
+    previousIntervalDays:
+      typeof value.previousIntervalDays === "number" && Number.isFinite(value.previousIntervalDays)
+        ? Math.max(0, value.previousIntervalDays)
+        : 0,
+    nextIntervalDays:
+      typeof value.nextIntervalDays === "number" && Number.isFinite(value.nextIntervalDays)
+        ? Math.max(0, value.nextIntervalDays)
+        : 1,
+    reviewedAt: validIso(value.reviewedAt, now),
   };
 }
