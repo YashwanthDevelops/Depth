@@ -24,6 +24,25 @@ import {
   type LearningSettings,
   type QuestionOverride,
 } from "@/lib/learning/spaced-repetition";
+import {
+  sanitizeEditorPreferences,
+  sanitizeKnowledgeNote,
+  sanitizeMistakeLessonState,
+  sanitizeNoteDraft,
+  sanitizeNoteFolder,
+  sanitizeNoteVersion,
+  type EditorPreferences,
+  type KnowledgeNote,
+  type MistakeLessonState,
+  type NoteDraftRecord,
+  type NoteFolder,
+  type NoteVersion,
+} from "@/lib/knowledge/types";
+
+export interface SaveNoteResult {
+  saved: boolean;
+  latest: KnowledgeNote | null;
+}
 
 export interface DepthRepository {
   getSessions(): Promise<SessionState>;
@@ -43,6 +62,21 @@ export interface DepthRepository {
   getAttempts(): Promise<AttemptRecord[]>;
   saveAttempt(attempt: AttemptRecord): Promise<void>;
   deleteAttempt(attemptId: string): Promise<void>;
+  getNotes(): Promise<KnowledgeNote[]>;
+  saveNote(note: KnowledgeNote, expectedRevision?: number): Promise<SaveNoteResult>;
+  deleteNote(noteId: string): Promise<void>;
+  getNoteFolders(): Promise<NoteFolder[]>;
+  saveNoteFolder(folder: NoteFolder): Promise<void>;
+  deleteNoteFolder(folderId: string): Promise<void>;
+  getNoteVersions(noteId?: string): Promise<NoteVersion[]>;
+  saveNoteVersion(version: NoteVersion): Promise<void>;
+  getNoteDrafts(): Promise<NoteDraftRecord[]>;
+  saveNoteDraft(draft: NoteDraftRecord): Promise<void>;
+  deleteNoteDraft(noteId: string): Promise<void>;
+  getMistakeStates(): Promise<MistakeLessonState[]>;
+  saveMistakeState(state: MistakeLessonState): Promise<void>;
+  getEditorPreferences(): Promise<EditorPreferences | null>;
+  saveEditorPreferences(prefs: EditorPreferences): Promise<void>;
 }
 
 export class MemoryDepthRepository implements DepthRepository {
@@ -65,6 +99,12 @@ export class MemoryDepthRepository implements DepthRepository {
   private learningSettings: LearningSettings | null = null;
   private overridesByQuestion = new Map<string, QuestionOverride>();
   private attemptsById = new Map<string, AttemptRecord>();
+  private notesById = new Map<string, KnowledgeNote>();
+  private noteFoldersById = new Map<string, NoteFolder>();
+  private noteVersionsById = new Map<string, NoteVersion>();
+  private noteDraftsById = new Map<string, NoteDraftRecord>();
+  private mistakeStatesById = new Map<string, MistakeLessonState>();
+  private editorPreferences: EditorPreferences | null = null;
 
   async getLearningSettings(): Promise<LearningSettings | null> {
     return this.learningSettings ? sanitizeLearningSettings(this.learningSettings) : null;
@@ -133,6 +173,92 @@ export class MemoryDepthRepository implements DepthRepository {
       return;
     }
     this.attemptsById.delete(attemptId);
+  }
+
+  async getNotes(): Promise<KnowledgeNote[]> {
+    return Array.from(this.notesById.values()).map((n) => structuredClone(n));
+  }
+
+  async saveNote(note: KnowledgeNote, expectedRevision?: number): Promise<SaveNoteResult> {
+    const clean = sanitizeKnowledgeNote(note);
+    if (!clean) return { saved: false, latest: null };
+    const existing = this.notesById.get(clean.id);
+    if (expectedRevision !== undefined && existing && existing.revision > expectedRevision) {
+      return { saved: false, latest: structuredClone(existing) };
+    }
+    this.notesById.set(clean.id, clean);
+    return { saved: true, latest: structuredClone(clean) };
+  }
+
+  async deleteNote(noteId: string): Promise<void> {
+    this.notesById.delete(noteId);
+    this.noteDraftsById.delete(noteId);
+    for (const [vid, v] of this.noteVersionsById.entries()) {
+      if (v.noteId === noteId) this.noteVersionsById.delete(vid);
+    }
+  }
+
+  async getNoteFolders(): Promise<NoteFolder[]> {
+    return Array.from(this.noteFoldersById.values()).map((f) => structuredClone(f));
+  }
+
+  async saveNoteFolder(folder: NoteFolder): Promise<void> {
+    const clean = sanitizeNoteFolder(folder);
+    if (!clean) return;
+    this.noteFoldersById.set(clean.id, clean);
+  }
+
+  async deleteNoteFolder(folderId: string): Promise<void> {
+    this.noteFoldersById.delete(folderId);
+    for (const note of this.notesById.values()) {
+      if (note.folderId === folderId) {
+        this.notesById.set(note.id, { ...note, folderId: null });
+      }
+    }
+  }
+
+  async getNoteVersions(noteId?: string): Promise<NoteVersion[]> {
+    return Array.from(this.noteVersionsById.values())
+      .filter((v) => !noteId || v.noteId === noteId)
+      .map((v) => structuredClone(v));
+  }
+
+  async saveNoteVersion(version: NoteVersion): Promise<void> {
+    const clean = sanitizeNoteVersion(version);
+    if (!clean) return;
+    this.noteVersionsById.set(clean.id, clean);
+  }
+
+  async getNoteDrafts(): Promise<NoteDraftRecord[]> {
+    return Array.from(this.noteDraftsById.values()).map((d) => structuredClone(d));
+  }
+
+  async saveNoteDraft(draft: NoteDraftRecord): Promise<void> {
+    const clean = sanitizeNoteDraft(draft);
+    if (!clean) return;
+    this.noteDraftsById.set(clean.noteId, clean);
+  }
+
+  async deleteNoteDraft(noteId: string): Promise<void> {
+    this.noteDraftsById.delete(noteId);
+  }
+
+  async getMistakeStates(): Promise<MistakeLessonState[]> {
+    return Array.from(this.mistakeStatesById.values()).map((s) => structuredClone(s));
+  }
+
+  async saveMistakeState(state: MistakeLessonState): Promise<void> {
+    const clean = sanitizeMistakeLessonState(state);
+    if (!clean) return;
+    this.mistakeStatesById.set(clean.id, clean);
+  }
+
+  async getEditorPreferences(): Promise<EditorPreferences | null> {
+    return this.editorPreferences ? sanitizeEditorPreferences(this.editorPreferences) : null;
+  }
+
+  async saveEditorPreferences(prefs: EditorPreferences): Promise<void> {
+    this.editorPreferences = sanitizeEditorPreferences(prefs);
   }
 }
 

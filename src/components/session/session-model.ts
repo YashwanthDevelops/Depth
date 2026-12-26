@@ -34,6 +34,15 @@ export type Workspace = {
   onDeleteAttempt: (attemptId: string) => void;
   onRestoreAttempt: (attemptId: string) => void;
   onOpenRevision: () => void;
+  onExpandNote?: (input: {
+    question: PracticeQuestion;
+    note?: string;
+    tags?: string[];
+    reflection?: string;
+    sessionId?: string;
+    attemptId?: string;
+    outcome?: string;
+  }) => void;
   show: (screen: Screen | null) => void;
 };
 

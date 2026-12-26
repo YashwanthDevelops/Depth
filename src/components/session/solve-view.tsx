@@ -450,6 +450,25 @@ export function SolveWork({
             onChange={(e) => send({ type: "draft", patch: { note: e.target.value } })}
           />
         </label>
+        {model.onExpandNote && (
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="expand-quick-note-button"
+            onClick={() =>
+              model.onExpandNote?.({
+                question,
+                note: draft.note,
+                tags: draft.tags,
+                reflection: draft.reflection,
+                sessionId: s.id,
+                attemptId: `${s.id}/${question.id}`,
+              })
+            }
+          >
+            Expand note
+          </Button>
+        )}
         <label>
           Assistance
           <select

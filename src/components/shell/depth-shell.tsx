@@ -12,6 +12,8 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import {
   AlertCircle,
+  AlertTriangle,
+  BookOpen,
   CalendarCheck,
   ChevronRight,
   Focus,
@@ -42,6 +44,10 @@ import {
 import { deriveLearningState } from "@/lib/learning/spaced-repetition";
 import { deriveRevisionWorkspace } from "@/lib/learning/revision-queue";
 import { useLearningStatePersistence } from "@/lib/storage/use-learning-state";
+import { useKnowledge } from "@/lib/storage/use-knowledge";
+import { createNoteFromAttempt } from "@/lib/knowledge/knowledge-service";
+import { KnowledgeWorkspace } from "@/components/knowledge/knowledge-workspace";
+import { MistakeJournalWorkspace } from "@/components/knowledge/mistake-journal-workspace";
 import { RevisionWorkspace } from "@/components/revision/revision-workspace";
 import type {
   RoadmapLayoutResult,
@@ -157,6 +163,8 @@ const RAIL_ITEMS = [
   { id: "today", label: "Today", icon: CalendarCheck },
   { id: "problems", label: "All Problems", icon: List },
   { id: "revision", label: "Revision", icon: Repeat },
+  { id: "knowledge", label: "Knowledge Base", icon: BookOpen },
+  { id: "mistakes", label: "Mistake Journal", icon: AlertTriangle },
 ] as const;
 
 export function DepthShell({
@@ -217,6 +225,8 @@ export function DepthShell({
   const attemptPersistence = useAttemptProgressPersistence();
   const learningPersistence = useLearningStatePersistence();
   const problemsViewPersistence = useProblemsViewPersistence(curriculum.topics);
+  const knowledge = useKnowledge();
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
 
   const controller = useSessions();
   const { active, history } = controller.state;
@@ -333,6 +343,18 @@ export function DepthShell({
 
   const questions = useMemo(() => new Map(studyPath.steps.flatMap(step =>
     step.questions.map(q => [q.id, q] as const))), [studyPath]);
+  const concealedQuestionIds = useMemo(() => {
+    const concealed = new Set<string>();
+    if (!active?.blind) return concealed;
+    const targets = active.reviewIds?.length ? active.reviewIds : active.queue;
+    for (const qid of targets) {
+      const revealed = active.drafts[qid]?.revealedCues ?? [];
+      if (!revealed.includes("notes_mistakes")) {
+        concealed.add(qid);
+      }
+    }
+    return concealed;
+  }, [active]);
   const { ready, unfinished, todayQueue } = useMemo(() => {
     const remaining = [...questions.keys()].filter(id => !curriculumProgress.byQuestion.get(id)?.covered);
     const work = dayQueue(remaining, sessions, day, canonicalAttempts);
@@ -406,6 +428,81 @@ export function DepthShell({
     [controller, active],
   );
 
+  const handleExpandNote = useCallback(
+    async (input: {
+      question: PracticeQuestion;
+      note?: string;
+      tags?: string[];
+      reflection?: string;
+      sessionId?: string;
+      attemptId?: string;
+      outcome?: string;
+    }) => {
+      const existing = knowledge.notes.find((n) => n.questionId === input.question.id);
+      const next = createNoteFromAttempt({
+        id: existing?.id ?? newId(),
+        question: input.question,
+        note: input.note,
+        tags: input.tags,
+        reflection: input.reflection,
+        sessionId: input.sessionId,
+        attemptId: input.attemptId,
+        outcome: input.outcome,
+        enabledSections: knowledge.editorPreferences.defaultSections,
+        existingNote: existing,
+      });
+      const res = await knowledge.saveNote(next, {
+        expectedRevision: existing?.revision,
+      });
+      if (res.saved) {
+        setSelectedNoteId(res.note.id);
+        show(null);
+        setFocusMode(INITIAL_FOCUS_MODE_STATE);
+        setActiveView("knowledge");
+      }
+    },
+    [knowledge, show],
+  );
+
+  const handleOpenQuestionNote = useCallback(
+    async (question: PracticeQuestion) => {
+      const existing = knowledge.notes.find((n) => n.questionId === question.id);
+      if (existing) {
+        setSelectedNoteId(existing.id);
+        setFocusMode(INITIAL_FOCUS_MODE_STATE);
+        setActiveView("knowledge");
+        return;
+      }
+      await handleExpandNote({ question });
+    },
+    [knowledge.notes, handleExpandNote],
+  );
+
+  const handleStartMistakePractice = useCallback(
+    (questionIds: string[]) => {
+      if (!questionIds.length) return;
+      if (!controller.ready || controller.error) {
+        show("Today");
+        return;
+      }
+      if (active) {
+        show("Solve");
+        return;
+      }
+      const nextSettings = {
+        ...controller.state.settings,
+        source: "Custom" as const,
+        custom: questionIds,
+      };
+      controller.send({
+        type: "begin",
+        session: createSession(newId(), questionIds, Date.now(), nextSettings),
+      });
+      show("Solve");
+    },
+    [controller, active],
+  );
+
   const workspace: Workspace = {
     controller,
     questions,
@@ -424,6 +521,7 @@ export function DepthShell({
       setFocusMode(INITIAL_FOCUS_MODE_STATE);
       setActiveView("revision");
     },
+    onExpandNote: (input) => void handleExpandNote(input),
     show,
   };
 
@@ -770,6 +868,14 @@ export function DepthShell({
         case "go-revision":
           setFocusMode(INITIAL_FOCUS_MODE_STATE);
           setActiveView("revision");
+          break;
+        case "go-knowledge":
+          setFocusMode(INITIAL_FOCUS_MODE_STATE);
+          setActiveView("knowledge");
+          break;
+        case "go-mistakes":
+          setFocusMode(INITIAL_FOCUS_MODE_STATE);
+          setActiveView("mistakes");
           break;
         case "view-dependency":
           setActiveView("roadmap");
@@ -1223,7 +1329,11 @@ export function DepthShell({
             {RAIL_ITEMS.map((item) => {
               const Icon = item.icon;
               const isViewItem =
-                item.id === "roadmap" || item.id === "problems" || item.id === "revision";
+                item.id === "roadmap" ||
+                item.id === "problems" ||
+                item.id === "revision" ||
+                item.id === "knowledge" ||
+                item.id === "mistakes";
               const isActive = isViewItem && activeView === item.id;
               const isTodayActive =
                 item.id === "today" &&
@@ -1300,6 +1410,38 @@ export function DepthShell({
               onToggleExpandTopic={handleToggleExpandTopic}
               onToggleMinimap={handleToggleMinimap}
               onToggleFocusMode={handleToggleFocus}
+            />
+          ) : activeView === "knowledge" ? (
+            <KnowledgeWorkspace
+              curriculum={curriculum}
+              knowledge={knowledge}
+              selectedNoteId={selectedNoteId}
+              onSelectNoteId={setSelectedNoteId}
+              concealedQuestionIds={concealedQuestionIds}
+              onOpenQuestion={(question) =>
+                handleSelectSubtopic(
+                  question.topicId,
+                  question.subtopicId,
+                  undefined,
+                  question.id,
+                  "today",
+                )
+              }
+            />
+          ) : activeView === "mistakes" ? (
+            <MistakeJournalWorkspace
+              attempts={canonicalAttempts}
+              questionsById={questions}
+              mistakeStates={knowledge.mistakeStates}
+              concealedQuestionIds={concealedQuestionIds}
+              isLoading={!attemptPersistence.attemptsHydrated || !knowledge.hydrated}
+              error={knowledge.error}
+              onRetry={knowledge.retry}
+              onToggleUnderstood={(entryId, understood, lessonNote) =>
+                void knowledge.toggleMistakeUnderstood(entryId, understood, lessonNote)
+              }
+              onStartPracticeSession={handleStartMistakePractice}
+              onOpenQuestionNote={(question) => void handleOpenQuestionNote(question)}
             />
           ) : activeView === "revision" ? (
             <RevisionWorkspace
@@ -1561,12 +1703,20 @@ export function DepthShell({
         questions={curriculum.orderedQuestions}
         questionProgressById={curriculumProgress.byQuestion}
         topicById={topicById}
+        notes={knowledge.notes}
+        concealedQuestionIds={concealedQuestionIds}
         onSelectTopic={(id) => {
           closeCommandPalette(false);
           setFocusMode(INITIAL_FOCUS_MODE_STATE);
           handleSelectTopic(id, { kind: "command-palette-trigger" });
         }}
         onSelectQuestion={handleSelectQuestionFromPalette}
+        onSelectNote={(noteId) => {
+          closeCommandPalette(false);
+          setFocusMode(INITIAL_FOCUS_MODE_STATE);
+          setSelectedNoteId(noteId);
+          setActiveView("knowledge");
+        }}
         onExecuteCommand={handleExecuteCommandFromPalette}
         onClose={() => closeCommandPalette(true)}
       />

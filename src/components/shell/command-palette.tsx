@@ -9,6 +9,8 @@ import {
 } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  AlertTriangle,
+  BookOpen,
   CalendarCheck,
   Command,
   CornerDownLeft,
@@ -17,11 +19,13 @@ import {
   List,
   PanelLeft,
   PanelRight,
+  Repeat,
   Route,
   Search,
   X,
 } from "lucide-react";
 import type { PracticeQuestion, TopicDetail } from "@/lib/curriculum/types";
+import type { KnowledgeNote } from "@/lib/knowledge/types";
 import {
   EMPTY_QUESTION_PROGRESS,
   type QuestionProgress,
@@ -55,8 +59,11 @@ interface CommandPaletteProps {
   questions: readonly PracticeQuestion[];
   questionProgressById: ReadonlyMap<string, QuestionProgress>;
   topicById: ReadonlyMap<string, TopicDetail>;
+  notes?: readonly KnowledgeNote[];
+  concealedQuestionIds?: ReadonlySet<string>;
   onSelectTopic: (id: string) => void;
   onSelectQuestion: (question: PracticeQuestion) => void;
+  onSelectNote?: (noteId: string) => void;
   onExecuteCommand: (actionId: CommandPaletteActionId) => void;
   onClose: () => void;
 }
@@ -89,6 +96,12 @@ function CommandIcon({ actionId }: { actionId: CommandPaletteActionId }) {
       return <CalendarCheck className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden="true" />;
     case "go-problems":
       return <List className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden="true" />;
+    case "go-revision":
+      return <Repeat className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden="true" />;
+    case "go-knowledge":
+      return <BookOpen className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden="true" />;
+    case "go-mistakes":
+      return <AlertTriangle className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden="true" />;
     case "view-study-path":
       return <Route className="h-4 w-4 shrink-0 text-ink-secondary" aria-hidden="true" />;
     case "toggle-left-rail":
@@ -112,8 +125,11 @@ function CommandPaletteDialogContent({
   questions,
   questionProgressById,
   topicById,
+  notes,
+  concealedQuestionIds,
   onSelectTopic,
   onSelectQuestion,
+  onSelectNote,
   onExecuteCommand,
   onClose,
   recent,
@@ -133,6 +149,8 @@ function CommandPaletteDialogContent({
         query,
         questions,
         commands: focusActive ? FOCUS_COMMANDS : DEFAULT_COMMAND_PALETTE_COMMANDS,
+        notes,
+        concealedQuestionIds,
       });
       if (!query.trim()) {
         result.items.unshift(...recent.map((title, index) => ({
@@ -141,7 +159,7 @@ function CommandPaletteDialogContent({
       }
       return result;
     },
-    [focusActive, mode, query, questions, recent],
+    [focusActive, mode, query, questions, notes, concealedQuestionIds, recent],
   );
 
   const clampedActiveIndex =
@@ -178,6 +196,8 @@ function CommandPaletteDialogContent({
       onSelectTopic(item.topicId);
     } else if (item.kind === "question") {
       onSelectQuestion(item.question);
+    } else if (item.kind === "note") {
+      onSelectNote?.(item.note.id);
     } else {
       onExecuteCommand(item.command.id);
     }
@@ -444,7 +464,7 @@ function CommandPaletteDialogContent({
                           index === 0 ? "pt-1" : "pt-2.5",
                         )}
                       >
-                        {{ recent: "Recent searches", topic: "Topics", command: "Actions", question: "Practice questions" }[item.kind]}
+                        {{ recent: "Recent searches", topic: "Topics", command: "Actions", question: "Practice questions", note: "Knowledge Base notes" }[item.kind]}
                       </div>
                     )}
 
@@ -457,6 +477,31 @@ function CommandPaletteDialogContent({
                         onHover={() => setActiveIndex(index)}
                         onSelect={() => activateItem(item)}
                       />
+                    ) : item.kind === "note" ? (
+                      <div
+                        role="option"
+                        id={optionId}
+                        aria-selected={isActive}
+                        data-option-kind="note"
+                        data-testid={`palette-note-${item.note.id}`}
+                        onMouseMove={() => setActiveIndex(index)}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => activateItem(item)}
+                        className={cn(
+                          "flex cursor-pointer items-center justify-between gap-2 rounded-control border px-3 py-2 text-sm",
+                          isActive ? "border-accent/70 bg-surface-elevated text-ink-primary" : "border-transparent text-ink-secondary",
+                        )}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <BookOpen size={15} className="shrink-0 text-accent" />
+                          <span className="truncate font-medium text-ink-primary">{item.note.title}</span>
+                        </span>
+                        {item.matchedField && (
+                          <span className="rounded bg-sidebar px-1.5 py-0.5 text-[10px] text-ink-secondary">
+                            {item.matchedField}
+                          </span>
+                        )}
+                      </div>
                     ) : item.kind !== "question" ? (
                       <div
                         role="option"
@@ -699,8 +744,11 @@ export function CommandPalette({
   questions,
   questionProgressById,
   topicById,
+  notes,
+  concealedQuestionIds,
   onSelectTopic,
   onSelectQuestion,
+  onSelectNote,
   onExecuteCommand,
   onClose,
 }: CommandPaletteProps) {
@@ -718,6 +766,8 @@ export function CommandPalette({
           questions={questions}
           questionProgressById={questionProgressById}
           topicById={topicById}
+          notes={notes}
+          concealedQuestionIds={concealedQuestionIds}
           recent={history[mode]}
           remember={(query) => setHistory((previous) => ({
             ...previous,
@@ -727,6 +777,7 @@ export function CommandPalette({
           }))}
           onSelectTopic={onSelectTopic}
           onSelectQuestion={onSelectQuestion}
+          onSelectNote={onSelectNote}
           onExecuteCommand={onExecuteCommand}
           onClose={onClose}
         />

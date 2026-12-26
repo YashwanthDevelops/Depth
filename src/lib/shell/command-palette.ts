@@ -3,6 +3,8 @@ import {
   PRACTICE_LEETCODE_ID_ALLOWLIST,
 } from "@/lib/curriculum/allowlist";
 import type { PracticeQuestion } from "@/lib/curriculum/types";
+import type { KnowledgeNote } from "@/lib/knowledge/types";
+import { searchKnowledgeBase } from "@/lib/knowledge/knowledge-service";
 
 export type CommandPaletteMode = "commands" | "search";
 
@@ -11,6 +13,8 @@ export type CommandPaletteActionId =
   | "go-today"
   | "go-problems"
   | "go-revision"
+  | "go-knowledge"
+  | "go-mistakes"
   | "view-dependency"
   | "view-study-path"
   | "toggle-left-rail"
@@ -37,6 +41,12 @@ export type CommandPaletteItem =
       kind: "question";
       key: string;
       question: PracticeQuestion;
+    }
+  | {
+      kind: "note";
+      key: string;
+      note: KnowledgeNote;
+      matchedField?: "title" | "tag" | "prose" | "code";
     };
 
 export interface PracticeQuestionSearchResult {
@@ -112,6 +122,18 @@ export const DEFAULT_COMMAND_PALETTE_COMMANDS: readonly CommandPaletteCommand[] 
     description: "Open spaced repetition queues, mastery states and overrides",
     shortcut: "R",
     keywords: ["revision", "review", "spaced repetition", "due", "overdue", "mastery"],
+  },
+  {
+    id: "go-knowledge",
+    label: "Go to Knowledge Base",
+    description: "Open notes, rich editor, approaches, backlinks and version history",
+    keywords: ["notes", "knowledge", "editor", "markdown", "backlinks", "versions"],
+  },
+  {
+    id: "go-mistakes",
+    label: "Go to Mistake Journal",
+    description: "Review mistake tags, reflections and start targeted practice",
+    keywords: ["mistakes", "journal", "errors", "lessons", "reflection"],
   },
   {
     id: "view-dependency",
@@ -361,6 +383,8 @@ export function queryCommandPalette(options: {
   query: string;
   questions: readonly PracticeQuestion[];
   commands: readonly CommandPaletteCommand[];
+  notes?: readonly KnowledgeNote[];
+  concealedQuestionIds?: ReadonlySet<string>;
   questionLimit?: number;
   allowlist?: ReadonlySet<number>;
 }): CommandPaletteSearchResult {
@@ -375,6 +399,20 @@ export function queryCommandPalette(options: {
     limit: questionLimit,
     allowlist: options.allowlist,
   });
+
+  const concealed = options.concealedQuestionIds ?? new Set<string>();
+  const noteSearch =
+    options.notes && normalized
+      ? searchKnowledgeBase(options.notes, options.query, concealed)
+      : null;
+  const noteItems: CommandPaletteItem[] = noteSearch
+    ? noteSearch.notes.slice(0, 8).map((note) => ({
+        kind: "note",
+        key: `note:${note.id}`,
+        note,
+        matchedField: noteSearch.matchedFieldByNoteId.get(note.id),
+      }))
+    : [];
 
   const topics = new Map<string, string>();
   if (normalized && !isDirectIdLookup(normalized)) {
@@ -423,8 +461,8 @@ export function queryCommandPalette(options: {
 
   return {
     items: questionsFirst
-      ? [...questionItems, ...topicItems, ...commandItems]
-      : [...commandItems, ...topicItems, ...questionItems],
+      ? [...questionItems, ...noteItems, ...topicItems, ...commandItems]
+      : [...commandItems, ...noteItems, ...topicItems, ...questionItems],
     commands: matchedCommands,
     questions: questionResult.matches,
     totalMatchingQuestions: questionResult.totalMatches,
