@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -10,7 +10,11 @@ import {
   RefreshCw,
   TrendingUp,
 } from "lucide-react";
-import type { ForecastReport, RecoveryOptionPreview } from "@/lib/planner/forecast";
+import {
+  formatForecastGapLabel,
+  type ForecastReport,
+  type RecoveryOptionPreview,
+} from "@/lib/planner/forecast";
 import { Button } from "@/components/ui/button";
 
 interface ForecastPanelProps {
@@ -51,6 +55,7 @@ export function ForecastPanel({
   const [selectedOptionId, setSelectedOptionId] = useState<RecoveryOptionPreview["id"] | null>(
     null,
   );
+  const previewButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!previewOpen) return;
@@ -59,6 +64,7 @@ export function ForecastPanel({
         e.stopPropagation();
         setPreviewOpen(false);
         setSelectedOptionId(null);
+        previewButtonRef.current?.focus();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -70,14 +76,7 @@ export function ForecastPanel({
     recoveryOptions.find((o) => o.id === selectedOptionId && o.available) ?? null;
 
   const hasActionableOption = recoveryOptions.some((o) => o.available);
-  const gapLabel =
-    forecast.targetGapDays === null
-      ? "—"
-      : forecast.targetGapDays > 0
-        ? `+${forecast.targetGapDays}d late`
-        : forecast.targetGapDays < 0
-          ? `${Math.abs(forecast.targetGapDays)}d early`
-          : "On target";
+  const gapLabel = forecast.targetGapDays === null ? "—" : formatForecastGapLabel(forecast);
 
   const handleOpenPreview = () => {
     const firstAvailable = recoveryOptions.find((o) => o.available);
@@ -88,6 +87,7 @@ export function ForecastPanel({
   const handleCancelPreview = () => {
     setPreviewOpen(false);
     setSelectedOptionId(null);
+    previewButtonRef.current?.focus();
   };
 
   const handleConfirmApply = () => {
@@ -161,6 +161,7 @@ export function ForecastPanel({
 
           {hasActionableOption && !previewOpen && (
             <Button
+              ref={previewButtonRef}
               size="sm"
               variant={forecast.status === "late" || forecast.missedTaskCount > 0 ? "default" : "secondary"}
               data-testid="forecast-preview-recovery-button"
@@ -278,6 +279,7 @@ export function ForecastPanel({
 
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-2.5">
             <Button
+              ref={previewButtonRef}
               size="sm"
               variant="secondary"
               data-testid="recovery-cancel-button"
@@ -286,6 +288,7 @@ export function ForecastPanel({
               Cancel
             </Button>
             <Button
+              ref={previewButtonRef}
               size="sm"
               disabled={!selectedOption}
               data-testid="recovery-confirm-button"

@@ -2,7 +2,7 @@
 
 import { AlertTriangle, CalendarRange, PauseCircle, PlusCircle, Timer } from "lucide-react";
 import type { DaySummary } from "@/lib/planner/plan-engine";
-import type { ForecastReport } from "@/lib/planner/forecast";
+import { formatForecastGapLabel, type ForecastReport } from "@/lib/planner/forecast";
 import type { PreparationCycle } from "@/lib/planner/types";
 import { Button } from "@/components/ui/button";
 
@@ -120,13 +120,7 @@ export function TodayPlannerPreview({
                 : "text-success"
             }
           >
-            {forecast.status === "infeasible"
-              ? "No feasible finish"
-              : forecast.targetGapDays !== null && forecast.targetGapDays > 0
-                ? `+${forecast.targetGapDays}d late`
-                : forecast.status === "complete"
-                  ? "Complete"
-                  : "On track"}
+            {formatForecastGapLabel(forecast)}
             {forecast.missedTaskCount > 0 ? ` · ${forecast.missedTaskCount} missed` : ""}
           </span>
         </div>

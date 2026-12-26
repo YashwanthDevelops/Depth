@@ -27,6 +27,7 @@ import {
   computeForecast,
   computeRecoveryOptions,
   estimateSolvingPace,
+  type ForecastReport,
   type ForecastSessionLike,
   type RecoveryOptionPreview,
 } from "@/lib/planner/forecast";
@@ -67,8 +68,9 @@ interface PlannerWorkspaceProps {
   curriculum: PracticeCurriculum;
   studyPath: StudyPath;
   learningState: DerivedLearningState;
-  attempts?: readonly AttemptRecord[];
+  attempts: readonly AttemptRecord[];
   sessions: readonly SessionDurationLike[];
+  forecast?: ForecastReport | null;
   studyDayConfig: Partial<StudyDayConfig>;
   hasLegacyAttempts: boolean;
   plannerState: PlannerState;
@@ -120,8 +122,9 @@ export function PlannerWorkspace({
   curriculum,
   studyPath,
   learningState,
-  attempts = [],
+  attempts,
   sessions,
+  forecast: providedForecast,
   studyDayConfig,
   hasLegacyAttempts,
   plannerState,
@@ -195,25 +198,28 @@ export function PlannerWorkspace({
 
   const paceReport = useMemo(
     () =>
-      estimateSolvingPace({
-        attempts,
-        sessions: sessions as readonly ForecastSessionLike[],
-        curriculum,
-      }),
-    [attempts, curriculum, sessions],
+      providedForecast
+        ? providedForecast.pace
+        : estimateSolvingPace({
+            attempts,
+            sessions: sessions as readonly ForecastSessionLike[],
+            curriculum,
+          }),
+    [attempts, curriculum, providedForecast, sessions],
   );
 
   const forecastReport = useMemo(
     () =>
-      cycle
+      providedForecast ??
+      (cycle
         ? computeForecast({
             cycle,
             todayKey,
             pace: paceReport,
             learningState,
           })
-        : null,
-    [cycle, learningState, paceReport, todayKey],
+        : null),
+    [cycle, learningState, paceReport, providedForecast, todayKey],
   );
 
   const recoveryOptions = useMemo(

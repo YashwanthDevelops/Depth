@@ -487,5 +487,102 @@ describe("recovery option preview and application", () => {
     expect(appliedExtra.targetEndDate).toBe("2026-01-08");
     expect(appliedExtra.weekdayMinutes[1]).toBe(80 + extraTime.extraMinutesPerDay);
     expect(appliedExtra.budget.dailyBudgetMinutes).toBe(80 + extraTime.extraMinutesPerDay);
+
+    const rebalance = options.find((o) => o.id === "rebalance")!;
+    const appliedRebalance = applyRecoveryOption(cycle, rebalance, "2026-01-07T09:00:00.000Z");
+    expect(appliedRebalance.tasks.map((t) => t.id)).toEqual(["t1", "t2", "t3", "t4"]);
+    expect(appliedRebalance.tasks.find((t) => t.id === "t4")?.scheduledDate).toBe("2026-01-08");
+    expect(appliedRebalance.tasks.find((t) => t.id === "t1")?.originalDueDate).toBe("2026-01-05");
+  });
+
+  it("deduplicates same-session same-question intervals and break counts in estimateSolvingPace", () => {
+    const q = easyQuestions[0]!;
+    const sessions = [
+      makeSession("s-dup", [
+        { question: q.id, kind: "New work", start: 0, end: 22 * 60_000 },
+        { question: q.id, kind: "break", start: 22 * 60_000, end: 30 * 60_000 },
+      ]),
+    ];
+    const attempts: AttemptRecord[] = [
+      makeAttempt("a1", q.id, q.leetcodeId, { sessionId: "s-dup", durationMs: 30 * 60_000 }),
+      makeAttempt("a2", q.id, q.leetcodeId, { sessionId: "s-dup", durationMs: 30 * 60_000 }),
+    ];
+
+    const pace = estimateSolvingPace({ attempts, sessions, curriculum });
+    expect(pace.byDifficulty.Easy.sampleCount).toBe(1);
+    expect(pace.excludedBreakIntervalsCount).toBe(1);
+  });
+
+  it("preserves protected 90m new solving on ordinary days when reviews compete and counts reflection tasks once", () => {
+    const startDate = "2026-01-05";
+    const cycle = makeCycle({
+      startDate,
+      targetEndDate: "2026-01-12",
+      originalEndDate: "2026-01-12",
+      weekdayMinutes: [180, 180, 180, 180, 180, 180, 180],
+      budget: {
+        ...DEFAULT_CYCLE_BUDGET,
+        dailyBudgetMinutes: 180,
+        newSolvingMinutes: 120,
+        revisionMinutes: 30,
+        reflectionMinutes: 30,
+        protectedNewSolvingMinutes: 90,
+        weeklyBufferPercent: 0,
+      },
+      tasks: [
+        makeTask({ id: "r1", practiceNumber: 1, scheduledDate: startDate, kind: "revision", difficulty: "Medium" }),
+        makeTask({ id: "r2", practiceNumber: 2, scheduledDate: startDate, kind: "revision", difficulty: "Medium" }),
+        makeTask({ id: "r3", practiceNumber: 3, scheduledDate: startDate, kind: "revision", difficulty: "Medium" }),
+        makeTask({ id: "n1", practiceNumber: 10, scheduledDate: startDate, kind: "new", difficulty: "Medium" }),
+        makeTask({ id: "n2", practiceNumber: 11, scheduledDate: startDate, kind: "new", difficulty: "Medium" }),
+        makeTask({ id: "ref1", practiceNumber: 12, scheduledDate: startDate, kind: "reflection", difficulty: "Medium" }),
+      ],
+    });
+
+    const pace = estimateSolvingPace({ attempts: [], sessions: [], curriculum });
+    const fc = computeForecast({ cycle, todayKey: startDate, pace });
+
+    // Both new tasks (40m + 40m = 80m <= 90m protected) stay on day 1 despite 3 competing reviews
+    expect(fc.placements.find((p) => p.taskId === "n1")?.projectedDate).toBe(startDate);
+    expect(fc.placements.find((p) => p.taskId === "n2")?.projectedDate).toBe(startDate);
+    // Reflection-only task counts only reflection minutes (10m for Medium), not 40m
+    expect(fc.placements.find((p) => p.taskId === "ref1")?.estimatedMinutes).toBe(10);
+    expect(fc.placements.find((p) => p.taskId === "ref1")?.solveMinutes).toBe(0);
+  });
+
+  it("keeps extra_time preview aligned with custom dayOverrides on apply", () => {
+    const startDate = "2026-01-05";
+    const cycle = makeCycle({
+      startDate,
+      targetEndDate: "2026-01-06",
+      originalEndDate: "2026-01-06",
+      weekdayMinutes: [80, 80, 80, 80, 80, 80, 80],
+      dayOverrides: {
+        "2026-01-06": { dayKey: "2026-01-06", kind: "custom", minutes: 60, reason: "Short day" },
+      },
+      budget: {
+        ...DEFAULT_CYCLE_BUDGET,
+        dailyBudgetMinutes: 80,
+        newSolvingMinutes: 60,
+        reflectionMinutes: 20,
+        revisionMinutes: 0,
+        protectedNewSolvingMinutes: 90,
+        weeklyBufferPercent: 0,
+      },
+      tasks: [
+        makeTask({ id: "t1", practiceNumber: 1, scheduledDate: "2026-01-05" }),
+        makeTask({ id: "t2", practiceNumber: 2, scheduledDate: "2026-01-05" }),
+        makeTask({ id: "t3", practiceNumber: 3, scheduledDate: "2026-01-06" }),
+        makeTask({ id: "t4", practiceNumber: 4, scheduledDate: "2026-01-06" }),
+      ],
+    });
+
+    const pace = estimateSolvingPace({ attempts: [], sessions: [], curriculum });
+    const options = computeRecoveryOptions({ cycle, todayKey: startDate, pace });
+    const extraTime = options.find((o) => o.id === "extra_time")!;
+    expect(extraTime.available).toBe(true);
+
+    const applied = applyRecoveryOption(cycle, extraTime, "2026-01-05T09:00:00.000Z");
+    expect(applied.dayOverrides["2026-01-06"]?.minutes).toBe(60 + extraTime.extraMinutesPerDay);
   });
 });

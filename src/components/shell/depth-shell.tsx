@@ -1676,6 +1676,7 @@ export function DepthShell({
               learningState={learningState}
               attempts={canonicalAttempts}
               sessions={sessions}
+              forecast={todayForecast}
               studyDayConfig={effectiveLearningSettings.studyDay}
               hasLegacyAttempts={canonicalAttempts.length > 0}
               plannerState={planner.state}

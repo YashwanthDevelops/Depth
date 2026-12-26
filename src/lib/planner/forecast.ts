@@ -84,6 +84,8 @@ export function estimateSolvingPace(input: EstimateSolvingPaceInput): PaceEstima
     Hard: [],
   };
   const seenAttemptIds = new Set<string>();
+  const countedBreakSessions = new Set<string>();
+  const usedSessionQuestionPairs = new Set<string>();
   let excludedMissingDurationCount = 0;
   let excludedBreakIntervalsCount = 0;
 
@@ -99,14 +101,22 @@ export function estimateSolvingPace(input: EstimateSolvingPaceInput): PaceEstima
     if (attempt.sessionId) {
       const session = sessionById.get(attempt.sessionId);
       if (session) {
+        if (!countedBreakSessions.has(session.id)) {
+          countedBreakSessions.add(session.id);
+          for (const interval of session.intervals) {
+            if (interval.kind === "break") {
+              excludedBreakIntervalsCount += 1;
+            }
+          }
+        }
+        const pairKey = `${session.id}::${attempt.questionId}`;
+        if (usedSessionQuestionPairs.has(pairKey)) {
+          continue;
+        }
         let sessionSolveMs = 0;
         let sawSolveInterval = false;
         for (const interval of session.intervals) {
           if (interval.question !== undefined && interval.question !== attempt.questionId) {
-            continue;
-          }
-          if (interval.kind === "break") {
-            excludedBreakIntervalsCount += 1;
             continue;
           }
           if (!SOLVE_INTERVAL_KINDS.has(interval.kind)) {
@@ -125,6 +135,7 @@ export function estimateSolvingPace(input: EstimateSolvingPaceInput): PaceEstima
         }
         if (sawSolveInterval && sessionSolveMs > 0) {
           solveMs = sessionSolveMs;
+          usedSessionQuestionPairs.add(pairKey);
         }
       }
     }
@@ -238,6 +249,41 @@ export interface ComputeForecastInput {
   targetEndDateOverride?: string;
 }
 
+export function formatForecastGapLabel(forecast: ForecastReport): string {
+  if (forecast.status === "infeasible" || forecast.targetGapDays === null) {
+    return "No feasible finish";
+  }
+  if (forecast.status === "complete") {
+    return "Complete";
+  }
+  if (forecast.targetGapDays > 0) {
+    return `+${forecast.targetGapDays}d late`;
+  }
+  if (forecast.targetGapDays < 0) {
+    return `${Math.abs(forecast.targetGapDays)}d early`;
+  }
+  return "On track";
+}
+
+function getForecastTaskDuration(
+  task: PlannedTask,
+  pace: PaceEstimateReport,
+): { solveMinutes: number; reflectionMinutes: number; totalMinutes: number } {
+  const est = pace.byDifficulty[task.difficulty];
+  if (task.kind === "reflection") {
+    return {
+      solveMinutes: 0,
+      reflectionMinutes: est.reflectionMinutes,
+      totalMinutes: est.reflectionMinutes,
+    };
+  }
+  return {
+    solveMinutes: est.estimatedSolveMinutes,
+    reflectionMinutes: est.reflectionMinutes,
+    totalMinutes: est.estimatedTotalMinutes,
+  };
+}
+
 function getReviewPriorityScore(
   task: PlannedTask,
   learningState?: DerivedLearningState,
@@ -319,8 +365,8 @@ export function computeForecast(input: ComputeForecastInput): ForecastReport {
   let dueReviewCount = 0;
 
   for (const task of pendingTasks) {
-    const est = pace.byDifficulty[task.difficulty];
-    remainingTotalMinutes += est.estimatedTotalMinutes;
+    const dur = getForecastTaskDuration(task, pace);
+    remainingTotalMinutes += dur.totalMinutes;
     if (diffStudyDays(task.scheduledDate, todayKey) > 0) {
       missedTaskCount += 1;
       missedDates.add(task.scheduledDate);
@@ -386,34 +432,44 @@ export function computeForecast(input: ComputeForecastInput): ForecastReport {
 
   // Reserve pinned tasks first (anchored on pinnedDate ?? scheduledDate)
   for (const task of pinnedTasks) {
-    const est = pace.byDifficulty[task.difficulty];
+    const dur = getForecastTaskDuration(task, pace);
     const anchorDate = task.pinnedDate ?? task.scheduledDate;
-    usedByDay.set(anchorDate, (usedByDay.get(anchorDate) ?? 0) + est.estimatedTotalMinutes);
+    usedByDay.set(anchorDate, (usedByDay.get(anchorDate) ?? 0) + dur.totalMinutes);
     placements.push({
       taskId: task.id,
       projectedDate: anchorDate,
-      estimatedMinutes: est.estimatedTotalMinutes,
-      solveMinutes: est.estimatedSolveMinutes,
-      reflectionMinutes: est.reflectionMinutes,
+      estimatedMinutes: dur.totalMinutes,
+      solveMinutes: dur.solveMinutes,
+      reflectionMinutes: dur.reflectionMinutes,
       pinned: true,
       originalDueDate: task.originalDueDate,
       kind: task.kind,
     });
   }
 
-  // Sort free tasks: prioritized reviews first (failed/assisted/oldest due), then practice order
-  freeTasks.sort((a, b) => {
+  // Separate prioritized reviews from new/reflection work so ordinary days can preserve protected new solving
+  const reviewTasks: PlannedTask[] = [];
+  const otherTasks: PlannedTask[] = [];
+  for (const task of freeTasks) {
+    if (task.kind === "revision") {
+      reviewTasks.push(task);
+    } else {
+      otherTasks.push(task);
+    }
+  }
+
+  reviewTasks.sort((a, b) => {
     const pa = getReviewPriorityScore(a, learningState);
     const pb = getReviewPriorityScore(b, learningState);
     if (pa !== pb) return pa - pb;
-    if (a.kind === "revision" && b.kind === "revision") {
-      const dueA = a.originalDueDate ?? a.scheduledDate;
-      const dueB = b.originalDueDate ?? b.scheduledDate;
-      const cmp = diffStudyDays(dueB, dueA); // older due date first
-      if (cmp !== 0) return cmp;
-    }
+    const dueA = a.originalDueDate ?? a.scheduledDate;
+    const dueB = b.originalDueDate ?? b.scheduledDate;
+    const cmp = diffStudyDays(dueB, dueA); // older due date first
+    if (cmp !== 0) return cmp;
     return a.practiceNumber - b.practiceNumber;
   });
+
+  otherTasks.sort((a, b) => a.practiceNumber - b.practiceNumber);
 
   // Check if any capacity exists across the horizon
   let totalHorizonCapacity = 0;
@@ -438,7 +494,7 @@ export function computeForecast(input: ComputeForecastInput): ForecastReport {
       targetGapDays: null,
       overflowTaskCount: freeTasks.length,
       overflowMinutes: freeTasks.reduce(
-        (sum, t) => sum + pace.byDifficulty[t.difficulty].estimatedTotalMinutes,
+        (sum, t) => sum + getForecastTaskDuration(t, pace).totalMinutes,
         0,
       ),
       missedTaskCount,
@@ -454,16 +510,65 @@ export function computeForecast(input: ComputeForecastInput): ForecastReport {
     };
   }
 
-  let cursorOffset = 0;
+  const protectedNewByDay = new Map<string, number>();
   let unplacedCount = 0;
   let unplacedMinutes = 0;
+  let newCursor = 0;
+  let reviewCursor = 0;
 
-  for (const task of freeTasks) {
-    const est = pace.byDifficulty[task.difficulty];
+  // Step 1: Reserve protected new solving (e.g. 90m) on ordinary days when feasible
+  const protectedTarget = Math.max(0, cycle.budget.protectedNewSolvingMinutes);
+  const newTasks = otherTasks.filter((t) => t.kind === "new");
+  const reflectionOnlyTasks = otherTasks.filter((t) => t.kind === "reflection");
+  const placedTaskIds = new Set<string>();
+
+  if (protectedTarget > 0 && reviewTasks.length > 0 && newTasks.length > 0) {
+    for (const task of newTasks) {
+      const dur = getForecastTaskDuration(task, pace);
+      while (newCursor < maxHorizonDays) {
+        const candidateKey = addStudyDays(todayKey, newCursor);
+        const cap = getDayForecastCapacity(
+          cycle,
+          candidateKey,
+          mockMinutesByDay,
+          extraDailyMinutesOverride,
+        );
+        const mockReserved = mockMinutesByDay.get(candidateKey) ?? 0;
+        const isOrdinaryDay = mockReserved === 0 && cap >= protectedTarget;
+        if (!isOrdinaryDay) {
+          newCursor += 1;
+          continue;
+        }
+        const alreadyProtected = protectedNewByDay.get(candidateKey) ?? 0;
+        const used = usedByDay.get(candidateKey) ?? 0;
+        if (alreadyProtected + dur.totalMinutes <= protectedTarget && used + dur.totalMinutes <= cap) {
+          protectedNewByDay.set(candidateKey, alreadyProtected + dur.totalMinutes);
+          usedByDay.set(candidateKey, used + dur.totalMinutes);
+          placements.push({
+            taskId: task.id,
+            projectedDate: candidateKey,
+            estimatedMinutes: dur.totalMinutes,
+            solveMinutes: dur.solveMinutes,
+            reflectionMinutes: dur.reflectionMinutes,
+            pinned: false,
+            originalDueDate: task.originalDueDate,
+            kind: task.kind,
+          });
+          placedTaskIds.add(task.id);
+          break;
+        }
+        newCursor += 1;
+      }
+    }
+  }
+
+  // Step 2: Place prioritized reviews into remaining capacity across future days
+  for (const task of reviewTasks) {
+    const dur = getForecastTaskDuration(task, pace);
     let placed = false;
 
-    while (cursorOffset < maxHorizonDays) {
-      const candidateKey = addStudyDays(todayKey, cursorOffset);
+    while (reviewCursor < maxHorizonDays) {
+      const candidateKey = addStudyDays(todayKey, reviewCursor);
       const cap = getDayForecastCapacity(
         cycle,
         candidateKey,
@@ -473,27 +578,71 @@ export function computeForecast(input: ComputeForecastInput): ForecastReport {
       const used = usedByDay.get(candidateKey) ?? 0;
       const available = cap - used;
 
-      if (cap > 0 && (available >= est.estimatedTotalMinutes || used === 0)) {
-        usedByDay.set(candidateKey, used + est.estimatedTotalMinutes);
+      if (cap > 0 && (available >= dur.totalMinutes || used === 0)) {
+        usedByDay.set(candidateKey, used + dur.totalMinutes);
         placements.push({
           taskId: task.id,
           projectedDate: candidateKey,
-          estimatedMinutes: est.estimatedTotalMinutes,
-          solveMinutes: est.estimatedSolveMinutes,
-          reflectionMinutes: est.reflectionMinutes,
+          estimatedMinutes: dur.totalMinutes,
+          solveMinutes: dur.solveMinutes,
+          reflectionMinutes: dur.reflectionMinutes,
           pinned: false,
           originalDueDate: task.originalDueDate,
           kind: task.kind,
         });
+        placedTaskIds.add(task.id);
         placed = true;
         break;
       }
-      cursorOffset += 1;
+      reviewCursor += 1;
     }
 
     if (!placed) {
       unplacedCount += 1;
-      unplacedMinutes += est.estimatedTotalMinutes;
+      unplacedMinutes += dur.totalMinutes;
+    }
+  }
+
+  // Step 3: Place any remaining unplaced new and reflection tasks
+  let restCursor = 0;
+  for (const task of [...newTasks, ...reflectionOnlyTasks]) {
+    if (placedTaskIds.has(task.id)) continue;
+    const dur = getForecastTaskDuration(task, pace);
+    let placed = false;
+
+    while (restCursor < maxHorizonDays) {
+      const candidateKey = addStudyDays(todayKey, restCursor);
+      const cap = getDayForecastCapacity(
+        cycle,
+        candidateKey,
+        mockMinutesByDay,
+        extraDailyMinutesOverride,
+      );
+      const used = usedByDay.get(candidateKey) ?? 0;
+      const available = cap - used;
+
+      if (cap > 0 && (available >= dur.totalMinutes || used === 0)) {
+        usedByDay.set(candidateKey, used + dur.totalMinutes);
+        placements.push({
+          taskId: task.id,
+          projectedDate: candidateKey,
+          estimatedMinutes: dur.totalMinutes,
+          solveMinutes: dur.solveMinutes,
+          reflectionMinutes: dur.reflectionMinutes,
+          pinned: false,
+          originalDueDate: task.originalDueDate,
+          kind: task.kind,
+        });
+        placedTaskIds.add(task.id);
+        placed = true;
+        break;
+      }
+      restCursor += 1;
+    }
+
+    if (!placed) {
+      unplacedCount += 1;
+      unplacedMinutes += dur.totalMinutes;
     }
   }
 
@@ -795,10 +944,21 @@ export function applyRecoveryOption(
   if (option.id === "extra_time" && option.extraMinutesPerDay > 0) {
     const extra = option.extraMinutesPerDay;
     const nextWeekdayMinutes = cycle.weekdayMinutes.map((mins) => (mins > 0 ? mins + extra : mins));
+    const nextDayOverrides = { ...cycle.dayOverrides };
+    for (const [dayKey, ov] of Object.entries(nextDayOverrides)) {
+      if (
+        (ov.kind === "custom" || ov.kind === "extra_time" || ov.kind === "normal") &&
+        ov.minutes > 0 &&
+        diffStudyDays(option.forecast.todayKey, dayKey) >= 0
+      ) {
+        nextDayOverrides[dayKey] = { ...ov, minutes: ov.minutes + extra };
+      }
+    }
     return {
       ...cycle,
       updatedAt: nowIso,
       weekdayMinutes: nextWeekdayMinutes,
+      dayOverrides: nextDayOverrides,
       budget: {
         ...cycle.budget,
         dailyBudgetMinutes: cycle.budget.dailyBudgetMinutes + extra,
