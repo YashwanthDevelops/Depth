@@ -40,6 +40,15 @@ When the same record was edited or deleted elsewhere, expand **This device** and
 
 Sync transfers a JSON snapshot including inline attachments. If a request exceeds host limits, the device keeps its changes. Export a backup before clearing any browser storage.
 
+## Back up and restore the cloud workspace
+
+Open **Data & Backups** in the cloud workspace (`/?workspace=cloud`) to inspect backup scope, record counts, pending local changes, and the last successful export.
+
+1. **Export**: Choose **Export JSON backup** or **Export complete bundle** (`.zip` with `manifest.json`, `backup.json`, and all local attachments). Exports exclude privileged credentials, session cookies, and unreleased mock material while preserving released mock results.
+2. **Validate & preview**: Select a `.json` or `.zip` backup under **Restore Backup**. Depth checks format compatibility, schema version, cross-references, and attachment integrity (CRC32 and byte-size checks) before showing counts and replacement impact. Export a **pre-restore backup** if you want a safety copy of the current workspace first.
+3. **Atomic restore & stale-client protection**: Confirm replacement to restore. In cloud mode, Depth writes the validated snapshot with a fresh `restoreEpoch` to `workspace_sync` via compare-and-swap before updating local IndexedDB and the sync checkpoint in a single atomic transaction. If validation fails or the restore is interrupted, the prior workspace remains intact. Any offline or stale device that reconnects with an older `restoreEpoch` adopts the restored workspace instead of overwriting it or replaying obsolete pending changes.
+4. **Verify**: After reload, review the **Last restore verified** summary comparing restored attempts, review dates, session history, released mocks, notes, and attachments against the backup source.
+
 ## Verification
 
 Run `npx vitest run tests/unit/cloud` for endpoint and isolated PostgreSQL role tests. Run `npm run test:e2e -- cloud.spec.ts` for separate browser contexts with seeded sessions and a local Auth and REST fixture. Ports 3150 through 3152 must be available.

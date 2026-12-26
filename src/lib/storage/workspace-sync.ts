@@ -1,4 +1,4 @@
-import type { DepthDataSnapshot } from "./backup-types";
+import { EMPTY_BACKUP_META, type DepthDataSnapshot } from "./backup-types";
 import {
   prepareMigration,
   validateMigration,
@@ -198,6 +198,48 @@ interface Transport {
   read(): Promise<Remote>;
   write(change: Remote): Promise<Remote>;
 }
+export async function restoreCloudWorkspace(
+  base: Checkpoint,
+  restoredSource: DepthDataSnapshot,
+  transport: Transport,
+  generateEpoch: () => string = () =>
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+): Promise<{ checkpoint: Checkpoint }> {
+  const remote = await transport.read();
+  if (!remote.owner || base.owner !== remote.owner)
+    throw Error("Wrong account");
+  if (!Number.isSafeInteger(remote.revision) || remote.revision < base.revision)
+    throw Error("Invalid revision");
+
+  const nowIso = new Date().toISOString();
+  const cleaned = structuredClone(restoredSource);
+  repairOrphanedLinks(cleaned);
+  cleaned.backupMeta = {
+    ...(cleaned.backupMeta ?? EMPTY_BACKUP_META),
+    lastRestoreAt: nowIso,
+    restoreEpoch: generateEpoch(),
+  };
+  const snapshot = prepareMigration(cleaned);
+  const saved = await transport.write({ ...remote, snapshot });
+  if (
+    saved.owner !== remote.owner ||
+    saved.revision <= remote.revision ||
+    !sameContent(validateMigration(saved.snapshot).data, snapshot.data)
+  ) {
+    throw Error("Restore sync not confirmed");
+  }
+  return {
+    checkpoint: {
+      owner: saved.owner,
+      revision: saved.revision,
+      data: snapshot.data,
+      syncedAt: nowIso,
+    },
+  };
+}
+
 export async function synchronize(
   base: Checkpoint,
   source: DepthDataSnapshot,
@@ -211,6 +253,24 @@ export async function synchronize(
     throw Error("Invalid revision");
   const cloud = validateMigration(remote.snapshot).data;
   const local = prepareMigration(source).data;
+  const baseEpoch = base.data.backupMeta?.restoreEpoch ?? null;
+  const cloudEpoch = cloud.backupMeta?.restoreEpoch ?? null;
+  if (cloudEpoch !== baseEpoch) {
+    const discardedLocalChanges = !sameContent(
+      { ...local, backupMeta: base.data.backupMeta },
+      base.data,
+    );
+    return {
+      kind: "restored" as const,
+      checkpoint: {
+        owner: remote.owner,
+        revision: remote.revision,
+        data: cloud,
+        syncedAt: new Date().toISOString(),
+      },
+      discardedLocalChanges,
+    };
+  }
   local.backupMeta = base.data.backupMeta;
   const preview = mergeWorkspace(base.data, local, cloud);
   if (

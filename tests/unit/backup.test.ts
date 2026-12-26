@@ -315,4 +315,229 @@ describe("backup and restore", () => {
     client.close();
     expect(client.tabId.length).toBeGreaterThan(0);
   });
+
+  it("excludes unreleased mock material from exports while preserving released mock results", async () => {
+    const repo = new MemoryDepthRepository();
+    await seedRepository(repo);
+    const planner = (await repo.getPlannerState())!;
+    const qBase = {
+      difficulty: "Medium" as const,
+      topicId: "arrays",
+      subtopicId: "hashing",
+      activeMs: 0,
+      attempted: false,
+      firstWorkedAtMs: null,
+      lastWorkedAtMs: null,
+      lastResumedAtMs: null,
+      markedDone: false,
+      markedDoneAtMs: null,
+    };
+    planner.mockSessions = [
+      {
+        id: "mock-unassessed",
+        cycleId: "cycle-1",
+        slotId: "slot-1",
+        pairId: "pair-1",
+        pairOrder: 1,
+        label: "Mock Pair 1",
+        durationMinutes: 60,
+        pauseAllowed: false,
+        status: "active",
+        startedAtMs: 1000,
+        deadlineAtMs: 3601000,
+        endedAtMs: null,
+        lastTickAtMs: 1000,
+        pausedAtMs: null,
+        totalPausedMs: 0,
+        activeQuestionId: "item-secret-1",
+        submission: null,
+        privateSitting: true,
+        questions: [
+          {
+            ...qBase,
+            itemId: "item-secret-1",
+            label: "Secret Problem 1",
+            prompt: "https://leetcode.com/problems/secret-1/",
+            workText: "secret draft",
+          },
+          {
+            ...qBase,
+            itemId: "item-secret-2",
+            label: "Secret Problem 2",
+            prompt: "https://leetcode.com/problems/secret-2/",
+            workText: "secret draft 2",
+          },
+        ],
+      },
+      {
+        id: "mock-assessed",
+        cycleId: "cycle-1",
+        slotId: "slot-2",
+        pairId: "pair-2",
+        pairOrder: 2,
+        label: "Mock Pair 2",
+        durationMinutes: 60,
+        pauseAllowed: false,
+        status: "submitted",
+        startedAtMs: 1000,
+        deadlineAtMs: 3601000,
+        endedAtMs: null,
+        lastTickAtMs: 1000,
+        pausedAtMs: null,
+        totalPausedMs: 0,
+        activeQuestionId: "item-released",
+        privateSitting: true,
+        questions: [
+          {
+            ...qBase,
+            itemId: "item-released",
+            label: "Two Sum",
+            prompt: "https://leetcode.com/problems/two-sum/",
+            workText: "released work",
+          },
+          {
+            ...qBase,
+            itemId: "item-unreleased",
+            label: "Hidden Hard",
+            prompt: "https://leetcode.com/problems/hidden-hard/",
+            workText: "unreleased work",
+          },
+        ],
+        submission: {
+          submissionId: "sub-1",
+          sessionId: "mock-assessed",
+          slotId: "slot-2",
+          pairId: "pair-2",
+          pairOrder: 2,
+          label: "Mock Pair 2",
+          outcome: "submitted",
+          startedAtMs: 1000,
+          deadlineAtMs: 3601000,
+          endedAtMs: 2000,
+          durationMinutes: 60,
+          pauseAllowed: false,
+          elapsedActiveMs: 1000,
+          totalQuestionActiveMs: 1000,
+          totalPausedMs: 0,
+          questions: [
+            {
+              itemId: "item-released",
+              label: "Two Sum",
+              activeMs: 500,
+              attempted: true,
+              firstWorkedAtMs: 1100,
+              lastWorkedAtMs: 1600,
+              markedDone: true,
+              workText: "released work",
+            },
+            {
+              itemId: "item-unreleased",
+              label: "Hidden Hard",
+              activeMs: 0,
+              attempted: false,
+              firstWorkedAtMs: null,
+              lastWorkedAtMs: null,
+              markedDone: false,
+              workText: "unreleased work",
+            },
+          ],
+        },
+      },
+    ];
+    planner.mockAssessmentDrafts = [
+      {
+        sessionId: "mock-assessed",
+        submissionId: "sub-1",
+        slotId: "slot-2",
+        pairId: "pair-2",
+        pairOrder: 2,
+        label: "Mock Pair 2",
+        startedAtMs: 1000,
+        updatedAtMs: 2500,
+        pairNote: "draft pair note",
+        questions: {},
+      },
+    ];
+    planner.mockHistory = [
+      {
+        id: "hist-1",
+        submissionId: "sub-1",
+        sessionId: "mock-assessed",
+        slotId: "slot-2",
+        pairId: "pair-2",
+        pairOrder: 2,
+        label: "Mock Pair 2",
+        deadlineOutcome: "submitted",
+        startedAtMs: 1000,
+        deadlineAtMs: 3601000,
+        endedAtMs: 2000,
+        durationMinutes: 60,
+        elapsedActiveMs: 1000,
+        totalQuestionActiveMs: 1000,
+        totalPausedMs: 0,
+        timingStudyDay: "2026-12-25",
+        savedAtMs: 3000,
+        pairNote: "pair summary",
+        questions: [
+          {
+            itemId: "item-released",
+            label: "Two Sum",
+            activeMs: 500,
+            markedDone: true,
+            attempted: true,
+            firstWorkedAtMs: 1100,
+            lastWorkedAtMs: 1600,
+            outcome: "confident_and_optimal",
+            note: "released note",
+            releasedToRevision: true,
+          },
+          {
+            itemId: "item-unreleased",
+            label: "Hidden Hard",
+            activeMs: 0,
+            markedDone: false,
+            attempted: false,
+            firstWorkedAtMs: null,
+            lastWorkedAtMs: null,
+            outcome: null,
+            note: "secret note",
+            releasedToRevision: false,
+          },
+        ],
+        summary: {
+          attemptedCount: 1,
+          untouchedCount: 1,
+          independentCount: 1,
+          assistedOrFailedCount: 0,
+          pairOutcome: "partial",
+        },
+      },
+    ];
+    await repo.savePlannerState(planner);
+
+    const json = serializeJsonBackup(await repo.exportAllData(), "2026-12-26T12:00:00.000Z");
+    expect(json).not.toContain("Secret Problem");
+    expect(json).not.toContain("secret draft");
+    expect(json).not.toContain("Hidden Hard");
+    expect(json).not.toContain("unreleased work");
+    expect(json).not.toContain("secret note");
+    expect(json).not.toContain("draft pair note");
+    expect(json).not.toContain("https://leetcode.com/problems/");
+    expect(json).toContain("Two Sum");
+    expect(json).toContain("released note");
+  });
+
+  it("rejects corrupted attachment dataUrl or size mismatch before preview", async () => {
+    const repo = new MemoryDepthRepository();
+    await seedRepository(repo);
+    const snapshot = await repo.exportAllData();
+    const json = serializeJsonBackup(snapshot, "2026-12-26T12:00:00.000Z");
+    const parsed = JSON.parse(json);
+    parsed.data.attachments[0].dataUrl = "data:text/plain;base64,!!!not-base64!!!";
+
+    const result = validateAndPreviewBackup(JSON.stringify(parsed));
+    expect(result.valid).toBe(false);
+    if (result.valid) return;
+    expect(result.errors.some((e) => e.toLowerCase().includes("attachment"))).toBe(true);
+  });
 });

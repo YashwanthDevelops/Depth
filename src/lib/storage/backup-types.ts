@@ -40,6 +40,7 @@ export interface BackupMeta {
   lastRestoreAt: string | null;
   lastSeenDbVersion: number | null;
   dismissedReminderAt: string | null;
+  restoreEpoch?: string | null;
 }
 
 export const EMPTY_BACKUP_META: BackupMeta = {
@@ -48,6 +49,7 @@ export const EMPTY_BACKUP_META: BackupMeta = {
   lastRestoreAt: null,
   lastSeenDbVersion: null,
   dismissedReminderAt: null,
+  restoreEpoch: null,
 };
 
 export interface DepthDataSnapshot {
@@ -151,6 +153,32 @@ export function sanitizeBackupMeta(raw: unknown): BackupMeta {
       typeof raw.dismissedReminderAt === "string" && raw.dismissedReminderAt
         ? raw.dismissedReminderAt
         : null,
+    restoreEpoch:
+      typeof raw.restoreEpoch === "string" && raw.restoreEpoch.trim()
+        ? raw.restoreEpoch.trim()
+        : null,
+  };
+}
+
+export interface WorkspaceComparisonSummary {
+  attempts: number;
+  reviewDates: number;
+  sessions: number;
+  releasedMocks: number;
+  notes: number;
+  attachments: number;
+}
+
+export function computeWorkspaceComparison(
+  snapshot: DepthDataSnapshot,
+): WorkspaceComparisonSummary {
+  return {
+    attempts: snapshot.attempts.length,
+    reviewDates: snapshot.overrides.length,
+    sessions: snapshot.sessions.history.length + (snapshot.sessions.active ? 1 : 0),
+    releasedMocks: snapshot.plannerState?.mockHistory?.length ?? 0,
+    notes: snapshot.notes.length,
+    attachments: snapshot.attachments.length,
   };
 }
 

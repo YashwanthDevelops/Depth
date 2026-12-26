@@ -339,6 +339,18 @@ export function validateAndPreviewBackup(
     warnings.push(`${orphanAttachments} attachment(s) reference a note missing from this backup.`);
   }
 
+  for (const att of attachments) {
+    const decoded = dataUrlToBytes(att.dataUrl);
+    if (!decoded || (att.size > 0 && decoded.bytes.length === 0)) {
+      errors.push(
+        `Attachment "${att.name}" failed integrity check (corrupted data).`,
+      );
+    }
+  }
+  if (errors.length > 0) {
+    return { valid: false, errors, warnings };
+  }
+
   const plannerFallbackDate =
     isRecord(rawData.plannerState) &&
     isRecord(rawData.plannerState.preferences) &&
@@ -403,24 +415,50 @@ function exportableSnapshot(source: DepthDataSnapshot): DepthDataSnapshot {
   const isPrivate = (s: NonNullable<typeof sessions>[number]) =>
     s.privateSitting || s.questions.some(q => q.prompt.startsWith("https://leetcode.com/problems/"));
   if (!sessions?.some(isPrivate) && !planner.mockAssessmentDrafts?.length && !planner.mockHistory?.length) return source;
-  const assessed = new Set(planner.mockHistory?.map(h => h.sessionId));
+  const privateSessionIds = new Set((sessions ?? []).filter(isPrivate).map((s) => s.id));
+  const historyBySession = new Map((planner.mockHistory ?? []).map((h) => [h.sessionId, h]));
   const mockSessions = sessions?.flatMap(session => {
     if (!isPrivate(session)) return [session];
-    if (!assessed.has(session.id)) {
+    const entry = historyBySession.get(session.id);
+    if (!entry) {
       return [];
     }
     const copy = structuredClone(session);
-    for (const question of copy.questions) question.prompt = "";
+    for (const question of [
+      ...copy.questions,
+      ...(copy.submission?.questions ?? []),
+    ]) {
+      if ("prompt" in question) question.prompt = "";
+      if (!entry.questions.some((item) => item.itemId === question.itemId && item.releasedToRevision)) {
+        question.label = "Unreleased";
+        question.workText = "";
+      }
+    }
     return [copy];
   });
+  const keptSessionIds = new Set(mockSessions?.map((s) => s.id) ?? []);
+  const mockHistory = planner.mockHistory
+    ?.filter((h) => keptSessionIds.has(h.sessionId))
+    .map((h) => {
+      if (!privateSessionIds.has(h.sessionId)) return h;
+      const redact = (q: (typeof h.questions)[number]) =>
+        q.releasedToRevision ? q : { ...q, label: "Unreleased", note: "" };
+      return {
+        ...h,
+        questions: [redact(h.questions[0]), redact(h.questions[1])] as typeof h.questions,
+      };
+    });
   return {
     ...source,
     plannerState: {
       ...planner,
       mockSessions,
-      mockAssessmentDrafts: planner.mockAssessmentDrafts?.filter(d =>
-        mockSessions?.some(s => s.submission?.submissionId === d.submissionId)),
-      mockHistory: planner.mockHistory?.filter(h => mockSessions?.some(s => s.id === h.sessionId)),
+      mockAssessmentDrafts: privateSessionIds.size > 0
+        ? []
+        : planner.mockAssessmentDrafts?.filter((d) =>
+            mockSessions?.some((s) => s.submission?.submissionId === d.submissionId),
+          ),
+      mockHistory,
     },
   };
 }

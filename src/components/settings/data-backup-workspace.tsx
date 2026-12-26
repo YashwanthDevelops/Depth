@@ -31,15 +31,20 @@ import {
   type StorageHealthReport,
 } from "@/lib/storage/backup";
 import {
+  computeWorkspaceComparison,
   EMPTY_BACKUP_META,
   type BackupAttachment,
   type BackupMeta,
   type DestructiveActionScope,
   type StorageCounts,
+  type WorkspaceComparisonSummary,
 } from "@/lib/storage/backup-types";
 import { getCrossTabSyncClient } from "@/lib/storage/cross-tab-sync";
-import { DB_NAME, DB_VERSION } from "@/lib/storage/indexeddb-repository";
+import { DB_NAME, DB_VERSION, IndexedDbDepthRepository } from "@/lib/storage/indexeddb-repository";
+import { prepareMigration, sameContent } from "@/lib/storage/migration";
 import { getDepthRepository } from "@/lib/storage/repository";
+import { restoreCloudWorkspace, type Checkpoint } from "@/lib/storage/workspace-sync";
+import { syncTransportRequest } from "@/components/shell/sync-control";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { OfflineStatus } from "./offline-manager";
@@ -161,6 +166,24 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
+const RESTORE_VERIFICATION_KEY = "depth-last-restore-verification";
+
+interface RestoreVerificationRecord {
+  restoredAt: string;
+  cloudRevision: number | null;
+  source: WorkspaceComparisonSummary;
+  restored: WorkspaceComparisonSummary;
+}
+
+const COMPARISON_LABELS: Array<{ key: keyof WorkspaceComparisonSummary; label: string }> = [
+  { key: "attempts", label: "Attempts" },
+  { key: "reviewDates", label: "Review dates" },
+  { key: "sessions", label: "Session history" },
+  { key: "releasedMocks", label: "Released mocks" },
+  { key: "notes", label: "Notes" },
+  { key: "attachments", label: "Attachments" },
+];
+
 export function DataBackupWorkspace({
   offlineStatus,
   onDataReplaced,
@@ -169,6 +192,21 @@ export function DataBackupWorkspace({
   const repository = getDepthRepository();
   const [health, setHealth] = useState<StorageHealthReport | null>(null);
   const [attachments, setAttachments] = useState<BackupAttachment[]>([]);
+  const [cloudStatus, setCloudStatus] = useState<{
+    isCloud: boolean;
+    checkpoint: Checkpoint | null;
+    hasPendingChanges: boolean;
+  }>({ isCloud: false, checkpoint: null, hasPendingChanges: false });
+  const [currentComparison, setCurrentComparison] = useState<WorkspaceComparisonSummary | null>(null);
+  const [restoreVerification, setRestoreVerification] = useState<RestoreVerificationRecord | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = window.sessionStorage.getItem(RESTORE_VERIFICATION_KEY);
+      return raw ? (JSON.parse(raw) as RestoreVerificationRecord) : null;
+    } catch {
+      return null;
+    }
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
@@ -188,11 +226,35 @@ export function DataBackupWorkspace({
     setLoading(true);
     setError(null);
     try {
-      const [counts, meta, attList] = await Promise.all([
+      const [counts, meta, attList, snapshot] = await Promise.all([
         repository.getStorageCounts(),
         repository.getBackupMeta(),
         repository.getAttachments(),
+        repository.exportAllData(),
       ]);
+      setCurrentComparison(computeWorkspaceComparison(snapshot));
+
+      if (repository instanceof IndexedDbDepthRepository) {
+        const checkpoint = await repository.syncCheckpoint();
+        if (checkpoint) {
+          let hasPendingChanges = false;
+          try {
+            const source = await repository.readMigrationSource();
+            const local = prepareMigration(source).data;
+            hasPendingChanges = !sameContent(
+              { ...local, backupMeta: checkpoint.data.backupMeta },
+              checkpoint.data,
+            );
+          } catch {
+            hasPendingChanges = true;
+          }
+          setCloudStatus({ isCloud: true, checkpoint, hasPendingChanges });
+        } else {
+          setCloudStatus({ isCloud: false, checkpoint: null, hasPendingChanges: false });
+        }
+      } else {
+        setCloudStatus({ isCloud: false, checkpoint: null, hasPendingChanges: false });
+      }
 
       let usageBytes: number | null = null;
       let quotaBytes: number | null = null;
@@ -369,14 +431,50 @@ export function DataBackupWorkspace({
     setBusyAction("restore");
     setNotice(null);
     try {
-      await repository.replaceAllData(validation.snapshot);
+      const sourceSummary = computeWorkspaceComparison(validation.snapshot);
+      let cloudRevision: number | null = null;
+      let restoredSnapshot = validation.snapshot;
+
+      if (cloudStatus.isCloud && cloudStatus.checkpoint && repository instanceof IndexedDbDepthRepository) {
+        const cloudResult = await restoreCloudWorkspace(
+          cloudStatus.checkpoint,
+          validation.snapshot,
+          { read: () => syncTransportRequest(), write: syncTransportRequest },
+        );
+        await repository.restoreWithCheckpoint(
+          cloudResult.checkpoint.data,
+          cloudResult.checkpoint,
+        );
+        cloudRevision = cloudResult.checkpoint.revision;
+        restoredSnapshot = cloudResult.checkpoint.data;
+      } else {
+        await repository.replaceAllData(validation.snapshot);
+      }
+
+      const restoredSummary = computeWorkspaceComparison(restoredSnapshot);
+      const verification: RestoreVerificationRecord = {
+        restoredAt: new Date().toISOString(),
+        cloudRevision,
+        source: sourceSummary,
+        restored: restoredSummary,
+      };
+      try {
+        window.sessionStorage.setItem(RESTORE_VERIFICATION_KEY, JSON.stringify(verification));
+      } catch {
+        // sessionStorage optional
+      }
+      setRestoreVerification(verification);
+
       getCrossTabSyncClient().broadcast("backup-restored", restoreFileName ?? "backup");
       setValidation(null);
       setRestoreFileName(null);
       setReplaceConfirmed(false);
       setNotice({
         kind: "success",
-        text: "Backup restored atomically. Reloading workspace state.",
+        text:
+          cloudRevision !== null
+            ? `Cloud workspace restored atomically at revision ${cloudRevision}. Reloading workspace state.`
+            : "Backup restored atomically. Reloading workspace state.",
       });
       await refreshHealth();
       onDataReplaced();
@@ -388,7 +486,7 @@ export function DataBackupWorkspace({
     } finally {
       setBusyAction(null);
     }
-  }, [validation, replaceConfirmed, repository, restoreFileName, refreshHealth, onDataReplaced]);
+  }, [validation, replaceConfirmed, cloudStatus, repository, restoreFileName, refreshHealth, onDataReplaced]);
 
   const handleExecuteDestructive = useCallback(async () => {
     if (!pendingScope) return;
@@ -632,6 +730,36 @@ export function DataBackupWorkspace({
                 </div>
               </div>
 
+              <div
+                data-testid="backup-scope-card"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-canvas/60 px-3 py-2.5 text-xs"
+              >
+                <div className="space-y-0.5">
+                  <p className="font-medium text-ink-primary">
+                    Backup scope:{" "}
+                    {cloudStatus.isCloud
+                      ? `Cloud workspace (revision ${cloudStatus.checkpoint?.revision ?? 0})`
+                      : "Local browser workspace"}
+                  </p>
+                  <p className="text-[11px] text-ink-secondary">
+                    Includes progress, review dates, session history, released mock results, notes, and attachments. Excludes privileged credentials and unreleased mock material.
+                  </p>
+                </div>
+                {cloudStatus.isCloud && (
+                  <span
+                    data-testid="cloud-pending-status"
+                    className={cn(
+                      "rounded-full border px-2.5 py-0.5 text-[11px] font-medium",
+                      cloudStatus.hasPendingChanges
+                        ? "border-amber-500/30 bg-amber-500/10 text-amber-200"
+                        : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+                    )}
+                  >
+                    {cloudStatus.hasPendingChanges ? "Pending local changes" : "Synced with cloud"}
+                  </span>
+                )}
+              </div>
+
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="storage-counts-grid">
                 {COUNT_LABELS.map(({ key, label }) => (
                   <div
@@ -802,6 +930,47 @@ export function DataBackupWorkspace({
             Existing data is untouched if a file is invalid or the restore is interrupted.
           </p>
 
+          {restoreVerification && (
+            <div
+              data-testid="restore-verification"
+              className="space-y-2.5 rounded-control border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-emerald-200">
+                  Last restore verified ({formatTimestamp(restoreVerification.restoredAt)})
+                  {restoreVerification.cloudRevision !== null
+                    ? ` · Cloud revision ${restoreVerification.cloudRevision}`
+                    : ""}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      window.sessionStorage.removeItem(RESTORE_VERIFICATION_KEY);
+                    } catch {}
+                    setRestoreVerification(null);
+                  }}
+                  className="text-[11px] text-emerald-200/80 underline-offset-2 hover:underline"
+                >
+                  Dismiss
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                {COMPARISON_LABELS.map(({ key, label }) => (
+                  <div
+                    key={key}
+                    className="flex items-center justify-between rounded-control border border-emerald-500/30 bg-canvas/60 px-2.5 py-1.5"
+                  >
+                    <span className="text-[11px] text-ink-secondary">{label}</span>
+                    <span className="font-mono text-[11px] font-medium tabular-nums text-emerald-200">
+                      {restoreVerification.restored[key]} / {restoreVerification.source[key]}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {validation && (
             <div
               data-testid="restore-preview"
@@ -867,6 +1036,49 @@ export function DataBackupWorkspace({
                       </div>
                     ))}
                   </div>
+                  {currentComparison && (() => {
+                    const backupComparison = computeWorkspaceComparison(validation.snapshot);
+                    return (
+                      <div
+                        data-testid="restore-impact"
+                        className="space-y-2 rounded-control border border-border bg-canvas/60 p-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-ink-primary">
+                            Replacement impact (Current → Backup)
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            data-testid="pre-restore-backup-btn"
+                            disabled={busyAction !== null}
+                            onClick={() => void handleExportZip()}
+                          >
+                            <Download className="size-3.5" aria-hidden="true" />
+                            Export pre-restore backup
+                          </Button>
+                        </div>
+                        {cloudStatus.hasPendingChanges && (
+                          <p className="text-[11px] text-amber-200">
+                            This device has unsynced local changes that will be replaced by the restored workspace.
+                          </p>
+                        )}
+                        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                          {COMPARISON_LABELS.map(({ key, label }) => (
+                            <div
+                              key={key}
+                              className="flex items-center justify-between rounded-control border border-border bg-surface/50 px-2.5 py-1 text-[11px]"
+                            >
+                              <span className="text-ink-secondary">{label}</span>
+                              <span className="font-mono tabular-nums text-ink-primary">
+                                {currentComparison[key]} → {backupComparison[key]}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <label className="flex cursor-pointer items-start gap-2 rounded-control border border-border bg-canvas/60 p-2.5">
                     <input
                       type="checkbox"

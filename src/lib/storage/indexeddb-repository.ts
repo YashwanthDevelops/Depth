@@ -225,6 +225,7 @@ export class IndexedDbDepthRepository implements DepthRepository {
   constructor(readonly name = DB_NAME) {}
 
   async syncCheckpoint() {
+    if (this.name === DB_NAME) return undefined;
     return this.readFromStore<Checkpoint | undefined>(MIGRATION_STORE, store => store.get("checkpoint"));
   }
 
@@ -1008,6 +1009,22 @@ export class IndexedDbDepthRepository implements DepthRepository {
       tx.onabort = () => reject(tx.error ?? new Error("Restore transaction aborted"));
 
       this.writeSnapshot(tx, snapshot);
+    });
+  }
+
+  async restoreWithCheckpoint(
+    snapshot: DepthDataSnapshot,
+    checkpoint: Checkpoint,
+  ): Promise<void> {
+    const db = await this.getDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([...ALL_STORES, MIGRATION_STORE], "readwrite");
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Restore transaction failed"));
+      tx.onabort = () => reject(tx.error ?? new Error("Restore transaction aborted"));
+
+      this.writeSnapshot(tx, snapshot);
+      tx.objectStore(MIGRATION_STORE).put(checkpoint, "checkpoint");
     });
   }
 

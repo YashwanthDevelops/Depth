@@ -3,6 +3,7 @@ import { createBlankNote } from "@/lib/knowledge/knowledge-service";
 import {
   mergeWorkspace,
   preservePrivateDeviceData,
+  restoreCloudWorkspace,
   synchronize,
   type Checkpoint,
 } from "@/lib/storage/workspace-sync";
@@ -290,4 +291,73 @@ test("preservePrivateDeviceData keeps local unreleased mock drafts even when clo
   const synced = { ...local, plannerState: null };
   const merged = preservePrivateDeviceData(synced, source, local);
   expect(merged.plannerState?.mockAssessmentDrafts).toEqual([draft]);
+});
+
+test("restoreCloudWorkspace writes restored snapshot with new epoch and prevents stale client from overwriting or replaying obsolete changes", async () => {
+  const empty = await new MemoryDepthRepository().exportAllData();
+  const initialData = prepareMigration({ ...empty, notes: [note] }).data;
+  let remote = {
+    owner: "owner-1",
+    revision: 2,
+    snapshot: prepareMigration(initialData),
+  };
+  let writeCount = 0;
+  const transport = {
+    async read() {
+      return remote;
+    },
+    async write(change: typeof remote) {
+      writeCount += 1;
+      remote = { ...change, revision: change.revision + 1 };
+      return remote;
+    },
+  };
+
+  // Device B is stale at revision 2 with offline pending changes
+  const staleBase: Checkpoint = {
+    owner: "owner-1",
+    revision: 2,
+    data: initialData,
+    syncedAt: now,
+  };
+  const staleLocalSource = {
+    ...initialData,
+    notes: [{ ...note, title: "Stale Offline Edit" }],
+    attempts: [attempt],
+  };
+
+  // Device A restores an older/clean backup that has a different note and an attachment
+  const restoredSource = {
+    ...empty,
+    notes: [createBlankNote({ id: "restored-note", title: "Restored Note", nowIso: now })],
+  };
+  const restored = await restoreCloudWorkspace(
+    { owner: "owner-1", revision: 2, data: initialData, syncedAt: now },
+    restoredSource,
+    transport,
+    () => "epoch-restore-1",
+  );
+  expect(restored.checkpoint.revision).toBe(3);
+  expect(restored.checkpoint.data.backupMeta?.restoreEpoch).toBe("epoch-restore-1");
+  expect(writeCount).toBe(1);
+
+  // When stale Device B reconnects, synchronize must NOT write stale changes to cloud
+  const writesBefore = writeCount;
+  const syncResult = await synchronize(staleBase, staleLocalSource, transport);
+  expect(writeCount).toBe(writesBefore);
+  expect(syncResult.kind).toBe("restored");
+  if (syncResult.kind !== "restored") return;
+  expect(syncResult.discardedLocalChanges).toBe(true);
+  expect(syncResult.checkpoint.revision).toBe(3);
+  expect(syncResult.checkpoint.data.notes.map((n) => n.title)).toEqual(["Restored Note"]);
+  expect(syncResult.checkpoint.data.attempts).toEqual([]);
+
+  // After Device B adopts the restored checkpoint, normal sync resumes
+  const nextEdit = {
+    ...syncResult.checkpoint.data,
+    attempts: [attempt],
+  };
+  const resumed = await synchronize(syncResult.checkpoint, nextEdit, transport);
+  expect(resumed.kind).toBe("saved");
+  expect(writeCount).toBe(writesBefore + 1);
 });

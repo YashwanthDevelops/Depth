@@ -10,7 +10,7 @@ import {
   type Conflict,
 } from "@/lib/storage/workspace-sync";
 
-async function request(body?: unknown) {
+export async function syncTransportRequest(body?: unknown) {
   const response = await fetch("/api/workspace/sync", {
     cache: "no-store",
     signal: AbortSignal.timeout(20000),
@@ -76,7 +76,7 @@ export function SyncControl() {
           const result = await synchronize(
             base,
             source,
-            { read: () => request(), write: request },
+            { read: () => syncTransportRequest(), write: syncTransportRequest },
             options?.resolution,
           );
           if (result.kind === "conflict") {
@@ -84,6 +84,11 @@ export function SyncControl() {
             setReview(result);
             setStatus("Pending changes · Resolve conflicts");
             return;
+          }
+          if (result.kind === "restored") {
+            await repo.applySync(source, result.checkpoint.data, result.checkpoint);
+            location.reload();
+            return false;
           }
           const { checkpoint } = result;
           if (result.changed) {
