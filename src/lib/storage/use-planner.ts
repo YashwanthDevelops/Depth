@@ -33,6 +33,10 @@ import {
   undoLastPlannerAction,
 } from "@/lib/planner/plan-engine";
 import {
+  applyRecoveryOption as applyForecastRecoveryOption,
+  type RecoveryOptionPreview,
+} from "@/lib/planner/forecast";
+import {
   moveMockSlot,
   reconcileMockSchedule,
   regenerateMockSchedule,
@@ -818,6 +822,15 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
     [commit],
   );
 
+  const handleApplyRecoveryOption = useCallback(
+    (option: RecoveryOptionPreview) => {
+      mutateCycle(`Apply recovery: ${option.label}`, (cycle) =>
+        applyForecastRecoveryOption(cycle, option),
+      );
+    },
+    [mutateCycle],
+  );
+
   const handleUndo = useCallback(() => {
     commit((prev) => undoLastPlannerAction(prev));
   }, [commit]);
@@ -872,6 +885,7 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
     updateMockAssessmentPairNote: handleUpdateMockAssessmentPairNote,
     saveMockAssessment: handleSaveMockAssessment,
     recordMockFollowUpReview: handleRecordMockFollowUpReview,
+    applyRecoveryOption: handleApplyRecoveryOption,
     undo: handleUndo,
     canUndo: state.undoStack.length > 0,
   };

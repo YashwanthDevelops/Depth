@@ -76,6 +76,11 @@ import { PlannerWorkspace } from "@/components/planner/planner-workspace";
 import { OnboardingCard } from "@/components/planner/onboarding-card";
 import { TodayPlannerPreview } from "@/components/planner/today-planner-preview";
 import { computeDaySummary } from "@/lib/planner/plan-engine";
+import {
+  computeForecast,
+  estimateSolvingPace,
+  type ForecastSessionLike,
+} from "@/lib/planner/forecast";
 import { studyDayKey } from "@/lib/learning/study-day";
 import { usePlanner } from "@/lib/storage/use-planner";
 import {
@@ -400,6 +405,20 @@ export function DepthShell({
       ),
     [curriculum, canonicalAttempts, learningPersistence.overrides, effectiveLearningSettings, nowMs],
   );
+  const todayForecast = useMemo(() => {
+    if (!planner.state.activeCycle) return null;
+    const pace = estimateSolvingPace({
+      attempts: canonicalAttempts,
+      sessions: sessions as readonly ForecastSessionLike[],
+      curriculum,
+    });
+    return computeForecast({
+      cycle: planner.state.activeCycle,
+      todayKey: todayStudyDayKey,
+      pace,
+      learningState,
+    });
+  }, [planner.state.activeCycle, canonicalAttempts, sessions, curriculum, todayStudyDayKey, learningState]);
   const dueReviewIds = useMemo(
     () =>
       deriveRevisionWorkspace(curriculum, learningState, effectiveLearningSettings, {
@@ -1655,6 +1674,7 @@ export function DepthShell({
               curriculum={curriculum}
               studyPath={studyPath}
               learningState={learningState}
+              attempts={canonicalAttempts}
               sessions={sessions}
               studyDayConfig={effectiveLearningSettings.studyDay}
               hasLegacyAttempts={canonicalAttempts.length > 0}
@@ -1684,6 +1704,7 @@ export function DepthShell({
               onSetMilestoneDate={planner.setMilestoneDate}
               onToggleTaskStatus={planner.toggleTaskStatus}
               onToggleExtraWork={planner.toggleExtraWork}
+              onApplyRecoveryOption={planner.applyRecoveryOption}
               onUndo={planner.undo}
             />
           ) : activeView === "mocks" ? (
@@ -2050,6 +2071,7 @@ export function DepthShell({
                           <TodayPlannerPreview
                             cycle={planner.state.activeCycle}
                             daySummary={todayPlannerSummary}
+                            forecast={todayForecast}
                             onOpenPlanner={() => setActiveView("planner")}
                             onToggleExtraWork={planner.toggleExtraWork}
                           />

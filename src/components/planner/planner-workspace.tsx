@@ -20,8 +20,16 @@ import {
 } from "lucide-react";
 import type { PracticeCurriculum } from "@/lib/curriculum/types";
 import type { StudyPath } from "@/lib/curriculum/study-path";
+import type { AttemptRecord } from "@/lib/learning/attempts";
 import type { DerivedLearningState } from "@/lib/learning/spaced-repetition";
 import { addStudyDays, diffStudyDays, type StudyDayConfig } from "@/lib/learning/study-day";
+import {
+  computeForecast,
+  computeRecoveryOptions,
+  estimateSolvingPace,
+  type ForecastSessionLike,
+  type RecoveryOptionPreview,
+} from "@/lib/planner/forecast";
 import {
   computeDaySummary,
   computeMilestones,
@@ -43,6 +51,7 @@ import type {
   PreparationPreferences,
 } from "@/lib/planner/types";
 import { Button } from "@/components/ui/button";
+import { ForecastPanel } from "./forecast-panel";
 import { OnboardingCard } from "./onboarding-card";
 
 const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
@@ -58,6 +67,7 @@ interface PlannerWorkspaceProps {
   curriculum: PracticeCurriculum;
   studyPath: StudyPath;
   learningState: DerivedLearningState;
+  attempts?: readonly AttemptRecord[];
   sessions: readonly SessionDurationLike[];
   studyDayConfig: Partial<StudyDayConfig>;
   hasLegacyAttempts: boolean;
@@ -100,6 +110,7 @@ interface PlannerWorkspaceProps {
   }) => void;
   onToggleTaskStatus: (taskId: string) => void;
   onToggleExtraWork: (dayKey: string) => void;
+  onApplyRecoveryOption?: (option: RecoveryOptionPreview) => void;
   onUndo: () => void;
 }
 
@@ -109,6 +120,7 @@ export function PlannerWorkspace({
   curriculum,
   studyPath,
   learningState,
+  attempts = [],
   sessions,
   studyDayConfig,
   hasLegacyAttempts,
@@ -138,6 +150,7 @@ export function PlannerWorkspace({
   onSetMilestoneDate,
   onToggleTaskStatus,
   onToggleExtraWork,
+  onApplyRecoveryOption,
   onUndo,
 }: PlannerWorkspaceProps) {
   const [viewMode, setViewMode] = useState<CalendarViewMode>(plannerState.preferences.calendarView || "weekly");
@@ -178,6 +191,42 @@ export function PlannerWorkspace({
   const milestones = useMemo(
     () => (cycle ? computeMilestones(cycle, curriculum, learningState) : null),
     [curriculum, cycle, learningState],
+  );
+
+  const paceReport = useMemo(
+    () =>
+      estimateSolvingPace({
+        attempts,
+        sessions: sessions as readonly ForecastSessionLike[],
+        curriculum,
+      }),
+    [attempts, curriculum, sessions],
+  );
+
+  const forecastReport = useMemo(
+    () =>
+      cycle
+        ? computeForecast({
+            cycle,
+            todayKey,
+            pace: paceReport,
+            learningState,
+          })
+        : null,
+    [cycle, learningState, paceReport, todayKey],
+  );
+
+  const recoveryOptions = useMemo(
+    () =>
+      cycle
+        ? computeRecoveryOptions({
+            cycle,
+            todayKey,
+            pace: paceReport,
+            learningState,
+          })
+        : [],
+    [cycle, learningState, paceReport, todayKey],
   );
 
   if (!hydrated) {
@@ -470,6 +519,13 @@ export function PlannerWorkspace({
       <div className="flex-1 overflow-auto p-5">
         {activeTab === "calendar" && (
           <div className="space-y-4">
+            {forecastReport && (
+              <ForecastPanel
+                forecast={forecastReport}
+                recoveryOptions={recoveryOptions}
+                onApplyRecoveryOption={(option) => onApplyRecoveryOption?.(option)}
+              />
+            )}
             {weekSummary && (
               <div
                 data-testid="planner-weekly-buffer"

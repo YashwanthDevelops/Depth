@@ -2,12 +2,14 @@
 
 import { AlertTriangle, CalendarRange, PauseCircle, PlusCircle, Timer } from "lucide-react";
 import type { DaySummary } from "@/lib/planner/plan-engine";
+import type { ForecastReport } from "@/lib/planner/forecast";
 import type { PreparationCycle } from "@/lib/planner/types";
 import { Button } from "@/components/ui/button";
 
 interface TodayPlannerPreviewProps {
   cycle: PreparationCycle;
   daySummary: DaySummary;
+  forecast?: ForecastReport | null;
   onOpenPlanner: () => void;
   onToggleExtraWork: (dayKey: string) => void;
 }
@@ -21,6 +23,7 @@ const PHASE_LABELS: Record<1 | 2 | 3, string> = {
 export function TodayPlannerPreview({
   cycle,
   daySummary,
+  forecast,
   onOpenPlanner,
   onToggleExtraWork,
 }: TodayPlannerPreviewProps) {
@@ -96,6 +99,36 @@ export function TodayPlannerPreview({
             {daySummary.effectiveNewSolvingMinutes}m new ·{" "}
             {daySummary.effectiveReflectionMinutes}m refl
           </div>
+        </div>
+      )}
+
+      {forecast && (
+        <div
+          data-testid="today-forecast-summary"
+          className="mt-2 flex flex-wrap items-center justify-between gap-1 rounded-control border border-border bg-surface-subtle px-2 py-1 text-[10px] tabular-nums"
+        >
+          <span className="text-ink-secondary">
+            Forecast:{" "}
+            <strong className="text-ink-primary">
+              {forecast.projectedFinishDate ?? "Infeasible"}
+            </strong>
+          </span>
+          <span
+            className={
+              forecast.status === "late" || forecast.status === "infeasible"
+                ? "font-medium text-warning"
+                : "text-success"
+            }
+          >
+            {forecast.status === "infeasible"
+              ? "No feasible finish"
+              : forecast.targetGapDays !== null && forecast.targetGapDays > 0
+                ? `+${forecast.targetGapDays}d late`
+                : forecast.status === "complete"
+                  ? "Complete"
+                  : "On track"}
+            {forecast.missedTaskCount > 0 ? ` · ${forecast.missedTaskCount} missed` : ""}
+          </span>
         </div>
       )}
 
