@@ -13,6 +13,7 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   AlertCircle,
   AlertTriangle,
+  BarChart3,
   BookOpen,
   CalendarCheck,
   CalendarRange,
@@ -69,6 +70,7 @@ import { DataBackupWorkspace } from "@/components/settings/data-backup-workspace
 import { OfflineIndicatorBadge, useOfflineStatus } from "@/components/settings/offline-manager";
 import { getCrossTabSyncClient } from "@/lib/storage/cross-tab-sync";
 import { RevisionWorkspace } from "@/components/revision/revision-workspace";
+import { AnalyticsWorkspace } from "@/components/analytics/analytics-workspace";
 import { MocksWorkspace } from "@/components/mocks/mocks-workspace";
 import { MockRunner } from "@/components/mocks/mock-runner";
 import { getActiveMockSession } from "@/lib/mocks/mock-session";
@@ -197,6 +199,7 @@ const RAIL_ITEMS = [
   { id: "editor", label: "Curriculum", icon: SlidersHorizontal },
   { id: "revision", label: "Revision", icon: Repeat },
   { id: "mocks", label: "Mocks", icon: Timer },
+  { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "knowledge", label: "Knowledge Base", icon: BookOpen },
   { id: "mistakes", label: "Mistake Journal", icon: AlertTriangle },
   { id: "settings", label: "Data & Backups", icon: Database },
@@ -1037,6 +1040,10 @@ export function DepthShell({
           setFocusMode(INITIAL_FOCUS_MODE_STATE);
           setActiveView("revision");
           break;
+        case "go-analytics":
+          setFocusMode(INITIAL_FOCUS_MODE_STATE);
+          setActiveView("analytics");
+          break;
         case "go-knowledge":
           setFocusMode(INITIAL_FOCUS_MODE_STATE);
           setActiveView("knowledge");
@@ -1743,6 +1750,44 @@ export function DepthShell({
               onSaveAssessment={(slotId) =>
                 planner.saveMockAssessment(slotId, effectiveLearningSettings)
               }
+            />
+          ) : activeView === "analytics" ? (
+            <AnalyticsWorkspace
+              curriculum={curriculum}
+              archivedQuestions={effective.archivedQuestions}
+              questionMetadataById={effective.questionMetadataById}
+              attempts={canonicalAttempts}
+              overrides={learningPersistence.overrides}
+              settings={effectiveLearningSettings}
+              plannerState={planner.state}
+              nowMs={Date.now()}
+              isLoading={!attemptPersistence.attemptsHydrated || !learningPersistence.hydrated}
+              error={
+                learningPersistence.error ??
+                (attemptPersistence.storageStatus === "write-failed"
+                  ? "Some attempt edits or deletions are unsaved. Retry to persist."
+                  : null)
+              }
+              onRetry={() => {
+                if (learningPersistence.error) learningPersistence.retry();
+                if (attemptPersistence.storageStatus === "write-failed") {
+                  attemptPersistence.retryAllFailed();
+                }
+              }}
+              onUpdateAttempt={handleUpdateAttempt}
+              onDeleteAttempt={handleDeleteAttempt}
+              onRestoreAttempt={handleRestoreAttempt}
+              onOpenQuestion={(question) =>
+                handleSelectSubtopic(
+                  question.topicId,
+                  question.subtopicId,
+                  undefined,
+                  question.id,
+                  "today",
+                )
+              }
+              onOpenMocks={() => setActiveView("mocks")}
+              onOpenRevision={() => setActiveView("revision")}
             />
           ) : activeView === "revision" ? (
             <RevisionWorkspace

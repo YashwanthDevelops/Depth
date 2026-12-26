@@ -13,6 +13,7 @@ export type CommandPaletteActionId =
   | "go-today"
   | "go-problems"
   | "go-revision"
+  | "go-analytics"
   | "go-knowledge"
   | "go-mistakes"
   | "view-dependency"
@@ -122,6 +123,12 @@ export const DEFAULT_COMMAND_PALETTE_COMMANDS: readonly CommandPaletteCommand[] 
     description: "Open spaced repetition queues, mastery states and overrides",
     shortcut: "R",
     keywords: ["revision", "review", "spaced repetition", "due", "overdue", "mastery"],
+  },
+  {
+    id: "go-analytics",
+    label: "Go to Analytics",
+    description: "Inspect topic progress, solving speed, help usage, mistake tags and retention",
+    keywords: ["analytics", "stats", "speed", "retention", "mistakes", "coverage", "mastery"],
   },
   {
     id: "go-knowledge",
