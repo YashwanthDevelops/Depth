@@ -56,11 +56,13 @@ import {
   type MockStartResult,
 } from "@/lib/mocks/mock-session";
 import {
+  canAssessMockSession,
   createOrResumeAssessmentDraft,
   recordMockFollowUpReview as appendMockFollowUpReview,
   saveMockAssessment as persistMockAssessment,
   updateAssessmentDraftPairNote,
   updateAssessmentDraftQuestion,
+  type MockAssessmentDraft,
   type SaveMockAssessmentResult,
 } from "@/lib/mocks/mock-assessment";
 import type { AttemptOutcome } from "@/lib/learning/attempts";
@@ -676,53 +678,21 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
     [commit],
   );
 
-  const handleStartOrResumeMockAssessment = useCallback(
-    (slotId: string, nowMs?: number) => {
-      const ts = nowMs ?? Date.now();
-      commit((prev) => {
-        const session = (prev.mockSessions ?? []).find((s) => s.slotId === slotId);
-        if (!session || !session.submission) return prev;
-        const drafts = prev.mockAssessmentDrafts ?? [];
-        const existingDraft = drafts.find(
-          (d) => d.submissionId === session.submission!.submissionId,
-        );
-        const nextDraft = createOrResumeAssessmentDraft(session, existingDraft, ts);
-        if (existingDraft && existingDraft === nextDraft) return prev;
-        return {
-          ...prev,
-          mockAssessmentDrafts: [
-            ...drafts.filter((d) => d.submissionId !== nextDraft.submissionId),
-            nextDraft,
-          ],
-        };
-      });
-    },
-    [commit],
-  );
-
-  const handleUpdateMockAssessmentQuestion = useCallback(
+  const upsertAssessmentDraft = useCallback(
     (
       slotId: string,
-      itemId: string,
-      patch: { outcome?: AttemptOutcome | null; note?: string },
-      nowMs?: number,
+      ts: number,
+      updater: (draft: MockAssessmentDraft, session: MockSession) => MockAssessmentDraft,
     ) => {
-      const ts = nowMs ?? Date.now();
       commit((prev) => {
         const session = (prev.mockSessions ?? []).find((s) => s.slotId === slotId);
-        if (!session || !session.submission) return prev;
+        if (!session || !canAssessMockSession(session)) return prev;
         const drafts = prev.mockAssessmentDrafts ?? [];
         const existingDraft = drafts.find(
           (d) => d.submissionId === session.submission!.submissionId,
         );
         const baseDraft = createOrResumeAssessmentDraft(session, existingDraft, ts);
-        const nextDraft = updateAssessmentDraftQuestion(
-          baseDraft,
-          session,
-          itemId,
-          patch,
-          ts,
-        );
+        const nextDraft = updater(baseDraft, session);
         if (existingDraft && nextDraft === existingDraft) return prev;
         return {
           ...prev,
@@ -736,28 +706,36 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
     [commit],
   );
 
+  const handleStartOrResumeMockAssessment = useCallback(
+    (slotId: string, nowMs?: number) => {
+      upsertAssessmentDraft(slotId, nowMs ?? Date.now(), (draft) => draft);
+    },
+    [upsertAssessmentDraft],
+  );
+
+  const handleUpdateMockAssessmentQuestion = useCallback(
+    (
+      slotId: string,
+      itemId: string,
+      patch: { outcome?: AttemptOutcome | null; note?: string },
+      nowMs?: number,
+    ) => {
+      const ts = nowMs ?? Date.now();
+      upsertAssessmentDraft(slotId, ts, (draft, session) =>
+        updateAssessmentDraftQuestion(draft, session, itemId, patch, ts),
+      );
+    },
+    [upsertAssessmentDraft],
+  );
+
   const handleUpdateMockAssessmentPairNote = useCallback(
     (slotId: string, pairNote: string, nowMs?: number) => {
       const ts = nowMs ?? Date.now();
-      commit((prev) => {
-        const session = (prev.mockSessions ?? []).find((s) => s.slotId === slotId);
-        if (!session || !session.submission) return prev;
-        const drafts = prev.mockAssessmentDrafts ?? [];
-        const existingDraft = drafts.find(
-          (d) => d.submissionId === session.submission!.submissionId,
-        );
-        const baseDraft = createOrResumeAssessmentDraft(session, existingDraft, ts);
-        const nextDraft = updateAssessmentDraftPairNote(baseDraft, pairNote, ts);
-        return {
-          ...prev,
-          mockAssessmentDrafts: [
-            ...drafts.filter((d) => d.submissionId !== nextDraft.submissionId),
-            nextDraft,
-          ],
-        };
-      });
+      upsertAssessmentDraft(slotId, ts, (draft) =>
+        updateAssessmentDraftPairNote(draft, pairNote, ts),
+      );
     },
-    [commit],
+    [upsertAssessmentDraft],
   );
 
   const handleSaveMockAssessment = useCallback(
@@ -769,7 +747,7 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
       const ts = nowMs ?? Date.now();
       const current = stateRef.current;
       const session = (current.mockSessions ?? []).find((s) => s.slotId === slotId);
-      if (!session || !session.submission) {
+      if (!session || !canAssessMockSession(session)) {
         return {
           ok: false,
           reason: "not-assessable",
@@ -789,11 +767,25 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
       });
       if (!result.ok) return result;
       commit((prev) => {
-        const subId = session.submission!.submissionId;
+        const latestSession = (prev.mockSessions ?? []).find((s) => s.slotId === slotId);
+        if (!latestSession || !canAssessMockSession(latestSession)) return prev;
+        const subId = latestSession.submission!.submissionId;
+        const latestDraft = (prev.mockAssessmentDrafts ?? []).find(
+          (d) => d.submissionId === subId,
+        );
+        const latestResult = persistMockAssessment({
+          session: latestSession,
+          draft: latestDraft,
+          existingHistory: prev.mockHistory ?? [],
+          existingReviewItems: prev.mockReviewItems ?? [],
+          settings,
+          nowMs: ts,
+        });
+        if (!latestResult.ok) return prev;
         return {
           ...prev,
-          mockHistory: result.history,
-          mockReviewItems: result.reviewItems,
+          mockHistory: latestResult.history,
+          mockReviewItems: latestResult.reviewItems,
           mockAssessmentDrafts: (prev.mockAssessmentDrafts ?? []).filter(
             (d) => d.submissionId !== subId,
           ),

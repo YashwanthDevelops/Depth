@@ -42,7 +42,6 @@ export function MockSelfAssessmentPanel({
   onInterrupt,
 }: MockSelfAssessmentPanelProps) {
   const [error, setError] = useState<string | null>(null);
-  const [justSavedNotice, setJustSavedNotice] = useState<string | null>(null);
   const submission = session.submission;
 
   if (!submission) return null;
@@ -67,7 +66,9 @@ export function MockSelfAssessmentPanel({
               · Deadline:{" "}
               <strong className="capitalize text-ink-primary">{savedEntry.deadlineOutcome}</strong>{" "}
               · Attempted: {savedEntry.summary.attemptedCount}, Untouched:{" "}
-              {savedEntry.summary.untouchedCount}
+              {savedEntry.summary.untouchedCount} · Independent:{" "}
+              {savedEntry.summary.independentCount}, Assisted/failed:{" "}
+              {savedEntry.summary.assistedOrFailedCount}
             </p>
           </div>
           <span className="rounded-control bg-success/15 px-2 py-0.5 text-[11px] font-medium text-success capitalize">
@@ -82,24 +83,29 @@ export function MockSelfAssessmentPanel({
               data-testid={`mock-saved-q-${idx + 1}`}
               className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
             >
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium text-ink-primary">{q.label}</span>
-                {q.attempted && q.outcome ? (
-                  <>
-                    <span className="rounded-control bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
-                      {getAttemptOutcomeMeta(q.outcome).shortLabel}
-                    </span>
-                    {q.releasedToRevision && (
-                      <span className="rounded-control bg-surface-subtle px-1.5 py-0.5 text-[10px] text-ink-secondary">
-                        Released to Revision
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium text-ink-primary">{q.label}</span>
+                  {q.attempted && q.outcome ? (
+                    <>
+                      <span className="rounded-control bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                        {getAttemptOutcomeMeta(q.outcome).shortLabel}
                       </span>
-                    )}
-                  </>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded-control bg-surface-subtle px-1.5 py-0.5 text-[10px] text-ink-muted">
-                    <EyeOff className="h-3 w-3" aria-hidden="true" />
-                    Untouched · concealed
-                  </span>
+                      {q.releasedToRevision && (
+                        <span className="rounded-control bg-surface-subtle px-1.5 py-0.5 text-[10px] text-ink-secondary">
+                          Released to Revision
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-control bg-surface-subtle px-1.5 py-0.5 text-[10px] text-ink-muted">
+                      <EyeOff className="h-3 w-3" aria-hidden="true" />
+                      Untouched · concealed
+                    </span>
+                  )}
+                </div>
+                {q.attempted && q.note && (
+                  <p className="text-[11px] text-ink-secondary">{q.note}</p>
                 )}
               </div>
               <span className="inline-flex items-center gap-1 text-ink-secondary tabular-nums">
@@ -109,6 +115,13 @@ export function MockSelfAssessmentPanel({
             </li>
           ))}
         </ul>
+
+        {savedEntry.pairNote && (
+          <p className="rounded-control border border-border bg-surface-subtle px-3 py-2 text-xs text-ink-secondary">
+            <strong className="font-medium text-ink-primary">Pair note:</strong>{" "}
+            {savedEntry.pairNote}
+          </p>
+        )}
 
         <p className="text-[11px] text-ink-muted">
           Kept separate from practice coverage, independent progress and mastery. Later ordinary
@@ -123,17 +136,10 @@ export function MockSelfAssessmentPanel({
 
   const handleSave = () => {
     setError(null);
-    setJustSavedNotice(null);
     const res = onSave();
     if (!res.ok) {
       setError(res.message);
-      return;
     }
-    setJustSavedNotice(
-      res.alreadySaved
-        ? "Assessment was already saved."
-        : `Saved 1 mock history entry and released ${res.releasedItemIds.length} attempted question(s) to Revision.`,
-    );
   };
 
   if (!draft) {
@@ -206,15 +212,6 @@ export function MockSelfAssessmentPanel({
           className="rounded-control border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-ink-primary"
         >
           {error}
-        </div>
-      )}
-
-      {justSavedNotice && (
-        <div
-          role="status"
-          className="rounded-control border border-success/40 bg-success/10 px-3 py-2 text-xs text-ink-primary"
-        >
-          {justSavedNotice}
         </div>
       )}
 

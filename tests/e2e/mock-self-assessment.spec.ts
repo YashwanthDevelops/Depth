@@ -97,9 +97,10 @@ test.describe("mock self-assessment and Revision release", () => {
       "1 attempted, 1 untouched",
     );
 
-    // Check Revision: only Q1 released, record an ordinary follow-up review, practice totals unchanged
+    // Check Revision: switch to All/Upcoming (newly released mock item is scheduled in the future)
     await nav.getByRole("button", { name: "Revision" }).click();
     await expect(page.getByTestId("revision-mock-reviews")).toBeVisible();
+    await page.getByTestId("revision-tab-all").click();
     await expect(page.getByTestId("mock-review-item-mock-01-a")).toBeVisible();
     await expect(page.getByTestId("mock-review-item-mock-01-b")).toHaveCount(0);
     await page.getByTestId("mock-review-toggle-mock-01-a").click();
@@ -143,6 +144,7 @@ test.describe("mock self-assessment and Revision release", () => {
 
     // Revision now has 3 released mock items (1 from Mock 01, 2 from Mock 02); practice totals unchanged
     await nav.getByRole("button", { name: "Revision" }).click();
+    await page.getByTestId("revision-tab-all").click();
     await expect(page.getByTestId("mock-review-item-mock-01-a")).toBeVisible();
     await expect(page.getByTestId("mock-review-item-mock-01-b")).toHaveCount(0);
     await expect(page.getByTestId("mock-review-item-mock-02-a")).toBeVisible();

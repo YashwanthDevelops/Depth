@@ -148,6 +148,17 @@ export function RevisionWorkspace({
     [mockReviewItems, settings, learning.todayKey],
   );
 
+  const visibleMockReviews = useMemo(() => {
+    if (view === "overdue") return derivedMockReviews.filter((m) => m.derived.isOverdue);
+    if (view === "due") return derivedMockReviews.filter((m) => m.derived.isDue);
+    if (view === "upcoming") {
+      return derivedMockReviews.filter(
+        (m) => m.derived.dueDate !== null && m.derived.dueDate > learning.todayKey,
+      );
+    }
+    return derivedMockReviews;
+  }, [derivedMockReviews, view, learning.todayKey]);
+
   const workspace = useMemo(
     () =>
       deriveRevisionWorkspace(curriculum, learning, settings, {
@@ -603,7 +614,8 @@ export function RevisionWorkspace({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-xs font-semibold text-ink-primary">
-                  Released mock questions ({derivedMockReviews.length})
+                  Released mock questions ({visibleMockReviews.length} of{" "}
+                  {derivedMockReviews.length})
                 </h2>
                 <p className="text-[11px] text-ink-secondary">
                   Only attempted mock questions are released here. Separate from practice coverage,
@@ -611,12 +623,23 @@ export function RevisionWorkspace({
                 </p>
               </div>
               <span className="font-mono text-[11px] text-ink-secondary">
-                Due now: {derivedMockReviews.filter((m) => m.derived.isDue).length}
+                Due now: {derivedMockReviews.filter((m) => m.derived.isDue).length} · Upcoming:{" "}
+                {
+                  derivedMockReviews.filter(
+                    (m) => m.derived.dueDate !== null && m.derived.dueDate > learning.todayKey,
+                  ).length
+                }
               </span>
             </div>
 
+            {visibleMockReviews.length === 0 ? (
+              <p className="text-[11px] text-ink-muted">
+                No released mock questions in {VIEW_TABS.find((t) => t.id === view)?.label}. Switch
+                to All or Upcoming to view scheduled mock reviews.
+              </p>
+            ) : (
             <div className="space-y-1.5">
-              {derivedMockReviews.map(({ item, derived }) => {
+              {visibleMockReviews.map(({ item, derived }) => {
                 const isExpanded = expandedMockReviewId === item.id;
                 const noteDraft = mockReviewNotes[item.id] ?? "";
                 return (
@@ -715,6 +738,7 @@ export function RevisionWorkspace({
                 );
               })}
             </div>
+            )}
           </section>
         )}
 

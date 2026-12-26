@@ -414,10 +414,10 @@ export function recordMockFollowUpReview(input: {
   reviewId?: string;
 }): MockReviewItem[] {
   const { reviewItems, reviewItemId, outcome, note, nowMs } = input;
-  const reviewId = input.reviewId ?? `mock-followup-${reviewItemId}-${nowMs}`;
-
   return reviewItems.map((item) => {
     if (item.id !== reviewItemId) return item;
+    const reviewId =
+      input.reviewId ?? `mock-followup-${reviewItemId}-${nowMs}-${item.reviews.length + 1}`;
     if (item.reviews.some((r) => r.id === reviewId)) return item;
     const nextReview: MockFollowUpReview = {
       id: reviewId,
