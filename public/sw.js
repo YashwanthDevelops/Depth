@@ -1,6 +1,6 @@
-const CACHE_NAME = "depth-offline-v1";
+const CACHE_NAME = "depth-offline-v2";
 const APP_SHELL = [
-  "/",
+
   "/manifest.webmanifest",
   "/icons/depth-icon.svg",
   "/icons/depth-icon-maskable.svg",
@@ -10,7 +10,13 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL).catch(() => undefined))
+      .then(async (cache) => {
+        const home = await fetch("/");
+        if (home.ok && home.headers.get("X-Depth-Offline") === "local") {
+          await cache.put("/", home);
+          await cache.addAll(APP_SHELL).catch(() => undefined);
+        }
+      })
       .then(() => self.skipWaiting()),
   );
 });
@@ -39,11 +45,11 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Navigation requests: network-first with cached app-shell fallback for offline cold starts.
-  if (request.mode === "navigate") {
+  if (request.mode === "navigate" && url.pathname === "/") {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) {
+          if (response.ok && response.headers.get("X-Depth-Offline") === "local") {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put("/", copy)).catch(() => undefined);
           }

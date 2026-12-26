@@ -1,5 +1,7 @@
 "use client";
 
+import { CloudControls } from "./cloud-controls";
+import type { StartView } from "@/lib/storage/workspace";
 import {
   useCallback,
   useEffect,
@@ -169,6 +171,7 @@ function focusElementBySelector(selector: string): boolean {
 }
 
 interface DepthShellProps {
+  cloudLanding?: StartView | null;
   curriculum: PracticeCurriculum;
   studyPath: StudyPath;
   dependencyLayout: RoadmapLayoutResult;
@@ -207,6 +210,7 @@ const RAIL_ITEMS = [
 ] as const;
 
 export function DepthShell({
+  cloudLanding,
   curriculum: baseCurriculum,
   studyPath: baseStudyPath,
   dependencyLayout: baseDependencyLayout,
@@ -269,7 +273,7 @@ export function DepthShell({
       cancelled = true;
     };
   }, [hasOverlayChanges, curriculum.topics, prerequisiteEdges, baseDependencyLayout]);
-  const [activeView, setActiveView] = useState<ShellViewId>("roadmap");
+  const [activeView, setActiveView] = useState<ShellViewId>(cloudLanding ?? "roadmap");
   const [roadmapViewMode, setRoadmapViewMode] = useState<RoadmapViewMode>(DEFAULT_ROADMAP_VIEW);
   const {
     railCollapsed,
@@ -301,7 +305,7 @@ export function DepthShell({
   const [expandedTopicIds, setExpandedTopicIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const offlineStatus = useOfflineStatus();
+  const offlineStatus = useOfflineStatus(cloudLanding === undefined);
   const [commandPalette, setCommandPalette] = useState<{
     open: boolean;
     mode: CommandPaletteMode;
@@ -352,7 +356,7 @@ export function DepthShell({
     todayKey: todayStudyDayKey,
     studyPath,
   });
-  const landingAppliedRef = useRef(false);
+  const landingAppliedRef = useRef(cloudLanding != null);
   useEffect(() => {
     if (!planner.hydrated || landingAppliedRef.current) return;
     landingAppliedRef.current = true;
@@ -1485,6 +1489,7 @@ export function DepthShell({
             </span>
           </button>
 
+          {cloudLanding !== undefined && <CloudControls initial={cloudLanding} />}
           <button
             ref={focusButton}
             type="button"

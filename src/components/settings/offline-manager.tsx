@@ -16,7 +16,7 @@ export interface OfflineStatus {
   promptInstall: () => Promise<"accepted" | "dismissed" | "unavailable">;
 }
 
-export function useOfflineStatus(): OfflineStatus {
+export function useOfflineStatus(allowOffline = true): OfflineStatus {
   const [online, setOnline] = useState(true);
   const [swStatus, setSwStatus] = useState<OfflineStatus["swStatus"]>("registering");
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
@@ -45,7 +45,7 @@ export function useOfflineStatus(): OfflineStatus {
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onAppInstalled);
 
-    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+    if (allowOffline && typeof navigator !== "undefined" && "serviceWorker" in navigator) {
       navigator.serviceWorker
         .register("/sw.js", { scope: "/" })
         .then(() => setSwStatus("ready"))
@@ -60,7 +60,7 @@ export function useOfflineStatus(): OfflineStatus {
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
       window.removeEventListener("appinstalled", onAppInstalled);
     };
-  }, []);
+  }, [allowOffline]);
 
   async function promptInstall(): Promise<"accepted" | "dismissed" | "unavailable"> {
     if (!installEvent) return "unavailable";
