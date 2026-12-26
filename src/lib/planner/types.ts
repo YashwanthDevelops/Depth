@@ -99,6 +99,9 @@ export const DEFAULT_WEEKDAY_MINUTES: readonly number[] = [
   240, // Sat
 ];
 
+export const reminderViews = ["today", "revision", "mocks"] as const;
+export type ReminderView = (typeof reminderViews)[number];
+
 export interface PreparationPreferences {
   defaultStartDate: string;
   cycleDays: number;
@@ -112,7 +115,7 @@ export interface PreparationPreferences {
   defaultRevisionMode: RevisionMode;
   remindersEnabled: boolean;
   reminderTime: string;
-  reminderViews?: ("today" | "revision" | "mocks")[];
+  reminderViews?: ReminderView[];
   defaultLandingPage: LandingPageId;
   legacyHistoryChoice: LegacyHistoryChoice;
   calendarView: CalendarViewMode;
@@ -358,8 +361,8 @@ export function sanitizePreparationPreferences(
     remindersEnabled:
       typeof raw.remindersEnabled === "boolean" ? raw.remindersEnabled : defaults.remindersEnabled,
     ...(Array.isArray(raw.reminderViews) ? {
-      reminderViews: raw.reminderViews.filter((view) =>
-        view === "today" || view === "revision" || view === "mocks"),
+      reminderViews: raw.reminderViews.filter((view): view is ReminderView =>
+        reminderViews.includes(view)),
     } : {}),
     reminderTime:
       typeof raw.reminderTime === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(raw.reminderTime)

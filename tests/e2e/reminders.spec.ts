@@ -35,6 +35,7 @@ test("study reminders fall back after permission revocation and fire once", asyn
   await page.evaluate(
     () => Object.assign(Notification, { permission: "denied" }) && true,
   );
+  await page.getByRole("button", { name: "Focus mode", exact: true }).click();
   await page.clock.setFixedTime(new Date("2026-01-05T03:30Z"));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByText(/in-app only/i)).toBeVisible();
@@ -94,7 +95,22 @@ test("a moved mock opens the schedule and a due review opens Revision", async ({
   await at("2026-01-06");
   await page.getByRole("button", { name: "Open Due review" }).click();
   await expect(page.getByTestId("revision-workspace")).toBeVisible();
+  await page.clock.setFixedTime(new Date("2026-01-07T03:20Z"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.getByTestId("revision-start-guided").click();
+  const practice = page.getByRole("dialog", { name: "Practice workspace" });
+  await practice
+    .getByRole("button", { name: "Independent with difficulty" })
+    .click();
+  await practice.getByRole("button", { name: "Back to workspace" }).click();
+  await expect(page.getByTestId("revision-start-guided")).toBeDisabled();
   await at("2026-01-07");
+  await expect(
+    page.getByRole("button", { name: "Open Mock", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Open Due review" }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "Open Mock", exact: true }).click();
   await expect(page.getByTestId("mocks-workspace")).toBeVisible();
 });

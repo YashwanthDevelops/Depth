@@ -44,6 +44,12 @@ it("rebuilds the next delivery from outstanding work, including moved mocks and 
     at: now,
     views: ["today", "revision", "mocks"],
   });
+  expect(
+    nextReminder(now, config, preferences, cycle, null, false, [
+      "today",
+      "mocks",
+    ]),
+  ).toBeNull();
   cycle.mockSlots[0].scheduledDate = "2026-01-06";
   expect(nextReminder(now, config, preferences, cycle, null)?.views).toEqual([
     "today",

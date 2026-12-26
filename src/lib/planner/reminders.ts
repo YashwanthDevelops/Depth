@@ -1,4 +1,5 @@
 import { getEffectiveDayCapacity } from "./day-capacity";
+import { reminderViews, type ReminderView } from "./types";
 import type {
   MockSlot,
   PlannedTask,
@@ -30,8 +31,6 @@ export function reminderInstant(
 }
 
 export const labels = { today: "Study", revision: "Due review", mocks: "Mock" };
-export type ReminderView = keyof typeof labels;
-export const allViews = Object.keys(labels) as ReminderView[];
 
 type Schedule = Pick<
   PreparationCycle,
@@ -53,9 +52,10 @@ export function nextReminder(
   cycle: Schedule | null,
   earliestReview: string | null,
   todayComplete = false,
+  alreadySent: readonly ReminderView[] = [],
 ) {
   if (!preferences.remindersEnabled || cycle?.status !== "active") return null;
-  const enabled = preferences.reminderViews ?? allViews;
+  const enabled = preferences.reminderViews ?? reminderViews;
   const study = new Set(
     cycle.tasks
       .filter((t) => t.status === "pending")
@@ -75,9 +75,10 @@ export function nextReminder(
     day = addStudyDays(day, 1)
   ) {
     if (!getEffectiveDayCapacity(cycle, day)) continue;
-    const views = allViews.filter(
+    const views = reminderViews.filter(
       (view) =>
         enabled.includes(view) &&
+        (day !== today || !alreadySent.includes(view)) &&
         (view === "today"
           ? study.has(day)
           : view === "mocks"

@@ -1452,6 +1452,7 @@ export function DepthShell({
           {planner.hydrated && attemptPersistence.attemptsHydrated && learningPersistence.hydrated && (
             <Reminders
               state={planner.state}
+              curriculum={curriculum}
               now={nowMs}
               config={effectiveLearningSettings.studyDay}
               todayComplete={todayPlannerSummary?.isDayComplete ?? false}
@@ -1460,6 +1461,7 @@ export function DepthShell({
               )}
               update={planner.updatePreferences}
               onOpen={view => {
+                if (focusMode.active) handleToggleFocus();
                 if (view === "today") {
                   setActiveView("roadmap");
                   handleOpenTodayPanel();
