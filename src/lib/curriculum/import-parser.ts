@@ -362,6 +362,7 @@ export interface ApplyImportOptions {
   placement: PlacementOption;
   bulkTopicId?: string;
   bulkSubtopicId?: string;
+  existingSubtopicQuestionIds?: readonly string[];
   skipDuplicates?: boolean;
   nowIso?: string;
 }
@@ -410,11 +411,14 @@ export function applyImportRowsToOverlay(
     };
 
     if (subtopicId && options.placement.kind === "after_item" && options.placement.afterQuestionId) {
-      const existingList = [...(nextOrder[subtopicId] ?? [])];
-      const idx = existingList.indexOf(options.placement.afterQuestionId);
-      if (idx >= 0) existingList.splice(idx + 1, 0, id);
-      else existingList.push(id);
-      nextOrder[subtopicId] = existingList;
+      const baseList =
+        nextOrder[subtopicId] && nextOrder[subtopicId].length > 0
+          ? [...nextOrder[subtopicId]]
+          : [...(options.existingSubtopicQuestionIds ?? [])];
+      const idx = baseList.indexOf(options.placement.afterQuestionId);
+      if (idx >= 0) baseList.splice(idx + 1, 0, id);
+      else baseList.push(id);
+      nextOrder[subtopicId] = baseList;
     }
   }
 

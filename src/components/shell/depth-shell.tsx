@@ -589,6 +589,26 @@ export function DepthShell({
     [knowledge.notes, handleExpandNote],
   );
 
+  const startCustomSession = useCallback(
+    (qIds: string[], blind: boolean) => {
+      if (qIds.length === 0) return;
+      if (!controller.ready || controller.error) {
+        show("Today");
+        return;
+      }
+      if (active) {
+        show("Solve");
+        return;
+      }
+      controller.send({
+        type: "begin",
+        session: createSession(newId(), qIds, Date.now(), { ...controller.state.settings, blindMode: blind }, { blind }),
+      });
+      show("Solve");
+    },
+    [controller, active],
+  );
+
   const handleStartMistakePractice = useCallback(
     (questionIds: string[]) => {
       if (!questionIds.length) return;
@@ -1667,26 +1687,7 @@ export function DepthShell({
               onRemoveQuestion={collectionsState.removeQuestionFromCollection}
               onReorderQuestion={collectionsState.reorderQuestionInCollection}
               onImportCollection={collectionsState.importCollection}
-              onStartSession={(qIds, blind) => {
-                if (qIds.length === 0) return;
-                if (!controller.ready || controller.error) {
-                  show("Today");
-                  return;
-                }
-                if (active) {
-                  show("Solve");
-                  return;
-                }
-                const nextSettings = {
-                  ...controller.state.settings,
-                  blindMode: blind,
-                };
-                controller.send({
-                  type: "begin",
-                  session: createSession(newId(), qIds, Date.now(), nextSettings, { blind }),
-                });
-                show("Solve");
-              }}
+              onStartSession={startCustomSession}
               onOpenQuestionDetail={(qId) => {
                 setDetailReturnView("collections");
                 setDetailQuestionId(qId);
@@ -1735,25 +1736,7 @@ export function DepthShell({
               attempts={canonicalAttempts}
               notes={knowledge.notes}
               onBack={() => setActiveView(detailReturnView)}
-              onPractice={(qId, blind) => {
-                if (!controller.ready || controller.error) {
-                  show("Today");
-                  return;
-                }
-                if (active) {
-                  show("Solve");
-                  return;
-                }
-                const nextSettings = {
-                  ...controller.state.settings,
-                  blindMode: blind,
-                };
-                controller.send({
-                  type: "begin",
-                  session: createSession(newId(), [qId], Date.now(), nextSettings, { blind }),
-                });
-                show("Solve");
-              }}
+              onPractice={(qId, blind) => startCustomSession([qId], blind)}
               onUpdateMetadata={curriculumOverlay.updateQuestion}
               onArchive={curriculumOverlay.archiveQuestion}
               onRestore={curriculumOverlay.restoreQuestion}

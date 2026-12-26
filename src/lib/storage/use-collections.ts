@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  createCollectionId,
   createEmptyCollectionsState,
   type CollectionsState,
   type ProblemCollection,
@@ -73,7 +74,7 @@ export function useCollections(repository?: DepthRepository) {
     }) => {
       const nowIso = new Date().toISOString();
       const created: ProblemCollection = {
-        id: `col-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: createCollectionId(),
         name: input.name.trim(),
         description: input.description.trim(),
         kind: input.kind,

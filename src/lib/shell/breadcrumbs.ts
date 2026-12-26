@@ -29,29 +29,24 @@ export interface DeriveShellBreadcrumbsInput {
   topicById: ReadonlyMap<string, TopicDetail>;
 }
 
+const VIEW_LABELS: Record<ShellViewId, string> = {
+  roadmap: "Roadmap",
+  problems: "All Problems",
+  revision: "Revision",
+  knowledge: "Knowledge Base",
+  mistakes: "Mistake Journal",
+  planner: "Planner",
+  collections: "Collections",
+  editor: "Curriculum Editor",
+  "problem-detail": "Problem Detail",
+};
+
 export function deriveShellBreadcrumbs({
   activeView,
   panel,
   topicById,
 }: DeriveShellBreadcrumbsInput): readonly ShellBreadcrumbItem[] {
-  const rootLabel =
-    activeView === "roadmap"
-      ? "Roadmap"
-      : activeView === "revision"
-        ? "Revision"
-        : activeView === "planner"
-          ? "Planner"
-          : activeView === "knowledge"
-            ? "Knowledge Base"
-            : activeView === "mistakes"
-              ? "Mistake Journal"
-              : activeView === "collections"
-                ? "Collections"
-                : activeView === "editor"
-                  ? "Curriculum Editor"
-                  : activeView === "problem-detail"
-                    ? "Problem Detail"
-                    : "All Problems";
+  const rootLabel = VIEW_LABELS[activeView];
   const topic = panel.kind === "today" ? null : (topicById.get(panel.topicId) ?? null);
 
   if (!topic) {

@@ -25,7 +25,7 @@ export const SMART_CONDITION_LABELS: Record<SmartConditionKind, { label: string;
   },
   repeated_help: {
     label: "Repeated help",
-    description: "Two or more assisted or failed qualifying events.",
+    description: "Two or more assisted solves or hints.",
   },
   consecutive_failures: {
     label: "Consecutive failures",
@@ -292,6 +292,10 @@ export function exportCollectionJson(collection: ProblemCollection): string {
   );
 }
 
+export function createCollectionId(): string {
+  return `col-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
 export function importCollectionJson(raw: string): ProblemCollection | null {
   try {
     const parsed = JSON.parse(raw) as unknown;
@@ -304,7 +308,7 @@ export function importCollectionJson(raw: string): ProblemCollection | null {
     if (!clean) return null;
     return {
       ...clean,
-      id: `col-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: createCollectionId(),
       updatedAt: new Date().toISOString(),
     };
   } catch {

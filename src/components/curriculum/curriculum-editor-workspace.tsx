@@ -37,6 +37,7 @@ import {
 } from "@/lib/curriculum/overlay-engine";
 import {
   applyImportRowsToOverlay,
+  normalizeUrlForComparison,
   parseBulkImport,
   reconcileImportRows,
   suggestMetadataFromUrl,
@@ -106,6 +107,10 @@ export function CurriculumEditorWorkspace({
   const [bulkText, setBulkText] = useState("");
   const [importRows, setImportRows] = useState<ImportPreviewRow[]>([]);
   const [skipDuplicates, setSkipDuplicates] = useState(true);
+  const [bulkTopicId, setBulkTopicId] = useState(baseCurriculum.topics[0]?.id ?? "");
+  const [bulkSubtopicId, setBulkSubtopicId] = useState(
+    baseCurriculum.topics[0]?.subtopics[0]?.id ?? "",
+  );
 
   // New topic / subtopic / prerequisite edge forms
   const [newTopicTitle, setNewTopicTitle] = useState("");
@@ -202,8 +207,11 @@ export function CurriculumEditorWorkspace({
   };
 
   const handleUndo = () => {
-    setHistory((prev) => undoDraft(prev));
-    setIsDirty(true);
+    setHistory((prev) => {
+      const next = undoDraft(prev);
+      setIsDirty(next.past.length > 0);
+      return next;
+    });
   };
 
   const handleRedo = () => {
@@ -276,12 +284,17 @@ export function CurriculumEditorWorkspace({
 
   const handleAddSingleQuestion = () => {
     if (!urlSuggestion || !urlSuggestion.valid) return;
-    const topicId = singleTopicObj?.id;
-    const subtopicId = singleSubtopicObj?.id;
+    const lastTopic = draftEffective.curriculum.topics[draftEffective.curriculum.topics.length - 1];
+    const lastSubtopic = lastTopic?.subtopics[lastTopic.subtopics.length - 1];
+    const targetTopic = singlePlacement === "end_of_curriculum" ? lastTopic : singleTopicObj;
+    const targetSubtopic = singlePlacement === "end_of_curriculum" ? lastSubtopic : singleSubtopicObj;
+    const topicId = targetTopic?.id;
+    const subtopicId = targetSubtopic?.id;
     if (!topicId || !subtopicId) return;
 
+    const normalizedCandidate = normalizeUrlForComparison(urlSuggestion.url);
     const existingDup = draftEffective.curriculum.orderedQuestions.find(
-      (q) => q.url.replace(/\/+$/, "").toLowerCase() === urlSuggestion.url.replace(/\/+$/, "").toLowerCase(),
+      (q) => normalizeUrlForComparison(q.url) === normalizedCandidate,
     );
     if (existingDup) {
       setStatusMessage(`Duplicate URL detected (matches "${existingDup.title}").`);
@@ -313,6 +326,7 @@ export function CurriculumEditorWorkspace({
       },
       bulkTopicId: topicId,
       bulkSubtopicId: subtopicId,
+      existingSubtopicQuestionIds: (targetSubtopic?.questions ?? []).map((q) => q.id),
       skipDuplicates: true,
     });
 
@@ -322,7 +336,7 @@ export function CurriculumEditorWorkspace({
     setSingleUrl("");
     setSingleTitle("");
     setSingleTags("");
-    setStatusMessage(`Added "${row.title}" to ${singleSubtopicObj.title}.`);
+    setStatusMessage(`Added "${row.title}" to ${targetSubtopic.title}.`);
   };
 
   const handlePreviewBulk = () => {
@@ -332,12 +346,17 @@ export function CurriculumEditorWorkspace({
   };
 
   const handleApplyBulk = () => {
-    const topicId = singleTopicObj?.id;
-    const subtopicId = singleSubtopicObj?.id;
+    const bulkTopicObj =
+      draftEffective.curriculum.topics.find((t) => t.id === bulkTopicId) ??
+      draftEffective.curriculum.topics[0];
+    const bulkSubtopicObj =
+      bulkTopicObj?.subtopics.find((s) => s.id === bulkSubtopicId) ??
+      bulkTopicObj?.subtopics[0];
     const next = applyImportRowsToOverlay(activeDraft, importRows, {
-      placement: { kind: singlePlacement, targetSubtopicId: subtopicId },
-      bulkTopicId: topicId,
-      bulkSubtopicId: subtopicId,
+      placement: { kind: singlePlacement, targetSubtopicId: bulkSubtopicObj?.id },
+      bulkTopicId: bulkTopicObj?.id,
+      bulkSubtopicId: bulkSubtopicObj?.id,
+      existingSubtopicQuestionIds: (bulkSubtopicObj?.questions ?? []).map((q) => q.id),
       skipDuplicates,
     });
     onSaveOverlay(next);
@@ -816,14 +835,49 @@ export function CurriculumEditorWorkspace({
               />
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <label className="inline-flex items-center gap-2 text-xs text-ink-secondary">
-                  <input
-                    type="checkbox"
-                    checked={skipDuplicates}
-                    onChange={(e) => setSkipDuplicates(e.target.checked)}
-                  />
-                  Skip duplicates automatically
-                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex items-center gap-2 text-xs text-ink-secondary">
+                    <input
+                      type="checkbox"
+                      checked={skipDuplicates}
+                      onChange={(e) => setSkipDuplicates(e.target.checked)}
+                    />
+                    Skip duplicates automatically
+                  </label>
+                  <select
+                    value={bulkTopicId}
+                    onChange={(e) => {
+                      setBulkTopicId(e.target.value);
+                      const nextTopic = draftEffective.curriculum.topics.find((t) => t.id === e.target.value);
+                      setBulkSubtopicId(nextTopic?.subtopics[0]?.id ?? "");
+                    }}
+                    aria-label="Bulk target topic"
+                    className="h-7 rounded-control border border-border bg-background px-2 text-xs text-ink-primary"
+                  >
+                    {draftEffective.curriculum.topics.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={bulkSubtopicId}
+                    onChange={(e) => setBulkSubtopicId(e.target.value)}
+                    aria-label="Bulk target subtopic"
+                    className="h-7 rounded-control border border-border bg-background px-2 text-xs text-ink-primary"
+                  >
+                    {(
+                      (
+                        draftEffective.curriculum.topics.find((t) => t.id === bulkTopicId) ??
+                        draftEffective.curriculum.topics[0]
+                      )?.subtopics ?? []
+                    ).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div className="flex gap-2">
                   <Button
                     size="sm"
@@ -893,18 +947,25 @@ export function CurriculumEditorWorkspace({
                           </td>
                           <td className="px-3 py-2">
                             <select
-                              value={row.difficulty || "Medium"}
+                              value={row.difficulty}
                               onChange={(e) =>
                                 setImportRows((prev) =>
-                                  prev.map((r) =>
-                                    r.rowId === row.rowId
-                                      ? { ...r, difficulty: e.target.value as Difficulty }
-                                      : r,
-                                  ),
+                                  prev.map((r) => {
+                                    if (r.rowId !== row.rowId) return r;
+                                    const nextDiff = e.target.value as Difficulty | "";
+                                    return {
+                                      ...r,
+                                      difficulty: nextDiff,
+                                      missingFields: r.missingFields.filter((f) =>
+                                        f === "difficulty" ? !nextDiff : true,
+                                      ),
+                                    };
+                                  }),
                                 )
                               }
                               className="h-7 rounded-control border border-border bg-background px-1.5 text-xs"
                             >
+                              <option value="">Select...</option>
                               <option value="Easy">Easy</option>
                               <option value="Medium">Medium</option>
                               <option value="Hard">Hard</option>
