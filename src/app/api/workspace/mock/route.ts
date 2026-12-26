@@ -14,11 +14,8 @@ export async function POST(request: NextRequest) {
       request.headers.get("origin") !== process.env.DEPTH_ORIGIN
     )
       return deny(403);
-    const { slotId, catalog } = await request.json();
-    if (Array.isArray(catalog) && slotId === undefined) {
-      privateBank(catalog);
-      return deny(204);
-    }
+    const body = await request.json().catch(() => null);
+    const slotId = body?.slotId;
     if (typeof slotId !== "string" || !slotId) return deny(400);
     const bank = privateBank();
     const result = await supabase("/rest/v1/rpc/start_mock", token, {

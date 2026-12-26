@@ -55,7 +55,15 @@ export interface MockSubmission {
   questions: [MockSubmissionQuestionEvidence, MockSubmissionQuestionEvidence];
 }
 
+export interface PrivateSitting {
+  startedAtMs: number;
+  pairOrder: number;
+  durationMinutes: number;
+  prompts: [string, string];
+}
+
 export interface MockSession {
+  privateSitting?: true;
   id: string;
   slotId: string;
   cycleId: string;
@@ -249,6 +257,11 @@ function finalizeSession(
     session.activeQuestionId,
     delta,
   );
+  if (session.privateSitting) {
+    for (const [i, q] of nextQuestions.entries()) {
+      if (!q.attempted) nextQuestions[i] = { ...q, prompt: "" };
+    }
+  }
   const base: MockSession = {
     ...session,
     status: outcome,
@@ -268,16 +281,18 @@ function finalizeSession(
 }
 
 export function startMockSession(input: {
+  sitting?: PrivateSitting;
   slot: MockSlot | null | undefined;
   nowMs: number;
   pauseAllowed?: boolean;
   existingSessions?: readonly MockSession[];
   hasActiveSolveSession?: boolean;
 }): MockStartResult {
-  const { slot, nowMs } = input;
+  const { slot, sitting } = input;
+  const nowMs = sitting?.startedAtMs ?? input.nowMs;
   const existing = input.existingSessions ?? [];
 
-  if (!slot || slot.status === "skipped") {
+  if (!slot || slot.status === "skipped" || (sitting && sitting.pairOrder !== slot.pairOrder)) {
     return {
       ok: false,
       reason: "slot-unavailable",
@@ -322,14 +337,21 @@ export function startMockSession(input: {
   }
 
   const durationMinutes = clampMockDuration(
-    slot.durationMinutes,
+    sitting?.durationMinutes ?? slot.durationMinutes,
     DEFAULT_MOCK_DURATION_MINUTES,
   );
-  const pauseAllowed = Boolean(input.pauseAllowed);
-  const prompts = getSyntheticMockPromptPair(slot.pairOrder);
+  const pauseAllowed = !sitting && Boolean(input.pauseAllowed);
+  const prompts = sitting
+    ? sitting.prompts.map((prompt, index) => ({
+        itemId: "mock-" + String(slot.pairOrder).padStart(2, "0") + (index ? "-b" : "-a"),
+        label: "Question " + (index + 1),
+        prompt,
+      }))
+    : getSyntheticMockPromptPair(slot.pairOrder);
   const sessionId = `mock-session-${slot.id}-${nowMs}`;
 
   const session: MockSession = {
+    ...(sitting && { privateSitting: true as const }),
     id: sessionId,
     slotId: slot.id,
     cycleId: slot.cycleId,
@@ -776,6 +798,7 @@ export function sanitizeMockSession(raw: unknown): MockSession | null {
   const submission = raw.submission ? sanitizeSubmission(raw.submission) : null;
 
   return {
+    ...(raw.privateSitting === true && { privateSitting: true as const }),
     id: raw.id,
     slotId: raw.slotId,
     cycleId: raw.cycleId,

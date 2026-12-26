@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, expect, test, vi } from "vitest";
+import { POST as validate } from "@/app/api/workspace/catalog/route";
 import { POST } from "@/app/api/workspace/mock/route";
 
 afterEach(() => {
@@ -24,7 +25,7 @@ test("only the owner can start the server-selected sitting and retries keep its 
       })),
     ),
   );
-  const startedAtMs = Date.now();
+  let startedAtMs = Date.now();
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (url.endsWith("/auth/v1/user")) {
       const email =
@@ -59,6 +60,18 @@ test("only the owner can start the server-selected sitting and retries keep its 
         body: JSON.stringify({ slotId, pairOrder: 2 }),
       }),
     );
+  const check = (catalog: unknown[], requestOrigin = origin) =>
+    validate(
+      new NextRequest(origin + "/api/workspace/catalog", {
+        method: "POST",
+        headers: { origin: requestOrigin, cookie: "depth_session=owner" },
+        body: JSON.stringify({ catalog }),
+      }),
+    );
+  expect((await start("")).status).toBe(401);
+  expect((await check([], "https://other.test")).status).toBe(403);
+  expect((await check([{ externalId: "fiction-0" }])).status).toBe(400);
+  expect((await check([{ externalId: "new-item" }])).status).toBe(204);
   expect((await start("other")).status).toBe(403);
   expect((await start("owner", "future")).status).toBe(409);
   const response = await start("owner");
@@ -68,4 +81,8 @@ test("only the owner can start the server-selected sitting and retries keep its 
   expect(JSON.stringify(first)).toContain("fiction-0");
   expect(JSON.stringify(first)).not.toContain("fiction-2");
   expect(await (await start("owner")).json()).toEqual(first);
+  startedAtMs -= 3600001;
+  expect((await start("owner")).status).toBe(410);
+  vi.stubEnv("DEPTH_MOCK_BANK", "null");
+  expect((await start("owner")).status).toBe(503);
 });

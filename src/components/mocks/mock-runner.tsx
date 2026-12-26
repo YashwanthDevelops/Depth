@@ -317,7 +317,7 @@ export function MockRunner({
               className="mt-3 text-sm leading-relaxed text-ink-secondary"
             >
               {activeQuestion.prompt.startsWith("https://leetcode.com/problems/") ? (
-                <a href={activeQuestion.prompt} target="_blank" rel="noreferrer" className="underline break-all">
+                <a href={activeQuestion.prompt} target="_blank" rel="noopener noreferrer" className="underline break-all">
                   {activeQuestion.prompt}
                 </a>
               ) : activeQuestion.prompt}

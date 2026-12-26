@@ -696,7 +696,11 @@ export function RevisionWorkspace({
                       <div className="space-y-3 border-t border-border bg-surface/60 px-3 py-3 text-xs">
                         {item.prompt && (
                           <p className="rounded-control border border-border bg-canvas px-3 py-2 text-ink-secondary">
-                            {item.prompt}
+                            {item.prompt.startsWith("https://leetcode.com/problems/") ? (
+                              <a href={item.prompt} target="_blank" rel="noopener noreferrer" className="underline break-all">
+                                {item.prompt}
+                              </a>
+                            ) : item.prompt}
                           </p>
                         )}
                         <p className="text-[11px] text-ink-secondary">{derived.explanation}</p>

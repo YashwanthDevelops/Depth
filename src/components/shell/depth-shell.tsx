@@ -1,6 +1,7 @@
 "use client";
 
 import { Reminders } from "./reminders";
+import { syncBeforeMock } from "./sync-control";
 import { CloudControls, SignOutButton } from "./cloud-controls";
 import type { StartView } from "@/lib/storage/workspace";
 import {
@@ -1770,7 +1771,7 @@ export function DepthShell({
               onRetrySave={planner.retrySave}
               onOpenPlanner={() => setActiveView("planner")}
               onUpdateMockDuration={planner.updateMockDuration}
-              onUpdateMockPausePolicy={planner.updateMockPausePolicy}
+              onUpdateMockPausePolicy={cloudLanding === undefined ? planner.updateMockPausePolicy : undefined}
               onMoveMockSlot={planner.moveMockSlot}
               onToggleMockPin={planner.toggleMockPin}
               onToggleMockComplete={planner.toggleMockComplete}
@@ -1779,7 +1780,7 @@ export function DepthShell({
               hasActiveSolveSession={Boolean(active)}
               onStartMock={(slotId) =>
                 planner.startMock(slotId, {
-                  privateStart: cloudLanding !== undefined,
+                  syncBeforeStart: cloudLanding !== undefined ? syncBeforeMock : undefined,
                   hasActiveSolveSession: Boolean(active),
                 })
               }

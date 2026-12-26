@@ -71,7 +71,19 @@ test("workspace_sync isolates by owner account and enforces monotonic compare-an
           schemaVersion: 2,
           data: {
             plannerState: {
-              activeCycle: { id: "cycle", status: "active", mockSlots: [slot] },
+              activeCycle: {
+                id: "cycle",
+                status: "active",
+                mockSlots: [
+                  slot,
+                  {
+                    ...slot,
+                    id: "cycle-mock-02",
+                    pairId: "mock-pair-02",
+                    pairOrder: 2,
+                  },
+                ],
+              },
             },
           },
         }),
@@ -81,14 +93,26 @@ test("workspace_sync isolates by owner account and enforces monotonic compare-an
     expect((await start()).rows).toEqual([{ sitting: null }]);
     slot.scheduledDate = "2000-01-01";
     await save(3);
+    await db.exec("set app.uid='00000000-0000-0000-0000-000000000002'");
+    expect((await start()).rows).toEqual([{ sitting: null }]);
+    await db.exec("set app.uid='00000000-0000-0000-0000-000000000001'");
     const first = (await start()).rows;
+    expect(
+      (await db.query("select start_mock('cycle-mock-02') as sitting")).rows,
+    ).toEqual([{ sitting: null }]);
     expect(first[0]).toMatchObject({
       sitting: { pairOrder: 1, durationMinutes: 60 },
     });
     slot.durationMinutes = 90;
     await save(4);
     expect((await start()).rows).toEqual(first);
+    await db.exec(`update workspace_sync set revision=5, snapshot=jsonb_set(snapshot,
+      '{data,plannerState,mockSessions}', '[{"slotId":"cycle-mock-01"}]')`);
+    expect((await start()).rows).toEqual([{ sitting: null }]);
     await db.exec("rollback");
+    await db.exec("reset role; set role anon");
+    await expect(start()).rejects.toThrow(/permission denied/);
+    await db.exec("reset role; set role authenticated");
     // Duplicate initial insert fails with primary key conflict
     await expect(
       db.exec(

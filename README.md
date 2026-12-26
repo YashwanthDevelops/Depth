@@ -79,7 +79,8 @@ as the sole argument to write the validated JSON for secret provisioning.
 Set the server-only `DEPTH_MOCK_BANK` secret to that JSON and keep its order
 stable during a cycle. Never commit the file or expose it through public
 environment variables. Sync the active plan before starting a scheduled mock.
-The database records sitting times and anonymous pair numbers only. Local
+Private sittings run continuously against the original server deadline. The
+database start record contains timing and anonymous slot identifiers only. Local
 practice mode continues to use fictional prompts.
 
 ## Tracking

@@ -37,10 +37,10 @@ async function handle(request: NextRequest) {
       const body = await request.json();
       if (body.confirmed !== true) throw new Error();
       snapshot = validateMigration(body.snapshot);
-      checkCatalog(snapshot.data.curriculumOverlay);
     } catch {
       return new Response(null, { status: 400 });
     }
+    if (!checkCatalog(snapshot.data.curriculumOverlay?.questions ?? {})) return new Response(null, { status: 400 });
     let saved = await read(token);
     if (!saved) {
       const result = await supabase(path, token, {

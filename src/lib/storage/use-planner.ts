@@ -59,6 +59,7 @@ import {
   type MockPauseResult,
   type MockSession,
   type MockStartResult,
+  type PrivateSitting,
 } from "@/lib/mocks/mock-session";
 import {
   canAssessMockSession,
@@ -578,44 +579,42 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
       slotId: string,
       options?: {
         pauseAllowed?: boolean;
-        privateStart?: boolean;
+        syncBeforeStart?: () => Promise<boolean>;
         hasActiveSolveSession?: boolean;
         nowMs?: number;
       },
     ): Promise<MockStartResult> => {
-      let sitting: { startedAtMs: number; durationMinutes: number; pairOrder: number; prompts: string[] } | undefined;
-      if (options?.privateStart) {
+      const begin = (sitting?: PrivateSitting) => {
+        const current = stateRef.current;
+        return startMockSession({
+          slot: current.activeCycle?.mockSlots.find(s => s.id === slotId),
+          nowMs: options?.nowMs ?? Date.now(),
+          sitting,
+          pauseAllowed: options?.pauseAllowed ?? current.preferences.mockPauseAllowed,
+          existingSessions: current.mockSessions,
+          hasActiveSolveSession: options?.hasActiveSolveSession,
+        });
+      };
+      let res = begin();
+      if (!res.ok) return res;
+      if (options?.syncBeforeStart) {
         const unavailable = (message: string): MockStartResult => ({ ok: false, reason: "slot-unavailable", message });
         try {
           if (!navigator.onLine) return unavailable("Go online to start a private mock.");
+          if (!(await options.syncBeforeStart())) return unavailable("Finish syncing the cloud plan before starting a mock.");
           const response = await fetch("/api/workspace/mock", {
             method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ slotId }),
           });
+          if (response.status === 401 || response.status === 403) return unavailable("Sign in as the owner to start a private mock.");
           if (response.status === 410) return unavailable("The sitting has expired.");
-          if (!response.ok) return unavailable("Start is unavailable. Sync your plan and check the scheduled study day.");
-          sitting = await response.json();
+          if (!response.ok) return unavailable("Open the cloud workspace, sync your plan and retry on the scheduled study day.");
+          const sitting: PrivateSitting = await response.json();
           if (!sitting || sitting.prompts.length !== 2) throw Error();
+          res = begin(sitting);
+          if (!res.ok) return res;
         } catch {
           return unavailable("Go online and retry to resume the same mock.");
-        }
-      }
-      const current = stateRef.current;
-      const slot = current.activeCycle?.mockSlots.find((s) => s.id === slotId) ?? null;
-      if (sitting && slot?.pairOrder !== sitting.pairOrder)
-        return { ok: false, reason: "slot-unavailable", message: "The plan changed. Sync and retry." };
-      const res = startMockSession({
-        slot: sitting && slot ? { ...slot, durationMinutes: sitting.durationMinutes } : slot,
-        nowMs: sitting?.startedAtMs ?? options?.nowMs ?? Date.now(),
-        pauseAllowed: options?.pauseAllowed ?? current.preferences.mockPauseAllowed ?? false,
-        existingSessions: current.mockSessions ?? [],
-        hasActiveSolveSession: options?.hasActiveSolveSession ?? false,
-      });
-      if (!res.ok) return res;
-      if (sitting) {
-        for (const [i, q] of res.session.questions.entries()) {
-          q.label = "Question " + (i + 1);
-          q.prompt = sitting.prompts[i];
         }
       }
       commit((prev) => ({

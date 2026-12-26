@@ -272,3 +272,19 @@ it("preserves active mock minutes on each side of a pause across study dates", (
   expect(minutes.get("2026-02-28")).toBe(15);
   expect(minutes.get("2026-03-01")).toBe(15);
 });
+
+it("resumes a private sitting on its server clock and clears untouched prompts on expiry", () => {
+  const result = startMockSession({
+    slot: makeSlot(), nowMs: T0 + MIN, pauseAllowed: true,
+    sitting: { startedAtMs: T0, durationMinutes: 15, pairOrder: 1,
+      prompts: ["https://leetcode.com/problems/fiction-0/", "https://leetcode.com/problems/fiction-1/"] },
+  });
+  if (!result.ok) throw Error("Start rejected");
+  const session = sanitizeMockSession(result.session)!;
+  expect(session.deadlineAtMs).toBe(T0 + 15 * MIN);
+  expect(session.pauseAllowed).toBe(false);
+  expect(session.questions[0].prompt).toContain("fiction-0");
+  const expired = reconcileMockSession(session, T0 + 15 * MIN);
+  expect(expired.status).toBe("expired");
+  expect(expired.questions.map(q => q.prompt)).toEqual(["", ""]);
+});

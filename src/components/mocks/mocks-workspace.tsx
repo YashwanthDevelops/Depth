@@ -95,11 +95,12 @@ export function MocksWorkspace({
   const mockDrafts = plannerState.mockAssessmentDrafts ?? [];
   const mockHistory = plannerState.mockHistory ?? [];
   const activeMockSession = getActiveMockSession(mockSessions);
-  const pauseAllowed = Boolean(plannerState.preferences.mockPauseAllowed);
+  const pauseAllowed = Boolean(onUpdateMockPausePolicy && plannerState.preferences.mockPauseAllowed);
   const [durationDraft, setDurationDraft] = useState(
     String(cycle?.mockDurationMinutes ?? plannerState.preferences.mockDurationMinutes ?? 60),
   );
   const [moveTargets, setMoveTargets] = useState<Record<string, string>>({});
+  const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [viewedSubmissionSlotId, setViewedSubmissionSlotId] = useState<string | null>(null);
   const [assessmentCollapsedSlotId, setAssessmentCollapsedSlotId] = useState<string | null>(null);
@@ -296,12 +297,15 @@ export function MocksWorkspace({
                           <Button
                             size="sm"
                             data-testid={`mock-start-${paddedOrder}`}
-                            disabled={Boolean(activeMockSession) || hasActiveSolveSession}
+                            disabled={starting || Boolean(activeMockSession) || hasActiveSolveSession}
                             onClick={async () => {
                               setStartError(null);
-                              const res = await onStartMock(slot.id);
-                              if (!res.ok) {
-                                setStartError(res.message);
+                              setStarting(true);
+                              try {
+                                const res = await onStartMock(slot.id);
+                                if (!res.ok) setStartError(res.message);
+                              } finally {
+                                setStarting(false);
                               }
                             }}
                             className="h-6 px-2 text-[10px]"
