@@ -19,6 +19,17 @@ import {
   sanitizeAttemptRecords,
   type AttemptRecord,
 } from "@/lib/learning/attempts";
+import {
+  computeStorageCounts,
+  EMPTY_BACKUP_META,
+  sanitizeBackupAttachment,
+  sanitizeBackupMeta,
+  type BackupAttachment,
+  type BackupMeta,
+  type DepthDataSnapshot,
+  type DestructiveActionScope,
+  type StorageCounts,
+} from "./backup-types";
 import { IndexedDbDepthRepository } from "./indexeddb-repository";
 import {
   sanitizeShellPreferences,
@@ -130,6 +141,15 @@ export interface DepthRepository {
   saveCurriculumOverlay(overlay: CurriculumOverlay): Promise<void>;
   getCollectionsState(): Promise<CollectionsState | null>;
   saveCollectionsState(state: CollectionsState): Promise<void>;
+  getAttachments(): Promise<BackupAttachment[]>;
+  saveAttachment(attachment: BackupAttachment): Promise<void>;
+  deleteAttachment(attachmentId: string): Promise<void>;
+  getBackupMeta(): Promise<BackupMeta | null>;
+  saveBackupMeta(meta: BackupMeta): Promise<void>;
+  exportAllData(): Promise<DepthDataSnapshot>;
+  replaceAllData(snapshot: DepthDataSnapshot): Promise<void>;
+  getStorageCounts(): Promise<StorageCounts>;
+  clearStores(scope: DestructiveActionScope): Promise<void>;
 }
 
 export class MemoryDepthRepository implements DepthRepository {
@@ -169,6 +189,8 @@ export class MemoryDepthRepository implements DepthRepository {
   private plannerState: PlannerState | null = null;
   private curriculumOverlay: CurriculumOverlay | null = null;
   private collectionsState: CollectionsState | null = null;
+  private attachmentsById = new Map<string, BackupAttachment>();
+  private backupMeta: BackupMeta | null = null;
 
   async getLearningSettings(): Promise<LearningSettings | null> {
     return this.learningSettings ? sanitizeLearningSettings(this.learningSettings) : null;
@@ -443,6 +465,187 @@ export class MemoryDepthRepository implements DepthRepository {
 
   async saveCollectionsState(state: CollectionsState): Promise<void> {
     this.collectionsState = structuredClone(sanitizeCollectionsState(state));
+  }
+
+  async getAttachments(): Promise<BackupAttachment[]> {
+    return Array.from(this.attachmentsById.values()).map((a) => structuredClone(a));
+  }
+
+  async saveAttachment(attachment: BackupAttachment): Promise<void> {
+    const clean = sanitizeBackupAttachment(attachment);
+    if (!clean) return;
+    this.attachmentsById.set(clean.id, clean);
+  }
+
+  async deleteAttachment(attachmentId: string): Promise<void> {
+    this.attachmentsById.delete(attachmentId);
+  }
+
+  async getBackupMeta(): Promise<BackupMeta | null> {
+    return this.backupMeta ? structuredClone(this.backupMeta) : null;
+  }
+
+  async saveBackupMeta(meta: BackupMeta): Promise<void> {
+    this.backupMeta = sanitizeBackupMeta(meta);
+  }
+
+  async exportAllData(): Promise<DepthDataSnapshot> {
+    return {
+      viewportState: await this.getViewportState(),
+      shellPreferences: await this.getShellPreferences(),
+      problemsViewState: await this.getProblemsViewState(),
+      learningSettings: await this.getLearningSettings(),
+      editorPreferences: await this.getEditorPreferences(),
+      sessions: await this.getSessions(),
+      attempts: await this.getAttempts(),
+      overrides: await this.getQuestionOverrides(),
+      notes: await this.getNotes(),
+      noteFolders: await this.getNoteFolders(),
+      noteVersions: await this.getNoteVersions(),
+      noteDrafts: await this.getNoteDrafts(),
+      mistakeStates: await this.getMistakeStates(),
+      theoryOverrides: await this.getTheoryOverrides(),
+      theoryTimeRecords: await this.getTheoryTimeRecords(),
+      templateOverrides: await this.getTemplateOverrides(),
+      templateVersions: await this.getTemplateVersions(),
+      patterns: await this.getPatterns(),
+      resources: await this.getLearningResources(),
+      flashcardSchedules: await this.getFlashcardSchedules(),
+      flashcardReviews: await this.getFlashcardReviews(),
+      plannerState: await this.getPlannerState(),
+      curriculumOverlay: await this.getCurriculumOverlay(),
+      collectionsState: await this.getCollectionsState(),
+      attachments: await this.getAttachments(),
+      backupMeta: await this.getBackupMeta(),
+    };
+  }
+
+  async replaceAllData(snapshot: DepthDataSnapshot): Promise<void> {
+    const previous = await this.exportAllData();
+    try {
+      this.viewportState = snapshot.viewportState ? sanitizeRoadmapViewportState(snapshot.viewportState) : null;
+      this.shellPreferences = snapshot.shellPreferences ? sanitizeShellPreferences(snapshot.shellPreferences) : null;
+      this.problemsViewState = snapshot.problemsViewState ? sanitizeProblemsViewState(snapshot.problemsViewState) : null;
+      this.learningSettings = snapshot.learningSettings ? sanitizeLearningSettings(snapshot.learningSettings) : null;
+      this.editorPreferences = snapshot.editorPreferences ? sanitizeEditorPreferences(snapshot.editorPreferences) : null;
+      this.sessions = structuredClone(snapshot.sessions ?? emptySessions());
+
+      this.attemptsById.clear();
+      for (const a of snapshot.attempts) await this.saveAttempt(a);
+      this.overridesByQuestion.clear();
+      for (const o of snapshot.overrides) await this.saveQuestionOverride(o);
+      this.notesById.clear();
+      for (const n of snapshot.notes) await this.saveNote(n);
+      this.noteFoldersById.clear();
+      for (const f of snapshot.noteFolders) await this.saveNoteFolder(f);
+      this.noteVersionsById.clear();
+      for (const v of snapshot.noteVersions) await this.saveNoteVersion(v);
+      this.noteDraftsById.clear();
+      for (const d of snapshot.noteDrafts) await this.saveNoteDraft(d);
+      this.mistakeStatesById.clear();
+      for (const m of snapshot.mistakeStates) await this.saveMistakeState(m);
+      this.theoryOverridesByTopic.clear();
+      for (const t of snapshot.theoryOverrides) await this.saveTheoryOverride(t);
+      this.theoryTimeByTopic.clear();
+      for (const t of snapshot.theoryTimeRecords) await this.saveTheoryTimeRecord(t);
+      this.templateOverridesById.clear();
+      for (const t of snapshot.templateOverrides) await this.saveTemplateOverride(t);
+      this.templateVersionsById.clear();
+      for (const v of snapshot.templateVersions) await this.saveTemplateVersion(v);
+      this.patternsById.clear();
+      for (const p of snapshot.patterns) await this.savePattern(p);
+      this.resourcesById.clear();
+      for (const r of snapshot.resources) await this.saveLearningResource(r);
+      this.flashcardsById.clear();
+      for (const c of snapshot.flashcardSchedules) await this.saveFlashcardSchedule(c);
+      this.flashcardReviewsById.clear();
+      for (const e of snapshot.flashcardReviews) await this.saveFlashcardReview(e);
+
+      this.plannerState = snapshot.plannerState ? structuredClone(snapshot.plannerState) : null;
+      this.curriculumOverlay = snapshot.curriculumOverlay ? structuredClone(snapshot.curriculumOverlay) : null;
+      this.collectionsState = snapshot.collectionsState ? structuredClone(snapshot.collectionsState) : null;
+      this.attachmentsById.clear();
+      for (const att of snapshot.attachments) await this.saveAttachment(att);
+      this.backupMeta = snapshot.backupMeta
+        ? sanitizeBackupMeta({ ...snapshot.backupMeta, lastRestoreAt: new Date().toISOString() })
+        : sanitizeBackupMeta({ ...EMPTY_BACKUP_META, lastRestoreAt: new Date().toISOString() });
+    } catch (error) {
+      await this.replaceAllData(previous).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async getStorageCounts(): Promise<StorageCounts> {
+    return computeStorageCounts(await this.exportAllData());
+  }
+
+  async clearStores(scope: DestructiveActionScope): Promise<void> {
+    if (scope === "workspace-reset") {
+      this.viewportState = null;
+      this.shellPreferences = null;
+      this.problemsViewState = null;
+      this.editorPreferences = null;
+      return;
+    }
+    if (scope === "archive-cycle") {
+      if (this.plannerState?.activeCycle) {
+        const archived = {
+          ...this.plannerState.activeCycle,
+          status: "archived" as const,
+          updatedAt: new Date().toISOString(),
+        };
+        this.plannerState = {
+          ...this.plannerState,
+          activeCycle: null,
+          archivedCycles: [...this.plannerState.archivedCycles, archived],
+        };
+      }
+      return;
+    }
+    if (scope === "experimental-cleanup") {
+      this.noteDraftsById.clear();
+      const noteIds = new Set(this.notesById.keys());
+      for (const [vid, v] of this.noteVersionsById.entries()) {
+        if (!noteIds.has(v.noteId)) this.noteVersionsById.delete(vid);
+      }
+      return;
+    }
+    if (scope === "progress-reset") {
+      this.attemptsById.clear();
+      this.sessions = emptySessions();
+      this.overridesByQuestion.clear();
+      this.flashcardsById.clear();
+      this.flashcardReviewsById.clear();
+      this.theoryTimeByTopic.clear();
+      return;
+    }
+    // full-delete
+    this.viewportState = null;
+    this.shellPreferences = null;
+    this.problemsViewState = null;
+    this.learningSettings = null;
+    this.editorPreferences = null;
+    this.sessions = emptySessions();
+    this.attemptsById.clear();
+    this.overridesByQuestion.clear();
+    this.notesById.clear();
+    this.noteFoldersById.clear();
+    this.noteVersionsById.clear();
+    this.noteDraftsById.clear();
+    this.mistakeStatesById.clear();
+    this.theoryOverridesByTopic.clear();
+    this.theoryTimeByTopic.clear();
+    this.templateOverridesById.clear();
+    this.templateVersionsById.clear();
+    this.patternsById.clear();
+    this.resourcesById.clear();
+    this.flashcardsById.clear();
+    this.flashcardReviewsById.clear();
+    this.plannerState = null;
+    this.curriculumOverlay = null;
+    this.collectionsState = null;
+    this.attachmentsById.clear();
+    this.backupMeta = null;
   }
 }
 

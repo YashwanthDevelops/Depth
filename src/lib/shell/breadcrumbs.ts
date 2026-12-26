@@ -10,7 +10,8 @@ export type ShellViewId =
   | "planner"
   | "collections"
   | "editor"
-  | "problem-detail";
+  | "problem-detail"
+  | "settings";
 
 export type ShellBreadcrumbAction =
   | { kind: "clear-selection" }
@@ -39,6 +40,7 @@ const VIEW_LABELS: Record<ShellViewId, string> = {
   collections: "Collections",
   editor: "Curriculum Editor",
   "problem-detail": "Problem Detail",
+  settings: "Data & Backups",
 };
 
 export function deriveShellBreadcrumbs({

@@ -27,6 +27,17 @@ import {
   sanitizeRoadmapViewportState,
   type RoadmapViewportState,
 } from "./viewport";
+import {
+  computeStorageCounts,
+  EMPTY_BACKUP_META,
+  sanitizeBackupAttachment,
+  sanitizeBackupMeta,
+  type BackupAttachment,
+  type BackupMeta,
+  type DepthDataSnapshot,
+  type DestructiveActionScope,
+  type StorageCounts,
+} from "./backup-types";
 import type { DepthRepository, SaveNoteResult } from "./repository";
 
 import { restoreSessions, type SessionState, type SessionWrite } from "@/lib/learning/session-state";
@@ -69,7 +80,7 @@ import {
 
 const SESSIONS_STORE = "sessions";
 const DB_NAME = "depth-prototype-db";
-const DB_VERSION = 8;
+const DB_VERSION = 9;
 const PREFERENCES_STORE = "preferences";
 const ATTEMPTS_STORE = "attempts";
 const OVERRIDES_STORE = "overrides";
@@ -92,11 +103,37 @@ const CURRICULUM_OVERLAY_STORE = "curriculumOverlay";
 const CURRICULUM_OVERLAY_RECORD_KEY = "curriculum-overlay";
 const COLLECTIONS_STORE = "collections";
 const COLLECTIONS_RECORD_KEY = "collections-state";
+const ATTACHMENTS_STORE = "attachments";
 const VIEWPORT_RECORD_KEY = "roadmap-viewport";
 const SHELL_PREFERENCES_RECORD_KEY = "shell-preferences";
 const PROBLEMS_VIEW_RECORD_KEY = "problems-view-state";
 const LEARNING_SETTINGS_RECORD_KEY = "learning-settings";
 const EDITOR_PREFERENCES_RECORD_KEY = "editor-preferences";
+const BACKUP_META_RECORD_KEY = "backup-meta";
+
+const ALL_STORES = [
+  SESSIONS_STORE,
+  PREFERENCES_STORE,
+  ATTEMPTS_STORE,
+  OVERRIDES_STORE,
+  NOTES_STORE,
+  NOTE_FOLDERS_STORE,
+  NOTE_VERSIONS_STORE,
+  NOTE_DRAFTS_STORE,
+  MISTAKE_STATES_STORE,
+  THEORY_OVERRIDES_STORE,
+  THEORY_TIME_STORE,
+  TEMPLATE_OVERRIDES_STORE,
+  TEMPLATE_VERSIONS_STORE,
+  PATTERNS_STORE,
+  RESOURCES_STORE,
+  FLASHCARDS_STORE,
+  FLASHCARD_REVIEWS_STORE,
+  PLANNER_STORE,
+  CURRICULUM_OVERLAY_STORE,
+  COLLECTIONS_STORE,
+  ATTACHMENTS_STORE,
+] as const;
 
 function openDepthDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -163,6 +200,9 @@ function openDepthDatabase(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(COLLECTIONS_STORE)) {
         db.createObjectStore(COLLECTIONS_STORE);
+      }
+      if (!db.objectStoreNames.contains(ATTACHMENTS_STORE)) {
+        db.createObjectStore(ATTACHMENTS_STORE, { keyPath: "id" });
       }
     };
 
@@ -747,6 +787,321 @@ export class IndexedDbDepthRepository implements DepthRepository {
     const clean = sanitizeCollectionsState(state);
     await this.writeToStore(COLLECTIONS_STORE, (store) => {
       store.put(clean, COLLECTIONS_RECORD_KEY);
+    });
+  }
+
+  async getAttachments(): Promise<BackupAttachment[]> {
+    const raw = await this.readFromStore<unknown[]>(ATTACHMENTS_STORE, (store) => store.getAll());
+    if (!Array.isArray(raw)) return [];
+    return raw.map(sanitizeBackupAttachment).filter((a): a is BackupAttachment => a !== null);
+  }
+
+  async saveAttachment(attachment: BackupAttachment): Promise<void> {
+    const clean = sanitizeBackupAttachment(attachment);
+    if (!clean) return;
+    await this.writeToStore(ATTACHMENTS_STORE, (store) => {
+      store.put(clean);
+    });
+  }
+
+  async deleteAttachment(attachmentId: string): Promise<void> {
+    if (!attachmentId) return;
+    await this.writeToStore(ATTACHMENTS_STORE, (store) => {
+      store.delete(attachmentId);
+    });
+  }
+
+  async getBackupMeta(): Promise<BackupMeta | null> {
+    const raw = await this.readFromStore<unknown>(PREFERENCES_STORE, (store) =>
+      store.get(BACKUP_META_RECORD_KEY),
+    );
+    return raw ? sanitizeBackupMeta(raw) : null;
+  }
+
+  async saveBackupMeta(meta: BackupMeta): Promise<void> {
+    const clean = sanitizeBackupMeta(meta);
+    await this.writeToStore(PREFERENCES_STORE, (store) => {
+      store.put(clean, BACKUP_META_RECORD_KEY);
+    });
+  }
+
+  async exportAllData(): Promise<DepthDataSnapshot> {
+    const [
+      viewportState,
+      shellPreferences,
+      problemsViewState,
+      learningSettings,
+      editorPreferences,
+      sessions,
+      attempts,
+      overrides,
+      notes,
+      noteFolders,
+      noteVersions,
+      noteDrafts,
+      mistakeStates,
+      theoryOverrides,
+      theoryTimeRecords,
+      templateOverrides,
+      templateVersions,
+      patterns,
+      resources,
+      flashcardSchedules,
+      flashcardReviews,
+      plannerState,
+      curriculumOverlay,
+      collectionsState,
+      attachments,
+      backupMeta,
+    ] = await Promise.all([
+      this.getViewportState(),
+      this.getShellPreferences(),
+      this.getProblemsViewState(),
+      this.getLearningSettings(),
+      this.getEditorPreferences(),
+      this.getSessions(),
+      this.getAttempts(),
+      this.getQuestionOverrides(),
+      this.getNotes(),
+      this.getNoteFolders(),
+      this.getNoteVersions(),
+      this.getNoteDrafts(),
+      this.getMistakeStates(),
+      this.getTheoryOverrides(),
+      this.getTheoryTimeRecords(),
+      this.getTemplateOverrides(),
+      this.getTemplateVersions(),
+      this.getPatterns(),
+      this.getLearningResources(),
+      this.getFlashcardSchedules(),
+      this.getFlashcardReviews(),
+      this.getPlannerState(),
+      this.getCurriculumOverlay(),
+      this.getCollectionsState(),
+      this.getAttachments(),
+      this.getBackupMeta(),
+    ]);
+
+    return {
+      viewportState,
+      shellPreferences,
+      problemsViewState,
+      learningSettings,
+      editorPreferences,
+      sessions,
+      attempts,
+      overrides,
+      notes,
+      noteFolders,
+      noteVersions,
+      noteDrafts,
+      mistakeStates,
+      theoryOverrides,
+      theoryTimeRecords,
+      templateOverrides,
+      templateVersions,
+      patterns,
+      resources,
+      flashcardSchedules,
+      flashcardReviews,
+      plannerState,
+      curriculumOverlay,
+      collectionsState,
+      attachments,
+      backupMeta,
+    };
+  }
+
+  async replaceAllData(snapshot: DepthDataSnapshot): Promise<void> {
+    const db = await this.getDatabase();
+    // Single atomic readwrite transaction across every store: any error aborts and preserves existing data.
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([...ALL_STORES], "readwrite");
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Restore transaction failed"));
+      tx.onabort = () => reject(tx.error ?? new Error("Restore transaction aborted"));
+
+      try {
+        for (const name of ALL_STORES) {
+          tx.objectStore(name).clear();
+        }
+
+        const prefs = tx.objectStore(PREFERENCES_STORE);
+        const vp = snapshot.viewportState ? sanitizeRoadmapViewportState(snapshot.viewportState) : null;
+        if (vp) prefs.put(vp, VIEWPORT_RECORD_KEY);
+        const sp = snapshot.shellPreferences ? sanitizeShellPreferences(snapshot.shellPreferences) : null;
+        if (sp) prefs.put(sp, SHELL_PREFERENCES_RECORD_KEY);
+        const pv = snapshot.problemsViewState ? sanitizeProblemsViewState(snapshot.problemsViewState) : null;
+        if (pv) prefs.put(pv, PROBLEMS_VIEW_RECORD_KEY);
+        if (snapshot.learningSettings) prefs.put(sanitizeLearningSettings(snapshot.learningSettings), LEARNING_SETTINGS_RECORD_KEY);
+        if (snapshot.editorPreferences) prefs.put(sanitizeEditorPreferences(snapshot.editorPreferences), EDITOR_PREFERENCES_RECORD_KEY);
+        prefs.put(
+          sanitizeBackupMeta({
+            ...(snapshot.backupMeta ?? EMPTY_BACKUP_META),
+            lastRestoreAt: new Date().toISOString(),
+            lastSeenDbVersion: DB_VERSION,
+          }),
+          BACKUP_META_RECORD_KEY,
+        );
+
+        const sessionsStore = tx.objectStore(SESSIONS_STORE);
+        if (snapshot.sessions) {
+          sessionsStore.put(
+            {
+              revision: snapshot.sessions.revision,
+              settings: snapshot.sessions.settings,
+              active: snapshot.sessions.active,
+            },
+            0,
+          );
+          snapshot.sessions.history.forEach((completed, index) => {
+            sessionsStore.put(completed, index + 1);
+          });
+        }
+
+        const putAll = <T>(storeName: string, items: T[], sanitizer: (item: unknown) => T | null) => {
+          const store = tx.objectStore(storeName);
+          for (const item of items) {
+            const clean = sanitizer(item);
+            if (clean) store.put(clean);
+          }
+        };
+
+        putAll(ATTEMPTS_STORE, snapshot.attempts, sanitizeAttemptRecord);
+        putAll(OVERRIDES_STORE, snapshot.overrides, sanitizeQuestionOverride);
+        putAll(NOTES_STORE, snapshot.notes, sanitizeKnowledgeNote);
+        putAll(NOTE_FOLDERS_STORE, snapshot.noteFolders, sanitizeNoteFolder);
+        putAll(NOTE_VERSIONS_STORE, snapshot.noteVersions, sanitizeNoteVersion);
+        putAll(NOTE_DRAFTS_STORE, snapshot.noteDrafts, sanitizeNoteDraft);
+        putAll(MISTAKE_STATES_STORE, snapshot.mistakeStates, sanitizeMistakeLessonState);
+        putAll(THEORY_OVERRIDES_STORE, snapshot.theoryOverrides, sanitizeTopicTheoryOverride);
+        putAll(THEORY_TIME_STORE, snapshot.theoryTimeRecords, sanitizeTheoryTimeRecord);
+        putAll(TEMPLATE_OVERRIDES_STORE, snapshot.templateOverrides, sanitizeJavaTemplateOverride);
+        putAll(TEMPLATE_VERSIONS_STORE, snapshot.templateVersions, sanitizeJavaTemplateVersion);
+        putAll(PATTERNS_STORE, snapshot.patterns, sanitizePatternEntry);
+        putAll(RESOURCES_STORE, snapshot.resources, sanitizeLearningResource);
+        putAll(FLASHCARDS_STORE, snapshot.flashcardSchedules, sanitizeFlashcardSchedule);
+        putAll(FLASHCARD_REVIEWS_STORE, snapshot.flashcardReviews, sanitizeFlashcardReviewEvent);
+        putAll(ATTACHMENTS_STORE, snapshot.attachments, sanitizeBackupAttachment);
+
+        if (snapshot.plannerState) {
+          const cleanPlanner = sanitizePlannerState(
+            snapshot.plannerState,
+            snapshot.plannerState.preferences.defaultStartDate,
+          );
+          if (cleanPlanner) tx.objectStore(PLANNER_STORE).put(cleanPlanner, PLANNER_RECORD_KEY);
+        }
+        if (snapshot.curriculumOverlay) {
+          tx.objectStore(CURRICULUM_OVERLAY_STORE).put(
+            sanitizeCurriculumOverlay(snapshot.curriculumOverlay),
+            CURRICULUM_OVERLAY_RECORD_KEY,
+          );
+        }
+        if (snapshot.collectionsState) {
+          tx.objectStore(COLLECTIONS_STORE).put(
+            sanitizeCollectionsState(snapshot.collectionsState),
+            COLLECTIONS_RECORD_KEY,
+          );
+        }
+      } catch (err) {
+        tx.abort();
+        reject(err);
+      }
+    });
+  }
+
+  async getStorageCounts(): Promise<StorageCounts> {
+    return computeStorageCounts(await this.exportAllData());
+  }
+
+  async clearStores(scope: DestructiveActionScope): Promise<void> {
+    const db = await this.getDatabase();
+
+    if (scope === "workspace-reset") {
+      await this.writeToStore(PREFERENCES_STORE, (store) => {
+        store.delete(VIEWPORT_RECORD_KEY);
+        store.delete(SHELL_PREFERENCES_RECORD_KEY);
+        store.delete(PROBLEMS_VIEW_RECORD_KEY);
+        store.delete(EDITOR_PREFERENCES_RECORD_KEY);
+      });
+      return;
+    }
+
+    if (scope === "archive-cycle") {
+      const current = await this.getPlannerState();
+      if (current?.activeCycle) {
+        const archived = {
+          ...current.activeCycle,
+          status: "archived" as const,
+          updatedAt: new Date().toISOString(),
+        };
+        await this.savePlannerState({
+          ...current,
+          activeCycle: null,
+          archivedCycles: [...current.archivedCycles, archived],
+        });
+      }
+      return;
+    }
+
+    if (scope === "experimental-cleanup") {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction([NOTE_DRAFTS_STORE, NOTES_STORE, NOTE_VERSIONS_STORE], "readwrite");
+        tx.objectStore(NOTE_DRAFTS_STORE).clear();
+        const notesReq = tx.objectStore(NOTES_STORE).getAllKeys();
+        const versionStore = tx.objectStore(NOTE_VERSIONS_STORE);
+        const versionsReq = versionStore.getAll();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error("Experimental cleanup failed"));
+        tx.onabort = () => reject(tx.error ?? new Error("Experimental cleanup aborted"));
+        let noteIds: Set<string> | null = null;
+        let versions: NoteVersion[] | null = null;
+        const maybePrune = () => {
+          if (!noteIds || !versions) return;
+          for (const v of versions) {
+            if (v && typeof v === "object" && !noteIds.has(v.noteId)) {
+              versionStore.delete(v.id);
+            }
+          }
+        };
+        notesReq.onsuccess = () => {
+          noteIds = new Set(Array.isArray(notesReq.result) ? notesReq.result.map(String) : []);
+          maybePrune();
+        };
+        versionsReq.onsuccess = () => {
+          versions = Array.isArray(versionsReq.result) ? (versionsReq.result as NoteVersion[]) : [];
+          maybePrune();
+        };
+      });
+      return;
+    }
+
+    if (scope === "progress-reset") {
+      await new Promise<void>((resolve, reject) => {
+        const stores = [
+          ATTEMPTS_STORE,
+          SESSIONS_STORE,
+          OVERRIDES_STORE,
+          FLASHCARDS_STORE,
+          FLASHCARD_REVIEWS_STORE,
+          THEORY_TIME_STORE,
+        ];
+        const tx = db.transaction(stores, "readwrite");
+        for (const s of stores) tx.objectStore(s).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error("Progress reset failed"));
+        tx.onabort = () => reject(tx.error ?? new Error("Progress reset aborted"));
+      });
+      return;
+    }
+
+    // full-delete
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([...ALL_STORES], "readwrite");
+      for (const s of ALL_STORES) tx.objectStore(s).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("Full deletion failed"));
+      tx.onabort = () => reject(tx.error ?? new Error("Full deletion aborted"));
     });
   }
 }

@@ -17,6 +17,7 @@ import {
   CalendarCheck,
   CalendarRange,
   ChevronRight,
+  Database,
   Focus,
   FolderKanban,
   GitBranch,
@@ -63,6 +64,9 @@ import { useKnowledge } from "@/lib/storage/use-knowledge";
 import { createNoteFromAttempt } from "@/lib/knowledge/knowledge-service";
 import { KnowledgeWorkspace } from "@/components/knowledge/knowledge-workspace";
 import { MistakeJournalWorkspace } from "@/components/knowledge/mistake-journal-workspace";
+import { DataBackupWorkspace } from "@/components/settings/data-backup-workspace";
+import { OfflineIndicatorBadge, useOfflineStatus } from "@/components/settings/offline-manager";
+import { getCrossTabSyncClient } from "@/lib/storage/cross-tab-sync";
 import { RevisionWorkspace } from "@/components/revision/revision-workspace";
 import { PlannerWorkspace } from "@/components/planner/planner-workspace";
 import { OnboardingCard } from "@/components/planner/onboarding-card";
@@ -185,6 +189,7 @@ const RAIL_ITEMS = [
   { id: "revision", label: "Revision", icon: Repeat },
   { id: "knowledge", label: "Knowledge Base", icon: BookOpen },
   { id: "mistakes", label: "Mistake Journal", icon: AlertTriangle },
+  { id: "settings", label: "Data & Backups", icon: Database },
 ] as const;
 
 export function DepthShell({
@@ -282,6 +287,7 @@ export function DepthShell({
   const [expandedTopicIds, setExpandedTopicIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
+  const offlineStatus = useOfflineStatus();
   const [commandPalette, setCommandPalette] = useState<{
     open: boolean;
     mode: CommandPaletteMode;
@@ -937,6 +943,15 @@ export function DepthShell({
     [handleSelectSubtopic],
   );
 
+  useEffect(() => {
+    const sync = getCrossTabSyncClient();
+    return sync.subscribe((message) => {
+      if (message.type === "backup-restored" || message.type === "destructive-action") {
+        window.location.reload();
+      }
+    });
+  }, []);
+
   const handleOpenTodayPanel = useCallback(
     (options?: { focusPrimaryAction?: boolean }) => {
       setPendingTopicPanelFocusTarget(null);
@@ -1356,6 +1371,7 @@ export function DepthShell({
             onClick={() => show(active ? "Solve" : "Today")}>
             {controller.error ? "Session needs attention" : "Resume session"}
           </button>}
+          <OfflineIndicatorBadge online={offlineStatus.online} />
           <PracticeProgress
             progress={curriculumProgress}
             isLoading={!attemptPersistence.attemptsHydrated}
@@ -1467,7 +1483,8 @@ export function DepthShell({
                 item.id === "editor" ||
                 item.id === "revision" ||
                 item.id === "knowledge" ||
-                item.id === "mistakes";
+                item.id === "mistakes" ||
+                item.id === "settings";
               const isActive = isViewItem && activeView === item.id;
               const isTodayActive =
                 item.id === "today" &&
@@ -1724,6 +1741,16 @@ export function DepthShell({
                 setDetailReturnView("editor");
                 setDetailQuestionId(qId);
                 setActiveView("problem-detail");
+              }}
+            />
+          ) : activeView === "settings" ? (
+            <DataBackupWorkspace
+              offlineStatus={offlineStatus}
+              onDataReplaced={() => {
+                window.location.reload();
+              }}
+              onWorkspaceReset={() => {
+                resetView();
               }}
             />
           ) : activeView === "problem-detail" && detailQuestionId && effective.allQuestionsById.has(detailQuestionId) ? (

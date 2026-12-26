@@ -128,8 +128,17 @@ test("lets another tab upgrade IndexedDB without losing saved attempts or prefer
   const upgradeTab = await context.newPage();
   await upgradeTab.goto("/");
   const preserved = await upgradeTab.evaluate(async () => {
+    const currentVersion = await new Promise<number>((resolve, reject) => {
+      const req = indexedDB.open("depth-prototype-db");
+      req.onsuccess = () => {
+        const version = req.result.version;
+        req.result.close();
+        resolve(version);
+      };
+      req.onerror = () => reject(req.error);
+    });
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("depth-prototype-db", 4);
+      const request = indexedDB.open("depth-prototype-db", currentVersion + 1);
       request.onupgradeneeded = () => request.result.createObjectStore("upgrade-marker");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);

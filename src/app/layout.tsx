@@ -1,11 +1,21 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Depth · DSA Roadmap",
-  description: "Personal spaced-practice DSA roadmap and problem tracker.",
+  description: "Offline-first personal spaced-practice DSA roadmap and problem tracker.",
+  applicationName: "Depth",
+  appleWebApp: {
+    capable: true,
+    title: "Depth",
+    statusBarStyle: "black-translucent",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0b0e14",
 };
 
 export default function RootLayout({
