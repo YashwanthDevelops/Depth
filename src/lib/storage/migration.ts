@@ -4,6 +4,12 @@ import {
   type DepthBackupEnvelope,
 } from "./backup";
 import { computeStorageCounts, type DepthDataSnapshot } from "./backup-types";
+import { loadPracticeCurriculum } from "@/lib/curriculum/loader";
+import {
+  applyCurriculumOverlay,
+  validateCurriculumDraft,
+} from "@/lib/curriculum/overlay-engine";
+import { PREREQUISITE_EDGES } from "@/lib/curriculum/roadmap-graph";
 
 function cycles({ plannerState: p }: DepthDataSnapshot) {
   return [
@@ -72,12 +78,15 @@ function releasedOnly(source: DepthDataSnapshot) {
   return data;
 }
 
-export function prepareMigration(source: DepthDataSnapshot): Migration {
-  const data = releasedOnly(source);
-  return validateMigration({
-    ...createJsonBackupEnvelope(data),
+function envelope(data: DepthDataSnapshot, exportedAt?: string) {
+  return {
+    ...createJsonBackupEnvelope(data, exportedAt),
     counts: counts(data),
-  });
+  };
+}
+
+export function prepareMigration(source: DepthDataSnapshot): Migration {
+  return validateMigration(envelope(releasedOnly(source)));
 }
 
 export function validateMigration(input: unknown): Migration {
@@ -88,10 +97,8 @@ export function validateMigration(input: unknown): Migration {
     result.migratedFromVersion !== null
   )
     throw new Error("Invalid migration");
-  const migration = {
-    ...createJsonBackupEnvelope(result.snapshot, result.exportedAt),
-    counts: counts(result.snapshot),
-  };
+  const migration = envelope(result.snapshot, result.exportedAt);
+  requireValid(Number.isFinite(Date.parse(result.exportedAt)));
   requireValid(sameContent(input, migration));
   requireValid(sameContent(result.snapshot, releasedOnly(result.snapshot)));
   validateLinks(result.snapshot);
@@ -129,6 +136,28 @@ function identifiers(items: readonly { id: string }[]) {
 }
 
 function validateLinks(data: DepthDataSnapshot) {
+  const base = loadPracticeCurriculum();
+  const overlay = data.curriculumOverlay;
+  if (overlay)
+    requireValid(
+      validateCurriculumDraft(base, PREREQUISITE_EDGES, overlay).valid,
+    );
+  const questions = applyCurriculumOverlay(
+    base,
+    PREREQUISITE_EDGES,
+    overlay,
+  ).allQuestionsById;
+  for (const item of [
+    ...data.attempts,
+    ...data.overrides,
+    ...data.notes,
+    ...data.flashcardSchedules,
+  ]) {
+    if (item.questionId) requireValid(questions.has(item.questionId));
+  }
+  for (const collection of data.collectionsState?.collections ?? []) {
+    requireValid(collection.questionIds.every((id) => questions.has(id)));
+  }
   const sessions = [
     ...data.sessions.history,
     ...(data.sessions.active ? [data.sessions.active] : []),
@@ -139,6 +168,7 @@ function validateLinks(data: DepthDataSnapshot) {
   for (const a of data.attempts)
     if (a.sessionId) requireValid(sessionIds.has(a.sessionId));
   for (const session of sessions) {
+    requireValid(session.queue.every((id) => questions.has(id)));
     identifiers(session.attempts);
     for (const a of session.attempts) {
       const record = attempts.get(a.id);
@@ -153,8 +183,15 @@ function validateLinks(data: DepthDataSnapshot) {
     if (f.parentId)
       requireValid(folders.has(f.parentId) && f.parentId !== f.id);
   for (const n of data.notes) {
-    if (n.attemptContext?.attemptId)
-      requireValid(attempts.has(n.attemptContext.attemptId));
+    if (n.attemptContext?.attemptId) {
+      const attempt = attempts.get(n.attemptContext.attemptId);
+      requireValid(
+        attempt &&
+          (!n.questionId || attempt.questionId === n.questionId) &&
+          (!n.attemptContext.sessionId ||
+            attempt.sessionId === n.attemptContext.sessionId),
+      );
+    }
     if (n.attemptContext?.sessionId)
       requireValid(sessionIds.has(n.attemptContext.sessionId));
   }
@@ -206,6 +243,7 @@ function validateLinks(data: DepthDataSnapshot) {
     );
   }
   for (const cycle of cycles(data)) {
+    requireValid(cycle.tasks.every((task) => questions.has(task.questionId)));
     identifiers(cycle.tasks);
     identifiers(cycle.mockSlots);
     for (const item of [...cycle.tasks, ...cycle.mockSlots])
@@ -215,6 +253,6 @@ function validateLinks(data: DepthDataSnapshot) {
     identifiers(data.curriculumOverlay.customTopics);
     identifiers(data.curriculumOverlay.customSubtopics);
     for (const [id, q] of Object.entries(data.curriculumOverlay.questions))
-      requireValid(id === q.id);
+      requireValid(id === q.id && questions.has(id));
   }
 }

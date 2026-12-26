@@ -38,7 +38,7 @@ async function openCopy() {
   await navigator.locks.request(repo.name, async () => {
     if (await repo.isReconciled()) return;
     await repo.replaceAllData(saved.data);
-    const copy = await repo.exportAllData();
+    const copy = await repo.readMigrationSource();
     // Restore updates only the backup bookkeeping.
     if (
       !sameContent({ ...copy, backupMeta: saved.data.backupMeta }, saved.data)
@@ -110,13 +110,20 @@ export function MigrationControl() {
     setBusy(true);
     setStatus("Checking local records…");
     try {
-      const snapshot = prepareMigration(
-        await getDepthRepository().exportAllData(),
-      );
-      setLocal(snapshot);
-      setStatus("Checking cloud records…");
-      const saved = await readCloud();
-      setCloud(saved);
+      const repository = getDepthRepository();
+      const [source, remote] = await Promise.allSettled([
+        (repository instanceof IndexedDbDepthRepository
+          ? repository.readMigrationSource()
+          : repository.exportAllData()
+        ).then(prepareMigration),
+        readCloud(),
+      ]);
+      if (remote.status === "fulfilled") setCloud(remote.value);
+      if (source.status === "fulfilled") setLocal(source.value);
+      if (source.status === "rejected" || remote.status === "rejected")
+        throw new Error();
+      const snapshot = source.value;
+      const saved = remote.value;
       setStatus(
         saved
           ? sameContent(saved.data, snapshot.data)
@@ -199,7 +206,7 @@ export function MigrationControl() {
               Download local backup
             </button>
           )}
-          {cloud === null && (
+          {local && cloud === null && (
             <button disabled={busy} className={action} onClick={transfer}>
               {retry ? "Retry transfer" : "Confirm transfer"}
             </button>

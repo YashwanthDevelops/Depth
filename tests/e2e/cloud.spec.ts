@@ -1,13 +1,19 @@
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
 test.describe.configure({ mode: "default" });
 
 const url = "http://127.0.0.1:3151";
+async function readBody(req: IncomingMessage) {
+  req.setEncoding("utf8");
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  return JSON.parse(body);
+}
 async function startCloud() {
   let saved: unknown[] = [];
-  let migrations: unknown[] = [];
+  const migrations: unknown[] = [];
   const auth = createServer(async (req, res) => {
     res.setHeader("Content-Type", "application/json");
     if (req.url === "/auth/v1/user") {
@@ -32,18 +38,14 @@ async function startCloud() {
     }
     if (req.url?.startsWith("/rest/v1/workspace_migrations")) {
       if (req.method === "POST") {
-        let body = "";
-        for await (const chunk of req) body += chunk;
-        migrations.push(JSON.parse(body));
+        migrations.push(await readBody(req));
       }
       res.end(JSON.stringify(migrations));
       return;
     }
     if (req.url?.startsWith("/rest/v1/workspace_preferences")) {
       if (req.method === "POST") {
-        let body = "";
-        for await (const chunk of req) body += chunk;
-        saved = [JSON.parse(body)];
+        saved = [await readBody(req)];
       }
       res.end(JSON.stringify(saved));
       return;
@@ -228,6 +230,12 @@ test("interrupted migration retries twice and reopens equivalent learning histor
               questionId: "lc-485",
               title: "Example",
               markdown: "Linked note",
+              favorite: false,
+              tags: [],
+              folderId: null,
+              enabledSections: ["intuition"],
+              sections: {},
+              approaches: [],
               revision: 1,
               createdAt: at,
               updatedAt: at,
@@ -249,6 +257,38 @@ test("interrupted migration retries twice and reopens equivalent learning histor
     );
     await source.reload();
     const before = await evidence(source);
+    const damaged = async (insert: boolean) =>
+      source.evaluate(
+        (insert) =>
+          new Promise<void>((resolve, reject) => {
+            const request = indexedDB.open("depth-prototype-db");
+            request.onsuccess = () => {
+              const tx = request.result.transaction("attachments", "readwrite");
+              const store = tx.objectStore("attachments");
+              if (insert) store.put({ id: "damaged", dataUrl: "" });
+              else store.delete("damaged");
+              tx.oncomplete = () => {
+                request.result.close();
+                resolve();
+              };
+              tx.onabort = () => reject();
+            };
+          }),
+        insert,
+      );
+    await damaged(true);
+    await source.getByRole("button", { name: "Migrate history" }).click();
+    await expect(
+      source.getByText(/Could not verify both workspaces/),
+    ).toBeVisible();
+    await expect(
+      source.getByRole("button", { name: "Confirm transfer" }),
+    ).toHaveCount(0);
+    await source
+      .getByRole("dialog")
+      .getByRole("button", { name: "Close" })
+      .click();
+    await damaged(false);
     await source.getByRole("button", { name: "Migrate history" }).click();
     const confirm = source.getByRole("button", { name: "Confirm transfer" });
     await expect(confirm).toBeEnabled();

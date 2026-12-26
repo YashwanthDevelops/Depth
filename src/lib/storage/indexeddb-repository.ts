@@ -840,6 +840,64 @@ export class IndexedDbDepthRepository implements DepthRepository {
     });
   }
 
+  // Migration must see even malformed rows. The normal per-store readers
+  // tolerate damage by dropping them, which would undercount the source.
+  async readMigrationSource(): Promise<DepthDataSnapshot> {
+    const db = await this.getDatabase();
+    const tx = db.transaction([...ALL_STORES], "readonly");
+    const rows = (name: string) => tx.objectStore(name).getAll();
+    const pref = (key: string) => tx.objectStore(PREFERENCES_STORE).get(key);
+    const viewport = pref(VIEWPORT_RECORD_KEY);
+    const shell = pref(SHELL_PREFERENCES_RECORD_KEY);
+    const problems = pref(PROBLEMS_VIEW_RECORD_KEY);
+    const learning = pref(LEARNING_SETTINGS_RECORD_KEY);
+    const editor = pref(EDITOR_PREFERENCES_RECORD_KEY);
+    const meta = pref(BACKUP_META_RECORD_KEY);
+    const sessions = tx.objectStore(SESSIONS_STORE);
+    const head = sessions.get(0);
+    const history = sessions.getAll(IDBKeyRange.lowerBound(1));
+    const planner = tx.objectStore(PLANNER_STORE).get(PLANNER_RECORD_KEY);
+    const overlay = tx.objectStore(CURRICULUM_OVERLAY_STORE).get(CURRICULUM_OVERLAY_RECORD_KEY);
+    const collections = tx.objectStore(COLLECTIONS_STORE).get(COLLECTIONS_RECORD_KEY);
+    const lists = {
+      attempts: rows(ATTEMPTS_STORE),
+      overrides: rows(OVERRIDES_STORE),
+      notes: rows(NOTES_STORE),
+      noteFolders: rows(NOTE_FOLDERS_STORE),
+      noteVersions: rows(NOTE_VERSIONS_STORE),
+      noteDrafts: rows(NOTE_DRAFTS_STORE),
+      mistakeStates: rows(MISTAKE_STATES_STORE),
+      theoryOverrides: rows(THEORY_OVERRIDES_STORE),
+      theoryTimeRecords: rows(THEORY_TIME_STORE),
+      templateOverrides: rows(TEMPLATE_OVERRIDES_STORE),
+      templateVersions: rows(TEMPLATE_VERSIONS_STORE),
+      patterns: rows(PATTERNS_STORE),
+      resources: rows(RESOURCES_STORE),
+      flashcardSchedules: rows(FLASHCARDS_STORE),
+      flashcardReviews: rows(FLASHCARD_REVIEWS_STORE),
+      attachments: rows(ATTACHMENTS_STORE),
+    };
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+    return {
+      ...Object.fromEntries(
+        Object.entries(lists).map(([key, request]) => [key, request.result]),
+      ) as Pick<DepthDataSnapshot, keyof typeof lists>,
+      sessions: restoreSessions(head.result, history.result),
+      viewportState: viewport.result ?? null,
+      shellPreferences: shell.result ?? null,
+      problemsViewState: problems.result ?? null,
+      learningSettings: learning.result ?? null,
+      editorPreferences: editor.result ?? null,
+      backupMeta: meta.result ?? null,
+      plannerState: planner.result ?? null,
+      curriculumOverlay: overlay.result ?? null,
+      collectionsState: collections.result ?? null,
+    };
+  }
+
   async exportAllData(): Promise<DepthDataSnapshot> {
     const [
       viewportState,

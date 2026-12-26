@@ -9,4 +9,3 @@ grant select, insert on public.workspace_migrations to authenticated;
 create policy owner_only on public.workspace_migrations to authenticated
   using ((select depth_private.is_owner()))
   with check ((select depth_private.is_owner()));
-
