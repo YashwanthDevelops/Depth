@@ -53,6 +53,7 @@ const PHASE_LABELS: Record<1 | 2 | 3, string> = {
 
 interface PlannerWorkspaceProps {
   todayKey: string;
+  nowMs: number;
   curriculum: PracticeCurriculum;
   studyPath: StudyPath;
   learningState: DerivedLearningState;
@@ -64,6 +65,7 @@ interface PlannerWorkspaceProps {
   loadError: string | null;
   saveError: string | null;
   canUndo: boolean;
+  onRetryLoad: () => void;
   onRetrySave: () => void;
   onBeginPreparation: (input: {
     type: CycleType;
@@ -102,6 +104,7 @@ interface PlannerWorkspaceProps {
 
 export function PlannerWorkspace({
   todayKey,
+  nowMs,
   curriculum,
   studyPath,
   learningState,
@@ -113,6 +116,7 @@ export function PlannerWorkspace({
   loadError,
   saveError,
   canUndo,
+  onRetryLoad,
   onRetrySave,
   onBeginPreparation,
   onUpdatePreferences,
@@ -149,7 +153,6 @@ export function PlannerWorkspace({
   const [dayMoveTarget, setDayMoveTarget] = useState<Record<string, string>>({});
 
   const cycle = plannerState.activeCycle;
-  const nowMs = useMemo(() => Date.now(), []);
 
   const visibleDays = useMemo(() => {
     if (viewMode === "daily") {
@@ -195,7 +198,7 @@ export function PlannerWorkspace({
       >
         <AlertTriangle className="h-6 w-6 text-warning" aria-hidden="true" />
         <p className="text-sm font-medium text-ink-primary">{loadError}</p>
-        <Button size="sm" variant="secondary" onClick={onRetrySave}>
+        <Button size="sm" variant="secondary" onClick={onRetryLoad}>
           Retry
         </Button>
       </div>

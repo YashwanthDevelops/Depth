@@ -242,7 +242,7 @@ export function generate90DayPlan(input: GeneratePlanInput): PlanGenerationResul
       kind: input.type === "revision_only" ? "revision" : "new",
       scheduledDate,
       generatedDate: scheduledDate,
-      originalDueDate: null,
+      originalDueDate: scheduledDate,
       pinned: false,
       pinnedDate: null,
       estimateMinutes: breakdown.totalMinutes,
@@ -356,23 +356,7 @@ export function moveTask(
   options?: { pin?: boolean },
   nowIso = new Date().toISOString(),
 ): PreparationCycle {
-  return {
-    ...cycle,
-    updatedAt: nowIso,
-    tasks: cycle.tasks.map((task) => {
-      if (task.id !== taskId) return task;
-      const shouldPin = options?.pin ?? task.pinned;
-      return {
-        ...task,
-        scheduledDate: targetDate,
-        pinned: shouldPin,
-        pinnedDate: shouldPin ? targetDate : task.pinnedDate,
-        // Never overwrite originalDueDate when moving/pinning
-        originalDueDate: task.originalDueDate,
-        phase: getPhaseForOffset(Math.max(0, diffStudyDays(cycle.startDate, targetDate))),
-      };
-    }),
-  };
+  return bulkMoveTasks(cycle, [taskId], targetDate, options, nowIso);
 }
 
 export function bulkMoveTasks(
@@ -473,9 +457,9 @@ export function moveUnfinishedWorkForward(
 
   const reassign = new Map<string, string>();
   let cursor = fromDayKey;
-  let guard = 0;
 
   for (const task of stale) {
+    let guard = 0;
     while (guard < 365) {
       guard += 1;
       const cap = capFor(cursor);
@@ -560,7 +544,15 @@ export function resumeCycle(
   const actualIdx = cycle.pauses.length - 1 - openIdx;
   const openPause = cycle.pauses[actualIdx]!;
   const pauseDays = Math.max(0, diffStudyDays(openPause.startDate, resumeDate));
-  const endDate = pauseDays > 0 ? addStudyDays(openPause.startDate, pauseDays - 1) : openPause.startDate;
+  if (pauseDays === 0) {
+    return {
+      ...cycle,
+      status: "active",
+      updatedAt: nowIso,
+      pauses: cycle.pauses.filter((_, i) => i !== actualIdx),
+    };
+  }
+  const endDate = addStudyDays(openPause.startDate, pauseDays - 1);
 
   const updatedPauses = cycle.pauses.map((p, i) =>
     i === actualIdx ? { ...p, endDate } : p,
@@ -652,11 +644,13 @@ export function startAnotherPass(input: {
 export function enterMaintenanceMode(
   cycle: PreparationCycle,
   nowIso = new Date().toISOString(),
+  durationDays = 30,
 ): PreparationCycle {
   return {
     ...cycle,
     type: "revision_only",
     status: "active",
+    targetEndDate: addStudyDays(cycle.targetEndDate, Math.max(1, Math.round(durationDays))),
     cycleEndChoice: "maintenance",
     updatedAt: nowIso,
   };

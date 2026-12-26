@@ -1373,6 +1373,7 @@ export function DepthShell({
               const Icon = item.icon;
               const isViewItem =
                 item.id === "roadmap" ||
+                item.id === "planner" ||
                 item.id === "problems" ||
                 item.id === "revision" ||
                 item.id === "knowledge" ||
@@ -1507,6 +1508,7 @@ export function DepthShell({
           ) : activeView === "planner" ? (
             <PlannerWorkspace
               todayKey={todayStudyDayKey}
+              nowMs={nowMs}
               curriculum={curriculum}
               studyPath={studyPath}
               learningState={learningState}
@@ -1518,6 +1520,7 @@ export function DepthShell({
               loadError={planner.loadError}
               saveError={planner.saveError}
               canUndo={planner.canUndo}
+              onRetryLoad={planner.retryLoad}
               onRetrySave={planner.retrySave}
               onBeginPreparation={planner.beginPreparation}
               onUpdatePreferences={planner.updatePreferences}

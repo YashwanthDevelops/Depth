@@ -56,13 +56,11 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
   const stateRef = useRef(state);
   stateRef.current = state;
 
-  useEffect(() => {
-    let active = true;
+  const loadPlanner = useCallback(() => {
     setDurable(repo.durable);
-    repo
+    return repo
       .getPlannerState(todayKey)
       .then((saved) => {
-        if (!active) return;
         if (saved) {
           setState(saved);
         } else {
@@ -71,18 +69,18 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
         setLoadError(null);
       })
       .catch((error: unknown) => {
-        if (!active) return;
         setLoadError(
           error instanceof Error ? error.message : "Could not load preparation planner.",
         );
       })
       .finally(() => {
-        if (active) setHydrated(true);
+        setHydrated(true);
       });
-    return () => {
-      active = false;
-    };
   }, [repo, todayKey]);
+
+  useEffect(() => {
+    void loadPlanner();
+  }, [loadPlanner]);
 
   const commit = useCallback(
     (updater: (prev: PlannerState) => PlannerState) => {
@@ -404,6 +402,7 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
     durable,
     loadError,
     saveError,
+    retryLoad: loadPlanner,
     retrySave,
     dismissOnboarding,
     reopenOnboarding,

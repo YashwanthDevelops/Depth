@@ -254,6 +254,13 @@ describe("planner engine", () => {
     const resumedKeep = resumeCycle(pausedKeep, "2026-01-14");
     expect(resumedKeep.status).toBe("active");
     expect(resumedKeep.targetEndDate).toBe(base.targetEndDate);
+
+    // Same-day pause + resume removes the zero-length pause so capacity is restored immediately
+    const sameDayPaused = pauseCycle(base, "2026-01-10", "extend_deadline", "Quick break", "pause-3");
+    expect(getEffectiveDayCapacity(sameDayPaused, "2026-01-10")).toBe(0);
+    const sameDayResumed = resumeCycle(sameDayPaused, "2026-01-10");
+    expect(sameDayResumed.status).toBe("active");
+    expect(getEffectiveDayCapacity(sameDayResumed, "2026-01-10")).toBe(240);
   });
 
   it("computes day summary with completed session minutes and reflection counted once", () => {
