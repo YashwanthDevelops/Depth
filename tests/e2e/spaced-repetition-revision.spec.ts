@@ -67,6 +67,7 @@ test("controlled clock: same-day failure then success, 04:00 boundary, blind rev
   await expect(page.getByTestId("blind-mode-badge")).toBeVisible();
   await expect(page.getByTestId("solve-pattern-hidden")).toBeVisible();
   await expect(page.getByTestId("solve-question-meta")).not.toContainText("Easy");
+  await expect(dialog(page)).not.toContainText("Target 15:00");
 
   // Open separate companion window -> blind concealment holds in companion too
   const popupPromise = page.waitForEvent("popup");
@@ -74,6 +75,7 @@ test("controlled clock: same-day failure then success, 04:00 boundary, blind rev
   const companion = await popupPromise;
   await expect(companion.getByTestId("blind-mode-badge")).toBeVisible();
   await expect(companion.getByTestId("solve-pattern-hidden")).toBeVisible();
+  await expect(companion.locator("body")).not.toContainText("Target 15:00");
 
   // Explicitly reveal pattern in companion -> suggests assistance level 2, synced to main view
   await companion.getByTestId("reveal-pattern").click();
@@ -102,8 +104,8 @@ test("controlled clock: same-day failure then success, 04:00 boundary, blind rev
   await button(dialog(page), "Back to workspace").click();
   await expect(page.getByTestId("revision-row-lc-485")).toHaveAttribute("data-due-date", "2026-04-10");
 
-  // Complete 2 more scheduled reviews on 2026-04-10 (14d -> 04-24) and 2026-04-24 (30d -> 05-24) to reach Mastered!
-  for (const reviewDate of ["2026-04-10", "2026-04-24"]) {
+  // Complete 3 more scheduled reviews after the 2026-04-03 baseline: 2026-04-10 (14d), 2026-04-24 (30d), 2026-05-24 (60d -> Mastered!)
+  for (const reviewDate of ["2026-04-10", "2026-04-24", "2026-05-24"]) {
     await page.clock.setFixedTime(istMs(reviewDate, "10:00:00"));
     await page.reload();
     await waitForReady(page);
@@ -117,8 +119,8 @@ test("controlled clock: same-day failure then success, 04:00 boundary, blind rev
   await page.getByTestId("revision-tab-mastered").click();
   await expect(page.getByTestId("revision-row-lc-485")).toHaveAttribute("data-mastery", "mastered");
 
-  // Fail on next due date (2026-05-24) -> Weakened (preserving past mastery), then recover with 2 independent reviews
-  await page.clock.setFixedTime(istMs("2026-05-24", "10:00:00"));
+  // Fail on next due date (2026-07-23) -> Weakened (preserving past mastery), then recover with 2 independent reviews
+  await page.clock.setFixedTime(istMs("2026-07-23", "10:00:00"));
   await page.reload();
   await waitForReady(page);
   await page.keyboard.press("r");
@@ -130,8 +132,8 @@ test("controlled clock: same-day failure then success, 04:00 boundary, blind rev
   await page.getByTestId("revision-tab-weakened").click();
   await expect(page.getByTestId("revision-row-lc-485")).toContainText("Past mastery");
 
-  // Recover with 2 independent reviews: 2026-05-25 (+7d -> 06-01) and 2026-06-01 -> Mastered again!
-  for (const recDate of ["2026-05-25", "2026-06-01"]) {
+  // Recover with 2 independent reviews: 2026-07-24 (+7d -> 07-31) and 2026-07-31 -> Mastered again!
+  for (const recDate of ["2026-07-24", "2026-07-31"]) {
     await page.clock.setFixedTime(istMs(recDate, "10:00:00"));
     await page.reload();
     await waitForReady(page);
@@ -161,5 +163,5 @@ test("controlled clock: same-day failure then success, 04:00 boundary, blind rev
   await page.keyboard.press("r");
   await page.getByTestId("revision-tab-weakened").click();
   await expect(page.getByTestId("revision-row-lc-485")).toHaveAttribute("data-mastery", "weakened");
-  await expect(page.getByTestId("revision-row-lc-485")).toHaveAttribute("data-due-date", "2026-06-02");
+  await expect(page.getByTestId("revision-row-lc-485")).toHaveAttribute("data-due-date", "2026-08-01");
 });

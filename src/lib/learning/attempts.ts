@@ -338,8 +338,12 @@ export function deriveCurriculumProgress(
         }
 
         const covered = true;
-        const independent = questionAttempts.some((record) =>
-          isIndependentOutcome(record.outcome),
+        const independent = questionAttempts.some(
+          (record) =>
+            (!record.mode || record.mode === "full_solve") &&
+            isIndependentOutcome(record.outcome) &&
+            (record.assistance === undefined || record.assistance === 0) &&
+            !record.gaveUp,
         );
         const latestAttempt = questionAttempts[questionAttempts.length - 1] ?? null;
 

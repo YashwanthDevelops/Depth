@@ -294,12 +294,16 @@ export function SolveWork({
           {onBreak
             ? clock(10 * minute - Math.max(0, now - open.start))
             : timed
-              ? clock(mode === "Countdown" ? alerts.target - time.current : time.current)
+              ? clock(
+                  mode === "Countdown" && !hideDifficulty
+                    ? alerts.target - time.current
+                    : time.current,
+                )
               : "Untimed"}
         </strong>
         <span>
           {onBreak ? "Break" : open ? "Working" : "Paused"}
-          {!onBreak && mode === "Elapsed" && " · Target " + clock(alerts.target)}
+          {!onBreak && mode === "Elapsed" && !hideDifficulty && " · Target " + clock(alerts.target)}
         </span>
         {!onBreak && (
           <select
@@ -343,7 +347,7 @@ export function SolveWork({
           </Button>
         </div>
       )}
-      {alerts.over && !onBreak && (
+      {alerts.over && !onBreak && !hideDifficulty && (
         <div role="status" className="session-row">
           <strong>Target reached</strong>
           <Button size="sm" onClick={() => send({ type: "continue" })}>

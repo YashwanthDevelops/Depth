@@ -118,8 +118,8 @@ export function buildRoadmapNodeProgress(
     totalCount,
     attemptedCount,
     independentCount,
-    masteredCount: 0,
-    dueReviewCount: 0,
+    masteredCount: counts?.masteredCount ?? 0,
+    dueReviewCount: counts?.dueCount ?? 0,
     isRecommended,
   });
 

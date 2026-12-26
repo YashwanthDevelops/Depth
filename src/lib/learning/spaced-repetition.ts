@@ -1,6 +1,7 @@
 import type { Difficulty, PracticeCurriculum, PracticeQuestion } from "@/lib/curriculum/types";
 import {
   isIndependentOutcome,
+  isRevisionMode,
   sanitizeAttemptRecords,
   type AttemptRecord,
   type RevisionMode,
@@ -204,15 +205,8 @@ export function sanitizeLearningSettings(raw: unknown): LearningSettings {
     typeof obj.defaultBlindMode === "boolean"
       ? obj.defaultBlindMode
       : DEFAULT_LEARNING_SETTINGS.defaultBlindMode;
-  const validModes: RevisionMode[] = [
-    "full_solve",
-    "recall",
-    "dry_run",
-    "reconstruction",
-    "notes_review",
-  ];
-  const defaultRevisionMode = validModes.includes(obj.defaultRevisionMode as RevisionMode)
-    ? (obj.defaultRevisionMode as RevisionMode)
+  const defaultRevisionMode = isRevisionMode(obj.defaultRevisionMode)
+    ? obj.defaultRevisionMode
     : DEFAULT_LEARNING_SETTINGS.defaultRevisionMode;
 
   return {
@@ -417,7 +411,6 @@ export function deriveQuestionLearningState(
     heldForDuration = false;
 
     if (!independent) {
-      hasBaseline = true;
       lastWasIndependent = false;
       intervalDays = resetIntervalForTier(weakestTier, settings.resetIntervals);
       dueDate = addStudyDays(dayKey, intervalDays);
@@ -437,9 +430,10 @@ export function deriveQuestionLearningState(
     // Independent result
     if (isEarly && hasEarlyReassessment) {
       // Explicit early reassessment reschedules without advancing mastery.
+      const tierDays = resetIntervalForTier(weakestTier, settings.resetIntervals);
       const nextDays: number = overDoubleTarget
         ? (intervalDays ?? resetIntervalForTier("independent_difficulty", settings.resetIntervals))
-        : resetIntervalForTier(weakestTier, settings.resetIntervals);
+        : Math.max(intervalDays ?? 0, tierDays);
       intervalDays = nextDays;
       dueDate = addStudyDays(dayKey, nextDays);
       originalDueDate = dueDate;
@@ -516,7 +510,16 @@ export function deriveQuestionLearningState(
   let manualDueOverride: { date: string; reason?: string } | null = null;
   let manualMasteryOverride: { state: MasteryState; reason?: string } | null = null;
 
-  if (override?.manualDueDate) {
+  const overrideUpdatedAtMs = override ? Date.parse(override.updatedAt) : Number.NaN;
+  const latestQualifyingAtMs = qualifyingAttempts.reduce<number>(
+    (max, a) => Math.max(max, Date.parse(a.recordedAt)),
+    Number.NEGATIVE_INFINITY,
+  );
+  const overrideStillActive =
+    Boolean(override) &&
+    (Number.isNaN(overrideUpdatedAtMs) || latestQualifyingAtMs <= overrideUpdatedAtMs);
+
+  if (overrideStillActive && override?.manualDueDate) {
     dueDate = override.manualDueDate;
     manualDueOverride = {
       date: override.manualDueDate,
@@ -527,7 +530,7 @@ export function deriveQuestionLearningState(
     }.`;
   }
 
-  if (override?.manualMastery) {
+  if (overrideStillActive && override?.manualMastery) {
     masteryState = override.manualMastery;
     if (override.manualMastery === "mastered") {
       everMastered = true;

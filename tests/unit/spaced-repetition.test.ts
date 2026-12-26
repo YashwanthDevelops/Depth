@@ -294,4 +294,70 @@ describe("spaced repetition, mastery and chronological replay", () => {
     expect(afterDelete.dueDate).toBe("2026-04-09");
     expect(afterDelete.masteryState).toBe("practicing");
   });
+
+  it("does not count a failed first attempt as baseline and lets newer attempts supersede stale overrides", () => {
+    // Fail on day 1 -> NOT baseline; 3 independent solves after baseline are still required for mastery
+    const afterFailThenBaseline = deriveLearningState(
+      curriculum,
+      [
+        makeAttempt("f1", easyQ.id, "could_not_solve", istTimestamp("2026-04-01")),
+        makeAttempt("b1", easyQ.id, "independent_with_difficulty", istTimestamp("2026-04-02")),
+        makeAttempt("r1", easyQ.id, "independent_with_difficulty", istTimestamp("2026-04-09")),
+        makeAttempt("r2", easyQ.id, "independent_with_difficulty", istTimestamp("2026-04-23")),
+      ],
+      [],
+      DEFAULT_LEARNING_SETTINGS,
+      Date.parse(istTimestamp("2026-04-23", "18:00:00")),
+    ).byQuestion.get(easyQ.id)!;
+    expect(afterFailThenBaseline.independentReviewStreak).toBe(2);
+    expect(afterFailThenBaseline.masteryState).toBe("practicing");
+
+    // Manual override created on 2026-04-02 is superseded by a qualifying review on 2026-04-10
+    const override: QuestionOverride = {
+      questionId: easyQ.id,
+      manualDueDate: "2026-04-10",
+      manualDueReason: "Deferred",
+      manualMastery: "mastered",
+      manualMasteryReason: "Legacy",
+      updatedAt: istTimestamp("2026-04-02"),
+    };
+    const afterNewerAttempt = deriveLearningState(
+      curriculum,
+      [
+        makeAttempt("b", easyQ.id, "independent_with_difficulty", istTimestamp("2026-04-01")),
+        makeAttempt("newer", easyQ.id, "could_not_solve", istTimestamp("2026-04-10")),
+      ],
+      [override],
+      DEFAULT_LEARNING_SETTINGS,
+      Date.parse(istTimestamp("2026-04-10", "18:00:00")),
+    ).byQuestion.get(easyQ.id)!;
+    expect(afterNewerAttempt.manualDueOverride).toBeNull();
+    expect(afterNewerAttempt.manualMasteryOverride).toBeNull();
+    expect(afterNewerAttempt.dueDate).toBe("2026-04-11");
+    expect(afterNewerAttempt.masteryState).toBe("learning");
+  });
+
+  it("never gives a fast independent early reassessment a shorter interval than a slow one", () => {
+    const base: AttemptRecord[] = [
+      makeAttempt("1", easyQ.id, "independent_with_difficulty", istTimestamp("2026-03-01")),
+      makeAttempt("2", easyQ.id, "independent_with_difficulty", istTimestamp("2026-03-08")),
+      makeAttempt("3", easyQ.id, "independent_with_difficulty", istTimestamp("2026-03-22")),
+      // Now at 30d interval (due 2026-04-21)
+    ];
+    const fastEarly = deriveLearningState(
+      curriculum,
+      [
+        ...base,
+        makeAttempt("4", easyQ.id, "confident_and_optimal", istTimestamp("2026-04-01"), {
+          earlyReassessment: true,
+          durationMs: 10 * MIN,
+        }),
+      ],
+      [],
+      DEFAULT_LEARNING_SETTINGS,
+      Date.parse(istTimestamp("2026-04-01", "18:00:00")),
+    ).byQuestion.get(easyQ.id)!;
+    expect(fastEarly.intervalDays).toBe(30);
+    expect(fastEarly.dueDate).toBe("2026-05-01");
+  });
 });

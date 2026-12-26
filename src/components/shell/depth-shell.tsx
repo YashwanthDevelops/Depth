@@ -252,24 +252,31 @@ export function DepthShell({
     () => deriveCurriculumProgress(curriculum, canonicalAttempts),
     [curriculum, canonicalAttempts],
   );
+  const effectiveLearningSettings = useMemo(
+    () =>
+      controller.ready
+        ? { ...learningPersistence.settings, targets: controller.state.settings.targets }
+        : learningPersistence.settings,
+    [learningPersistence.settings, controller.ready, controller.state.settings.targets],
+  );
   const learningState = useMemo(
     () =>
       deriveLearningState(
         curriculum,
         canonicalAttempts,
         learningPersistence.overrides,
-        learningPersistence.settings,
+        effectiveLearningSettings,
         nowMs,
       ),
-    [curriculum, canonicalAttempts, learningPersistence.overrides, learningPersistence.settings, nowMs],
+    [curriculum, canonicalAttempts, learningPersistence.overrides, effectiveLearningSettings, nowMs],
   );
   const dueReviewIds = useMemo(
     () =>
-      deriveRevisionWorkspace(curriculum, learningState, learningPersistence.settings, {
+      deriveRevisionWorkspace(curriculum, learningState, effectiveLearningSettings, {
         view: "due",
         sort: "priority",
       }).items.map((item) => item.question.id),
-    [curriculum, learningState, learningPersistence.settings],
+    [curriculum, learningState, effectiveLearningSettings],
   );
 
   const topicById = useMemo(
@@ -328,7 +335,7 @@ export function DepthShell({
     step.questions.map(q => [q.id, q] as const))), [studyPath]);
   const { ready, unfinished, todayQueue } = useMemo(() => {
     const remaining = [...questions.keys()].filter(id => !curriculumProgress.byQuestion.get(id)?.covered);
-    const work = dayQueue(remaining, sessions, day);
+    const work = dayQueue(remaining, sessions, day, canonicalAttempts);
     const available = new Set(work.ready);
     const held = new Set(remaining.filter(id => !available.has(id)));
     return { ...work, todayQueue: deriveTodayPracticeQueue(studyPath, curriculumProgress, TODAY_PANEL_QUEUE_LIMIT, held) };
@@ -1299,11 +1306,21 @@ export function DepthShell({
               curriculum={curriculum}
               progress={curriculumProgress}
               learning={learningState}
-              settings={learningPersistence.settings}
+              settings={effectiveLearningSettings}
               attempts={canonicalAttempts}
               isLoading={!attemptPersistence.attemptsHydrated || !learningPersistence.hydrated}
-              error={learningPersistence.error}
-              onRetry={learningPersistence.retry}
+              error={
+                learningPersistence.error ??
+                (attemptPersistence.storageStatus === "write-failed"
+                  ? "Some attempt edits or deletions are unsaved. Retry to persist."
+                  : null)
+              }
+              onRetry={() => {
+                if (learningPersistence.error) learningPersistence.retry();
+                if (attemptPersistence.storageStatus === "write-failed") {
+                  attemptPersistence.retryAllFailed();
+                }
+              }}
               onSaveSettings={learningPersistence.saveSettings}
               onSaveOverride={learningPersistence.saveOverride}
               onClearOverride={learningPersistence.clearOverride}

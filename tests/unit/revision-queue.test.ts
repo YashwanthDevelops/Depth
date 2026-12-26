@@ -40,10 +40,10 @@ describe("revision queue, prioritization, overdue aging and weak-pattern detecti
   it("prioritizes weakened -> failed -> full-solution -> assisted -> difficult -> confident and ages overdue items upward while preserving original due dates", () => {
     const attempts: AttemptRecord[] = [
       // q1: mastered then weakened via early reassessment on 2026-04-29 -> due 2026-04-30
-      makeAttempt("w1", q1.id, "independent_with_difficulty", ist("2026-03-01")),
-      makeAttempt("w2", q1.id, "independent_with_difficulty", ist("2026-03-08")),
-      makeAttempt("w3", q1.id, "independent_with_difficulty", ist("2026-03-22")),
-      makeAttempt("w4", q1.id, "confident_and_optimal", ist("2026-04-21")),
+      makeAttempt("w0", q1.id, "independent_with_difficulty", ist("2026-02-20")),
+      makeAttempt("w1", q1.id, "independent_with_difficulty", ist("2026-02-27")),
+      makeAttempt("w2", q1.id, "independent_with_difficulty", ist("2026-03-13")),
+      makeAttempt("w3", q1.id, "confident_and_optimal", ist("2026-04-12")),
       makeAttempt("w5", q1.id, "could_not_solve", ist("2026-04-29"), { earlyReassessment: true }),
       // q2: failed on 2026-04-29 -> due 2026-04-30
       makeAttempt("f1", q2.id, "could_not_solve", ist("2026-04-29")),

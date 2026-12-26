@@ -1,5 +1,5 @@
 import type { AttemptDetails, AttemptOutcome, AttemptRecord, RevisionMode } from "./attempts";
-import { suggestAssistanceLevel } from "./blind-revision";
+import { createBlindCueState, revealCue, type BlindCueKind } from "./blind-revision";
 
 import type { Difficulty } from "@/lib/curriculum/types";
 
@@ -160,9 +160,14 @@ export function changeSession(
   }
   if (action.type === "reveal") {
     const currentDraft = s.drafts[question] ?? {};
-    const existing = currentDraft.revealedCues ?? [];
-    const revealedCues = existing.includes(action.cue) ? existing : [...existing, action.cue];
-    const suggested = suggestAssistanceLevel(revealedCues);
+    const nextBlind = revealCue(
+      createBlindCueState(
+        Boolean(s.blind),
+        (currentDraft.revealedCues ?? []) as BlindCueKind[],
+      ),
+      action.cue as BlindCueKind,
+    );
+    const suggested = nextBlind.suggestedAssistance;
     const nextAssistance =
       suggested !== undefined &&
       (currentDraft.assistance === undefined || currentDraft.assistance < suggested)
@@ -170,7 +175,7 @@ export function changeSession(
         : currentDraft.assistance;
     s.drafts[question] = {
       ...currentDraft,
-      revealedCues,
+      revealedCues: [...nextBlind.revealedCues],
       ...(nextAssistance !== undefined ? { assistance: nextAssistance } : {}),
     };
     return;
@@ -276,13 +281,23 @@ export function sessionAlerts(s: SolveSession, difficulty: Difficulty, now: numb
   };
 }
 
-export function dayQueue(ids: string[], sessions: SolveSession[], midnight: number) {
+export function dayQueue(
+  ids: string[],
+  sessions: SolveSession[],
+  midnight: number,
+  canonicalAttempts?: readonly AttemptRecord[],
+) {
   const held = new Map<string, Destination>();
+  const deletedIds = new Set(
+    canonicalAttempts?.filter((a) => Boolean(a.deletedAt)).map((a) => a.id) ?? [],
+  );
   for (const s of sessions) {
     for (const skip of s.skips) {
       if (skip.at >= midnight && skip.to !== "Queue end") held.set(skip.question, skip.to);
     }
-    for (const a of s.attempts) held.delete(a.questionId);
+    for (const a of s.attempts) {
+      if (!deletedIds.has(a.id)) held.delete(a.questionId);
+    }
   }
   const open = new Set(ids);
   return {

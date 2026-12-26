@@ -394,6 +394,9 @@ function Minutes({ value, save }: { value: number; save: (n: number) => void }) 
 function Summary({ session: s, model }: { session: SolveSession; model: Workspace }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [lastEdit, setLastEdit] = useState<{ attemptId: string; previous: AttemptRecord } | null>(
+    null,
+  );
   const canonicalById = useMemo(
     () => new Map(model.canonicalAttempts.map((a) => [a.id, a])),
     [model.canonicalAttempts],
@@ -423,6 +426,24 @@ function Summary({ session: s, model }: { session: SolveSession; model: Workspac
         {count ? Math.round((independent * 100) / count) + "% independent" : "No outcomes"} ·{" "}
         {s.skips.length} skipped
       </p>
+      {lastEdit && (
+        <div role="status" className="session-row rounded-control border border-border px-3 py-2 text-xs">
+          <span>Attempt updated for {title(lastEdit.previous.questionId)}. Schedule recalculated.</span>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              model.onUpdateAttempt(lastEdit.attemptId, lastEdit.previous);
+              setLastEdit(null);
+            }}
+          >
+            <RotateCcw size={12} /> Undo edit
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setLastEdit(null)}>
+            Dismiss
+          </Button>
+        </div>
+      )}
       {effectiveAttempts.map((a) => {
         const qState = model.learning.byQuestion.get(a.questionId);
         const isEditing = editingId === a.id;
@@ -489,6 +510,7 @@ function Summary({ session: s, model }: { session: SolveSession; model: Workspac
                   const fd = new FormData(e.currentTarget);
                   const outcome = String(fd.get("outcome")) as AttemptOutcome;
                   const assistanceRaw = String(fd.get("assistance"));
+                  setLastEdit({ attemptId: a.id, previous: a });
                   model.onUpdateAttempt(a.id, {
                     outcome,
                     assistance: assistanceRaw === "" ? undefined : Number(assistanceRaw),

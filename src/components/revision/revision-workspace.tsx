@@ -754,6 +754,9 @@ export function RevisionWorkspace({
                         {state.dueDate && (
                           <span className="font-mono">
                             Due {state.dueDate}
+                            {state.originalDueDate &&
+                              state.originalDueDate !== state.dueDate &&
+                              ` (orig. ${state.originalDueDate})`}
                             {state.overdueDays > 0 && ` (${state.overdueDays}d overdue)`}
                             {agingBoost > 0 && ` · aged +${agingBoost}`}
                           </span>
@@ -792,7 +795,7 @@ export function RevisionWorkspace({
                       {/* Manual schedule & mastery override */}
                       <OverrideEditor
                         questionId={question.id}
-                        currentDue={state.manualDueOverride?.date ?? state.dueDate ?? learning.todayKey}
+                        currentDue={state.manualDueOverride?.date ?? ""}
                         currentDueReason={state.manualDueOverride?.reason ?? ""}
                         currentMastery={state.manualMasteryOverride?.state ?? ""}
                         currentMasteryReason={state.manualMasteryOverride?.reason ?? ""}
