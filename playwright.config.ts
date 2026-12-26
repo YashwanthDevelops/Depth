@@ -1,5 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Offline reload needs the production shell without the dev server connection.
+const port = 3150;
+const baseURL = `http://127.0.0.1:${port}`;
+
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: true,
@@ -8,7 +12,7 @@ export default defineConfig({
   workers: 2,
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:3150",
+    baseURL,
     trace: "on-first-retry",
     viewport: { width: 1440, height: 900 },
   },
@@ -19,8 +23,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run build && npm run start -- --hostname 127.0.0.1 --port 3150",
-    url: "http://127.0.0.1:3150",
+    command: `npm run build && npm run start -- --hostname 127.0.0.1 --port ${port}`,
+    url: baseURL,
     reuseExistingServer: false,
     timeout: 120_000,
   },

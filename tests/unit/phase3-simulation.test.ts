@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { deriveAnalyticsSnapshot } from "@/lib/analytics/analytics";
 import { buildStudyPath } from "@/lib/curriculum/study-path";
+import { changeSession, createSession } from "@/lib/learning/solve-session";
 import type { AttemptRecord } from "@/lib/learning/attempts";
 import { DEFAULT_LEARNING_SETTINGS as settings, deriveLearningState } from "@/lib/learning/spaced-repetition";
 import { addStudyDays } from "@/lib/learning/study-day";
@@ -9,7 +10,7 @@ import { createOrResumeAssessmentDraft, saveMockAssessment, updateAssessmentDraf
 import { applyRecoveryOption, computeForecast, computeRecoveryOptions, estimateSolvingPace } from "@/lib/planner/forecast";
 import { computeDayBudgetAllocation, getMockScheduleReport, markMissedMockSlots, toggleMockSlotComplete } from "@/lib/planner/mock-scheduler";
 import { completeCycle, enterMaintenanceMode, extendCycle, startAnotherPass, startCycle, toggleTaskPin, type SessionDurationLike } from "@/lib/planner/plan-engine";
-import { createEmptyPlannerState } from "@/lib/planner/types";
+import { createEmptyPlannerState, type PreparationCycle } from "@/lib/planner/types";
 import { mockActivity, studyMinutes, weeklyActivity } from "@/lib/planner/weekly";
 import { createCompleteBackupBundle, parseBackupFileBytes } from "@/lib/storage/backup";
 import { MemoryDepthRepository } from "@/lib/storage/repository";
@@ -64,9 +65,14 @@ test("90 study days reconcile capacity, recovery, readiness and restored cycle c
       const id = date + "-" + leetcodeId;
       const start = now + (leetcodeId === 9002 ? 60 * minute : 0);
       const end = start + duration * minute;
-      sessions.push({ id, started: start, ended: end, intervals: [{ start, end, kind: "solve" }] });
-      await repo.saveAttempt({ id, leetcodeId, questionId: "lc-" + leetcodeId, outcome,
-        recordedAt: new Date(end).toISOString(), durationMs: duration * minute, mode: "full_solve" });
+      const session = createSession(id, ["lc-" + leetcodeId], start);
+      changeSession(session, { type: "start" }, start);
+      const attempt = changeSession(session, { type: "record", outcome }, end);
+      const state = await repo.getSessions();
+      expect(await repo.commitSession({
+        ...state, revision: state.revision + 1, history: [...state.history, session], attempt,
+      })).toBe(true);
+      sessions.push(session);
     }
     if (n === 7) {
       const learningState = deriveLearningState(curriculum, await repo.getAttempts(), [], settings, now);
@@ -127,7 +133,7 @@ test("90 study days reconcile capacity, recovery, readiness and restored cycle c
   }).readiness;
   const original = await repo.getAttempts();
   expect(readiness(original).reviews.numerator).toBe(1);
-  await repo.saveAttempt({ ...original.find(a => a.id === "80-9001")!, editedAt: iso(90), outcome: "confident_and_optimal" });
+  await repo.saveAttempt({ ...original.find(a => a.sessionId === "80-9001")!, editedAt: iso(90), outcome: "confident_and_optimal" });
   const corrected = await repo.getAttempts();
   expect(corrected).toHaveLength(5);
   const result = readiness(corrected);
@@ -147,29 +153,37 @@ async function verifyRestoredChoices(
   planner: ReturnType<typeof createEmptyPlannerState>,
 ) {
   const bundle = createCompleteBackupBundle(await repo.exportAllData(), iso(90));
-  for (const choice of ["extension", "another_pass", "maintenance"] as const) {
+  const nowIso = iso(90);
+  const original = planner.activeCycle!;
+  const choices = [
+    { apply: (cycle: PreparationCycle) => extendCycle(cycle, 7, nowIso), end: 97, type: "full" },
+    { apply: (cycle: PreparationCycle) => enterMaintenanceMode(cycle, nowIso), end: 120, type: "revision_only" },
+    { apply: (previousCycle: PreparationCycle) => startAnotherPass({ previousCycle, id: "second", type: "full",
+      startDate: day(91), cycleDays: 90, nowIso, studyPath }), end: 180, type: "full", archive: true },
+  ];
+  for (const choice of choices) {
     const backup = parseBackupFileBytes(bundle, "fiction.zip");
     if (!backup.valid) throw new Error("Cycle backup rejected");
     const copy = new MemoryDepthRepository();
     await copy.replaceAllData(backup.snapshot);
     const state = (await copy.getPlannerState())!;
-    const previous = state.activeCycle!;
-    const nowIso = iso(90);
-    if (choice === "another_pass") {
-      state.archivedCycles.push(completeCycle(previous, nowIso, choice));
-      state.activeCycle = startAnotherPass({ previousCycle: previous, id: "second", type: "full",
-        startDate: day(91), cycleDays: 90, nowIso, studyPath });
-    } else {
-      state.activeCycle = choice === "extension" ? extendCycle(previous, 7, nowIso) : enterMaintenanceMode(previous, nowIso);
-    }
+    if (choice.archive) state.archivedCycles.push(completeCycle(state.activeCycle!, nowIso, "another_pass"));
+    state.activeCycle = choice.apply(state.activeCycle!);
     await copy.savePlannerState(state);
     const reopened = (await copy.getPlannerState())!;
-    expect(reopened.activeCycle?.targetEndDate).toBe(day(choice === "extension" ? 97 : choice === "maintenance" ? 120 : 180));
-    if (choice === "another_pass") expect(reopened.archivedCycles[0]?.id).toBe(planner.activeCycle!.id);
-    if (choice === "maintenance") expect(reopened.activeCycle?.type).toBe("revision_only");
+    expect(reopened.activeCycle).toMatchObject({ targetEndDate: day(choice.end), type: choice.type });
+    const historical = choice.archive ? reopened.archivedCycles[0]! : reopened.activeCycle!;
+    expect(historical.id).toBe(original.id);
     expect(reopened.mockSessions).toEqual(planner.mockSessions);
     expect(reopened.mockHistory).toEqual(planner.mockHistory);
     expect(reopened.mockReviewItems).toEqual(planner.mockReviewItems);
     expect(await copy.getAttempts()).toEqual(corrected);
+    const { history } = await copy.getSessions();
+    expect(history).toHaveLength(5);
+    const restored = [...history, ...mockActivity(reopened.mockSessions!, historical.id)];
+    const minutes = studyMinutes(restored, Date.parse(nowIso), { timezone: "UTC", boundaryHour: 4 });
+    const { weeks } = weeklyActivity(historical, day(90), minutes);
+    expect(weeks).toHaveLength(12);
+    expect(weeks.reduce((total, week) => total + week.minutes, 0)).toBe(115);
   }
 }
