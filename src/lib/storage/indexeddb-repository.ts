@@ -1,4 +1,8 @@
 import {
+  sanitizePlannerState,
+  type PlannerState,
+} from "@/lib/planner/types";
+import {
   sanitizeProblemsViewState,
   type ProblemsViewState,
 } from "@/lib/curriculum/problems-filter";
@@ -57,7 +61,7 @@ import {
 
 const SESSIONS_STORE = "sessions";
 const DB_NAME = "depth-prototype-db";
-const DB_VERSION = 6;
+const DB_VERSION = 7;
 const PREFERENCES_STORE = "preferences";
 const ATTEMPTS_STORE = "attempts";
 const OVERRIDES_STORE = "overrides";
@@ -74,6 +78,8 @@ const PATTERNS_STORE = "patterns";
 const RESOURCES_STORE = "resources";
 const FLASHCARDS_STORE = "flashcards";
 const FLASHCARD_REVIEWS_STORE = "flashcardReviews";
+const PLANNER_STORE = "planner";
+const PLANNER_RECORD_KEY = "planner-state";
 const VIEWPORT_RECORD_KEY = "roadmap-viewport";
 const SHELL_PREFERENCES_RECORD_KEY = "shell-preferences";
 const PROBLEMS_VIEW_RECORD_KEY = "problems-view-state";
@@ -136,6 +142,9 @@ function openDepthDatabase(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(FLASHCARD_REVIEWS_STORE)) {
         db.createObjectStore(FLASHCARD_REVIEWS_STORE, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(PLANNER_STORE)) {
+        db.createObjectStore(PLANNER_STORE);
       }
     };
 
@@ -677,6 +686,21 @@ export class IndexedDbDepthRepository implements DepthRepository {
     if (!clean) return;
     await this.writeToStore(FLASHCARD_REVIEWS_STORE, (store) => {
       store.put(clean);
+    });
+  }
+
+  async getPlannerState(fallbackTodayKey = "2026-01-01"): Promise<PlannerState | null> {
+    const raw = await this.readFromStore<unknown>(PLANNER_STORE, (store) =>
+      store.get(PLANNER_RECORD_KEY),
+    );
+    return raw ? sanitizePlannerState(raw, fallbackTodayKey) : null;
+  }
+
+  async savePlannerState(state: PlannerState): Promise<void> {
+    const clean = sanitizePlannerState(state, state.preferences.defaultStartDate);
+    if (!clean) return;
+    await this.writeToStore(PLANNER_STORE, (store) => {
+      store.put(clean, PLANNER_RECORD_KEY);
     });
   }
 }

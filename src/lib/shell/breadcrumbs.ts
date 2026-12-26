@@ -1,7 +1,7 @@
 import type { TopicDetail } from "@/lib/curriculum/types";
 import type { ContextPanel } from "@/lib/shell/context-panel";
 
-export type ShellViewId = "roadmap" | "problems" | "revision" | "knowledge" | "mistakes";
+export type ShellViewId = "roadmap" | "problems" | "revision" | "knowledge" | "mistakes" | "planner";
 
 export type ShellBreadcrumbAction =
   | { kind: "clear-selection" }
@@ -30,11 +30,13 @@ export function deriveShellBreadcrumbs({
       ? "Roadmap"
       : activeView === "revision"
         ? "Revision"
-        : activeView === "knowledge"
-          ? "Knowledge Base"
-          : activeView === "mistakes"
-            ? "Mistake Journal"
-            : "All Problems";
+        : activeView === "planner"
+          ? "Planner"
+          : activeView === "knowledge"
+            ? "Knowledge Base"
+            : activeView === "mistakes"
+              ? "Mistake Journal"
+              : "All Problems";
   const topic = panel.kind === "today" ? null : (topicById.get(panel.topicId) ?? null);
 
   if (!topic) {

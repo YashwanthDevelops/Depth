@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   BookOpen,
   CalendarCheck,
+  CalendarRange,
   ChevronRight,
   Focus,
   GitBranch,
@@ -49,6 +50,12 @@ import { createNoteFromAttempt } from "@/lib/knowledge/knowledge-service";
 import { KnowledgeWorkspace } from "@/components/knowledge/knowledge-workspace";
 import { MistakeJournalWorkspace } from "@/components/knowledge/mistake-journal-workspace";
 import { RevisionWorkspace } from "@/components/revision/revision-workspace";
+import { PlannerWorkspace } from "@/components/planner/planner-workspace";
+import { OnboardingCard } from "@/components/planner/onboarding-card";
+import { TodayPlannerPreview } from "@/components/planner/today-planner-preview";
+import { computeDaySummary } from "@/lib/planner/plan-engine";
+import { studyDayKey } from "@/lib/learning/study-day";
+import { usePlanner } from "@/lib/storage/use-planner";
 import type {
   RoadmapLayoutResult,
   RoadmapViewMode,
@@ -161,6 +168,7 @@ const TODAY_PANEL_QUEUE_LIMIT = 16;
 const RAIL_ITEMS = [
   { id: "roadmap", label: "Roadmap", icon: GitBranch },
   { id: "today", label: "Today", icon: CalendarCheck },
+  { id: "planner", label: "Planner", icon: CalendarRange },
   { id: "problems", label: "All Problems", icon: List },
   { id: "revision", label: "Revision", icon: Repeat },
   { id: "knowledge", label: "Knowledge Base", icon: BookOpen },
@@ -248,6 +256,41 @@ export function DepthShell({
   );
 
   const sessions = useMemo(() => (active ? [...history, active] : history), [history, active]);
+  const todayStudyDayKey = useMemo(
+    () => studyDayKey(nowMs, learningPersistence.settings.studyDay),
+    [nowMs, learningPersistence.settings.studyDay],
+  );
+  const planner = usePlanner({
+    todayKey: todayStudyDayKey,
+    studyPath,
+  });
+  const landingAppliedRef = useRef(false);
+  useEffect(() => {
+    if (!planner.hydrated || landingAppliedRef.current) return;
+    landingAppliedRef.current = true;
+    const landing = planner.state.preferences.defaultLandingPage;
+    if (planner.state.activeCycle) {
+      if (landing === "planner" || landing === "roadmap" || landing === "problems" || landing === "revision" || landing === "knowledge" || landing === "mistakes") {
+        setActiveView(landing);
+      } else {
+        setActiveView("roadmap");
+      }
+    }
+  }, [planner.hydrated, planner.state.activeCycle, planner.state.preferences.defaultLandingPage]);
+
+  const todayPlannerSummary = useMemo(
+    () =>
+      planner.state.activeCycle
+        ? computeDaySummary({
+            cycle: planner.state.activeCycle,
+            dayKey: todayStudyDayKey,
+            sessions,
+            nowMs,
+            studyDayConfig: learningPersistence.settings.studyDay,
+          })
+        : null,
+    [planner.state.activeCycle, todayStudyDayKey, sessions, nowMs, learningPersistence.settings.studyDay],
+  );
   const canonicalAttempts = useMemo(
     () =>
       controller.ready
@@ -1461,6 +1504,42 @@ export function DepthShell({
               onStartPracticeSession={handleStartMistakePractice}
               onOpenQuestionNote={(question) => void handleOpenQuestionNote(question)}
             />
+          ) : activeView === "planner" ? (
+            <PlannerWorkspace
+              todayKey={todayStudyDayKey}
+              curriculum={curriculum}
+              studyPath={studyPath}
+              learningState={learningState}
+              sessions={sessions}
+              studyDayConfig={effectiveLearningSettings.studyDay}
+              hasLegacyAttempts={canonicalAttempts.length > 0}
+              plannerState={planner.state}
+              hydrated={planner.hydrated}
+              loadError={planner.loadError}
+              saveError={planner.saveError}
+              canUndo={planner.canUndo}
+              onRetrySave={planner.retrySave}
+              onBeginPreparation={planner.beginPreparation}
+              onUpdatePreferences={planner.updatePreferences}
+              onMoveTask={planner.moveTask}
+              onBulkMoveTasks={planner.bulkMoveTasks}
+              onMoveDayTasks={planner.moveDayTasks}
+              onTogglePin={planner.togglePin}
+              onMoveUnfinishedForward={planner.moveUnfinishedForward}
+              onRestoreGeneratedPlan={planner.restoreGeneratedPlan}
+              onSetDayOverride={planner.setDayOverride}
+              onClearDayOverride={planner.clearDayOverride}
+              onUpdateWeekdayMinutes={planner.updateWeekdayMinutes}
+              onUpdateBudget={planner.updateBudget}
+              onPauseCycle={planner.pauseCycle}
+              onResumeCycle={planner.resumeCycle}
+              onExtendCycle={planner.extendCycle}
+              onCompleteCycle={planner.completeCycle}
+              onSetMilestoneDate={planner.setMilestoneDate}
+              onToggleTaskStatus={planner.toggleTaskStatus}
+              onToggleExtraWork={planner.toggleExtraWork}
+              onUndo={planner.undo}
+            />
           ) : activeView === "revision" ? (
             <RevisionWorkspace
               curriculum={curriculum}
@@ -1687,6 +1766,27 @@ export function DepthShell({
                 >
                   <TodayPanel
                     sessionControls={<TodayControls model={workspace} />}
+                    plannerSection={
+                      planner.hydrated ? (
+                        planner.state.activeCycle && todayPlannerSummary ? (
+                          <TodayPlannerPreview
+                            cycle={planner.state.activeCycle}
+                            daySummary={todayPlannerSummary}
+                            onOpenPlanner={() => setActiveView("planner")}
+                            onToggleExtraWork={planner.toggleExtraWork}
+                          />
+                        ) : !planner.state.onboardingDismissed ? (
+                          <OnboardingCard
+                            todayKey={todayStudyDayKey}
+                            preferences={planner.state.preferences}
+                            studyPath={studyPath}
+                            hasLegacyAttempts={canonicalAttempts.length > 0}
+                            onBeginPreparation={planner.beginPreparation}
+                            onDismiss={planner.dismissOnboarding}
+                          />
+                        ) : null
+                      ) : null
+                    }
                     queue={todayQueue}
                     topicById={topicById}
                     isLoading={!attemptPersistence.attemptsHydrated}

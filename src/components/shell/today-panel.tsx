@@ -34,6 +34,7 @@ import { SkeletonBlock, TodayPanelSkeleton } from "./skeletons";
 
 interface TodayPanelProps {
   sessionControls: React.ReactNode;
+  plannerSection?: React.ReactNode;
   queue: TodayPracticeQueue;
   topicById: ReadonlyMap<string, TopicDetail>;
   isLoading?: boolean;
@@ -63,6 +64,7 @@ function findPrimaryTodayAction(panel: HTMLElement): HTMLElement | null {
 
 export function TodayPanel({
   sessionControls,
+  plannerSection,
   queue,
   topicById,
   isLoading = false,
@@ -229,6 +231,9 @@ export function TodayPanel({
         </div>
       </div>
 
+      {plannerSection && (
+        <div className="border-b border-border px-4 py-3">{plannerSection}</div>
+      )}
       {sessionControls}
       {isLoading ? (
         <TodayPanelSkeleton />

@@ -1,4 +1,8 @@
 import {
+  sanitizePlannerState,
+  type PlannerState,
+} from "@/lib/planner/types";
+import {
   sanitizeProblemsViewState,
   type ProblemsViewState,
 } from "@/lib/curriculum/problems-filter";
@@ -112,6 +116,8 @@ export interface DepthRepository {
   saveFlashcardSchedule(schedule: FlashcardSchedule): Promise<void>;
   getFlashcardReviews(): Promise<FlashcardReviewEvent[]>;
   saveFlashcardReview(event: FlashcardReviewEvent): Promise<void>;
+  getPlannerState(fallbackTodayKey?: string): Promise<PlannerState | null>;
+  savePlannerState(state: PlannerState): Promise<void>;
 }
 
 export class MemoryDepthRepository implements DepthRepository {
@@ -148,6 +154,7 @@ export class MemoryDepthRepository implements DepthRepository {
   private resourcesById = new Map<string, LearningResource>();
   private flashcardsById = new Map<string, FlashcardSchedule>();
   private flashcardReviewsById = new Map<string, FlashcardReviewEvent>();
+  private plannerState: PlannerState | null = null;
 
   async getLearningSettings(): Promise<LearningSettings | null> {
     return this.learningSettings ? sanitizeLearningSettings(this.learningSettings) : null;
@@ -396,6 +403,16 @@ export class MemoryDepthRepository implements DepthRepository {
     const clean = sanitizeFlashcardReviewEvent(event);
     if (!clean) return;
     this.flashcardReviewsById.set(clean.id, clean);
+  }
+
+  async getPlannerState(fallbackTodayKey = "2026-01-01"): Promise<PlannerState | null> {
+    return this.plannerState ? sanitizePlannerState(this.plannerState, fallbackTodayKey) : null;
+  }
+
+  async savePlannerState(state: PlannerState): Promise<void> {
+    const clean = sanitizePlannerState(state, state.preferences.defaultStartDate);
+    if (!clean) return;
+    this.plannerState = structuredClone(clean);
   }
 }
 
