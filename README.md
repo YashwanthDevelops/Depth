@@ -70,6 +70,18 @@ tests/
 └── e2e/                         # Playwright end-to-end specs
 ```
 
+## Private mock setup
+
+Apply the Supabase migrations in order. With Node 24 or newer, run
+`node scripts/validate-mocks.mjs` in a private checkout containing the research
+source. This reports counts only. Supply a new file path outside the checkout
+as the sole argument to write the validated JSON for secret provisioning.
+Set the server-only `DEPTH_MOCK_BANK` secret to that JSON and keep its order
+stable during a cycle. Never commit the file or expose it through public
+environment variables. Sync the active plan before starting a scheduled mock.
+The database records sitting times and anonymous pair numbers only. Local
+practice mode continues to use fictional prompts.
+
 ## Tracking
 
 Active work and milestones are tracked in [Depth GitHub Issues](https://github.com/YashwanthDevelops/Depth/issues).

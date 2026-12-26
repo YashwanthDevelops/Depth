@@ -106,6 +106,8 @@ test("an unfinished fictional assessment stays exclusively on the source device"
   });
   if (!started.ok) throw new Error("Fixture failed");
   planner.mockSessions = [started.session];
+  const { serializeJsonBackup } = await import("@/lib/storage/backup");
+  expect(serializeJsonBackup(data).includes(started.session.questions[0].prompt)).toBe(false);
   expect(prepareMigration(data).data.plannerState?.mockSessions?.length).toBe(
     0,
   );

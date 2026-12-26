@@ -62,7 +62,7 @@ interface CurriculumEditorWorkspaceProps {
   saveError: string | null;
   onRetryLoad: () => void;
   onRetrySave: () => void;
-  onSaveOverlay: (next: CurriculumOverlay) => void;
+  onSaveOverlay: (next: CurriculumOverlay) => Promise<boolean>;
   onRestoreDefaults: () => void;
   onRestoreQuestion: (questionId: string) => void;
   onOpenQuestionDetail: (questionId: string) => void;
@@ -192,9 +192,9 @@ export function CurriculumEditorWorkspace({
     );
   }
 
-  const handleSaveAtomic = () => {
+  const handleSaveAtomic = async () => {
     if (!validation.valid) return;
-    onSaveOverlay(activeDraft);
+    if (!await onSaveOverlay(activeDraft)) return;
     setHistory(createDraftHistory(activeDraft));
     setIsDirty(false);
     setStatusMessage("Curriculum changes saved and synced across roadmap, search, and planner.");
@@ -282,7 +282,7 @@ export function CurriculumEditorWorkspace({
     });
   };
 
-  const handleAddSingleQuestion = () => {
+  const handleAddSingleQuestion = async () => {
     if (!urlSuggestion || !urlSuggestion.valid) return;
     const lastTopic = draftEffective.curriculum.topics[draftEffective.curriculum.topics.length - 1];
     const lastSubtopic = lastTopic?.subtopics[lastTopic.subtopics.length - 1];
@@ -330,7 +330,7 @@ export function CurriculumEditorWorkspace({
       skipDuplicates: true,
     });
 
-    onSaveOverlay(next);
+    if (!await onSaveOverlay(next)) return;
     setHistory(createDraftHistory(next));
     setIsDirty(false);
     setSingleUrl("");
@@ -345,7 +345,7 @@ export function CurriculumEditorWorkspace({
     setImportRows(reconciled);
   };
 
-  const handleApplyBulk = () => {
+  const handleApplyBulk = async () => {
     const bulkTopicObj =
       draftEffective.curriculum.topics.find((t) => t.id === bulkTopicId) ??
       draftEffective.curriculum.topics[0];
@@ -359,7 +359,7 @@ export function CurriculumEditorWorkspace({
       existingSubtopicQuestionIds: (bulkSubtopicObj?.questions ?? []).map((q) => q.id),
       skipDuplicates,
     });
-    onSaveOverlay(next);
+    if (!await onSaveOverlay(next)) return;
     setHistory(createDraftHistory(next));
     setIsDirty(false);
     setImportRows([]);

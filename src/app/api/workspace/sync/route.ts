@@ -1,3 +1,4 @@
+import { checkCatalog } from "@/lib/mocks/private-bank";
 import type { NextRequest } from "next/server";
 import { authenticateOwner, sessionCookie, supabase } from "@/lib/cloud";
 import { validateMigration, type Migration } from "@/lib/storage/migration";
@@ -134,7 +135,9 @@ function parsePutBody(body: unknown, authOwner: string): PutPayload {
   )
     return { ok: false, status: 400 };
   try {
-    return { ok: true, revision, snapshot: validateMigration(rawSnapshot) };
+    const snapshot = validateMigration(rawSnapshot);
+    checkCatalog(snapshot.data.curriculumOverlay);
+    return { ok: true, revision, snapshot };
   } catch {
     return { ok: false, status: 400 };
   }

@@ -46,6 +46,49 @@ test("workspace_sync isolates by owner account and enforces monotonic compare-an
       "insert into workspace_sync(owner_id, revision, snapshot) values ('00000000-0000-0000-0000-000000000001', 1, '{\"schemaVersion\":2,\"step\":1}')",
     );
 
+    await db.exec("reset role");
+    await db.exec(
+      readFileSync("supabase/migrations/202612270003_mock.sql", "utf8"),
+    );
+    await db.exec("set role authenticated");
+    const start = () =>
+      db.query("select start_mock('cycle-mock-01') as sitting");
+    expect((await start()).rows).toEqual([{ sitting: null }]);
+    await db.exec("begin");
+    const slot = {
+      id: "cycle-mock-01",
+      cycleId: "cycle",
+      pairOrder: 1,
+      pairId: "mock-pair-01",
+      status: "scheduled",
+      scheduledDate: "2000-01-01",
+      durationMinutes: 60,
+    };
+    const save = (revision: number) =>
+      db.query("update workspace_sync set revision=$1, snapshot=$2", [
+        revision,
+        JSON.stringify({
+          schemaVersion: 2,
+          data: {
+            plannerState: {
+              activeCycle: { id: "cycle", status: "active", mockSlots: [slot] },
+            },
+          },
+        }),
+      ]);
+    slot.scheduledDate = "2999-01-01";
+    await save(2);
+    expect((await start()).rows).toEqual([{ sitting: null }]);
+    slot.scheduledDate = "2000-01-01";
+    await save(3);
+    const first = (await start()).rows;
+    expect(first[0]).toMatchObject({
+      sitting: { pairOrder: 1, durationMinutes: 60 },
+    });
+    slot.durationMinutes = 90;
+    await save(4);
+    expect((await start()).rows).toEqual(first);
+    await db.exec("rollback");
     // Duplicate initial insert fails with primary key conflict
     await expect(
       db.exec(
@@ -81,7 +124,9 @@ test("workspace_sync isolates by owner account and enforces monotonic compare-an
 
     // Other authenticated account cannot read, insert, or update
     await db.exec("set app.uid='00000000-0000-0000-0000-000000000002'");
-    expect((await db.query("select owner_id, revision from workspace_sync")).rows).toEqual([]);
+    expect(
+      (await db.query("select owner_id, revision from workspace_sync")).rows,
+    ).toEqual([]);
     await expect(
       db.exec(
         "insert into workspace_sync(owner_id, revision, snapshot) values ('00000000-0000-0000-0000-000000000002', 1, '{\"schemaVersion\":2}')",
@@ -94,9 +139,9 @@ test("workspace_sync isolates by owner account and enforces monotonic compare-an
 
     // Anon is denied
     await db.exec("set role anon");
-    await expect(db.query("select owner_id from workspace_sync")).rejects.toThrow(
-      /permission denied/,
-    );
+    await expect(
+      db.query("select owner_id from workspace_sync"),
+    ).rejects.toThrow(/permission denied/);
 
     // Owner still sees their untouched revision 2 snapshot
     await db.exec(

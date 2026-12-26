@@ -217,7 +217,7 @@ export function DepthShell({
   studyPathLayout: baseStudyPathLayout,
   prerequisiteEdges: basePrerequisiteEdges,
 }: DepthShellProps) {
-  const curriculumOverlay = useCurriculumOverlay();
+  const curriculumOverlay = useCurriculumOverlay(undefined, cloudLanding !== undefined);
   const collectionsState = useCollections();
   const [detailQuestionId, setDetailQuestionId] = useState<string | null>(null);
   const [detailReturnView, setDetailReturnView] = useState<ShellViewId>("roadmap");
@@ -1758,6 +1758,7 @@ export function DepthShell({
               hasActiveSolveSession={Boolean(active)}
               onStartMock={(slotId) =>
                 planner.startMock(slotId, {
+                  privateStart: cloudLanding !== undefined,
                   hasActiveSolveSession: Boolean(active),
                 })
               }

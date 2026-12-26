@@ -12,6 +12,7 @@ async function readBody(req: IncomingMessage) {
   return JSON.parse(body);
 }
 async function startCloud() {
+  let startedAtMs: number | undefined;
   let saved: unknown[] = [];
   const migrations: unknown[] = [];
   const auth = createServer(async (req, res) => {
@@ -37,6 +38,13 @@ async function startCloud() {
       );
       return;
     }
+    if (req.url === "/rest/v1/rpc/start_mock") {
+      const { requested_slot } = await readBody(req);
+      startedAtMs ??= Date.now();
+      res.end(JSON.stringify(requested_slot.endsWith("-mock-01")
+        ? { pairOrder: 1, startedAtMs, durationMinutes: 60 } : null));
+      return;
+    }
     if (req.url?.startsWith("/rest/v1/workspace_migrations")) {
       if (req.method === "POST") {
         migrations.push(await readBody(req));
@@ -56,6 +64,55 @@ async function startCloud() {
   await new Promise<void>((resolve) => auth.listen(3152, "127.0.0.1", resolve));
   return auth;
 }
+test("private mock retries, reload and partial release", async ({browser}) => {
+  test.setTimeout(60000);
+  const auth = await startCloud();
+  const first = await browser.newContext();
+  try {
+    await first.addCookies([{url, name:"depth_session", value:"owner"}]);
+    const mock = await first.newPage();
+    await mock.goto(url);
+    const nav = mock.getByRole("navigation", { name: "Primary navigation" });
+    await nav.getByRole("button", { name: "Mocks" }).click();
+    await mock.getByTestId("mocks-open-planner").click();
+    await mock
+      .getByTestId("planner-empty")
+      .getByTestId("begin-preparation-button")
+      .click();
+    await expect(mock.getByTestId("planner-workspace")).toBeVisible();
+    await nav.getByRole("button", { name: "Mocks" }).click();
+    await expect(mock.locator("body")).not.toContainText("fiction-0");
+    await first.setOffline(true);
+    await mock.getByTestId("mock-start-01").click();
+    await expect(mock.getByTestId("mocks-start-error")).toContainText("online");
+    await first.setOffline(false);
+    const start = mock.waitForRequest(r => r.url().endsWith("/api/workspace/mock"));
+    await mock.getByTestId("mock-start-01").click();
+    const request = await start;
+    const retry = await first.request.post(request.url(), { headers: { Origin: url }, data: request.postDataJSON() });
+    expect(await retry.json()).toEqual(await (await request.response())!.json());
+    await expect(mock.getByTestId("mock-active-question-prompt")).toContainText("fiction-0");
+    await mock.getByTestId("mock-active-work-input").fill("Fictional answer");
+    await mock.reload();
+    await expect(mock.getByTestId("mock-active-work-input")).toHaveValue("Fictional answer");
+    await mock.getByTestId("mock-submit-button").click();
+    await mock.getByTestId("mock-submit-confirm").click();
+    await mock.getByTestId("mock-assessment-start").click();
+    await expect(mock.locator("body")).not.toContainText("fiction-1");
+    await mock.getByTestId("mock-assess-q-1-outcome-could_not_solve").click();
+    await mock.getByTestId("mock-assessment-save").click();
+    await nav.getByRole("button", { name: "Revision" }).click();
+    await mock.getByTestId("revision-tab-all").click();
+    await expect(mock.getByTestId("mock-review-item-mock-01-a")).toBeVisible();
+    await expect(mock.getByTestId("mock-review-item-mock-01-b")).toHaveCount(0);
+    await nav.getByRole("button", { name: "Mocks" }).click();
+    await expect(mock.getByTestId("mock-history-entry-01")).toBeVisible();
+  } finally {
+    await first.close();
+    auth.close();
+  }
+});
+
 test("owner reopens a cloud landing page in a clean browser and signs out", async ({
   browser,
 }) => {

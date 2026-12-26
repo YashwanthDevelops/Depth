@@ -8,7 +8,7 @@ import {
 } from "@/lib/curriculum/overlay-engine";
 import { getDepthRepository, type DepthRepository } from "./repository";
 
-export function useCurriculumOverlay(repository?: DepthRepository) {
+export function useCurriculumOverlay(repository?: DepthRepository, cloud = false) {
   const repoRef = useRef<DepthRepository | null>(null);
   if (!repoRef.current) {
     repoRef.current = repository ?? getDepthRepository();
@@ -115,7 +115,23 @@ export function useCurriculumOverlay(repository?: DepthRepository) {
     saveError,
     retryLoad: loadOverlay,
     retrySave,
-    saveOverlay: commit,
+    saveOverlay: async (next: CurriculumOverlay) => {
+      const catalog = Object.values(next.questions);
+      if (cloud && catalog.some(q => q.isCustom || q.leetcodeId || q.externalId || q.url)) {
+        try {
+          const response = await fetch("/api/workspace/mock", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ catalog }),
+          });
+          if (!response.ok) throw Error();
+        } catch {
+          setSaveError("Catalog could not be validated. Check your entries and connection.");
+          return false;
+        }
+      }
+      commit(next);
+      return true;
+    },
     restoreDefaults,
     updateQuestion,
     archiveQuestion,

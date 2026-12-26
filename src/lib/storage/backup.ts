@@ -1,3 +1,4 @@
+import { releasedOnly } from "./released-only";
 import { sanitizeCollectionsState } from "@/lib/collections/collections";
 import { sanitizeCurriculumOverlay } from "@/lib/curriculum/overlay-engine";
 import { sanitizeProblemsViewState } from "@/lib/curriculum/problems-filter";
@@ -397,10 +398,11 @@ export function validateAndPreviewBackup(
 }
 
 export function createJsonBackupEnvelope(
-  snapshot: DepthDataSnapshot,
+  source: DepthDataSnapshot,
   nowIso: string = new Date().toISOString(),
   bundleType: "json" | "zip" = "json",
 ): DepthBackupEnvelope {
+  const snapshot = source.plannerState?.mockSessions?.length ? releasedOnly(source) : source;
   return {
     format: BACKUP_FORMAT,
     schemaVersion: BACKUP_SCHEMA_VERSION,

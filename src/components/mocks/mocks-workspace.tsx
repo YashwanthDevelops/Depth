@@ -47,7 +47,7 @@ interface MocksWorkspaceProps {
   onToggleMockComplete: (slotId: string) => void;
   onReconcileMocks: () => void;
   onRegenerateMocks: () => void;
-  onStartMock?: (slotId: string) => MockStartResult;
+  onStartMock?: (slotId: string) => Promise<MockStartResult>;
   onStartOrResumeAssessment?: (slotId: string) => void;
   onUpdateAssessmentQuestion?: (
     slotId: string,
@@ -166,7 +166,7 @@ export function MocksWorkspace({
         <Timer className="h-7 w-7 text-accent" aria-hidden="true" />
         <h1 className="text-lg font-semibold text-ink-primary">Timed Mocks</h1>
         <p className="text-sm leading-relaxed text-ink-secondary">
-          Start a preparation cycle in Planner to reserve 27 anonymous fictional mock pairs:
+          Start a preparation cycle in Planner to reserve 27 anonymous mock pairs:
           0 in days 1–30, 10 in days 31–60, and 17 in days 61–90.
         </p>
         <Button size="sm" onClick={onOpenPlanner} data-testid="mocks-open-planner">
@@ -225,7 +225,7 @@ export function MocksWorkspace({
                     <span className="w-16 shrink-0 font-semibold text-ink-primary tabular-nums">
                       {slot.label}
                     </span>
-                    <span className="text-[11px] text-ink-muted">2 fictional items</span>
+                    <span className="text-[11px] text-ink-muted">2 questions</span>
                     <span
                       className={`rounded-control px-1.5 py-0.5 text-[10px] font-medium capitalize ${
                         STATUS_BADGE_CLASSES[slot.status]
@@ -297,9 +297,9 @@ export function MocksWorkspace({
                             size="sm"
                             data-testid={`mock-start-${paddedOrder}`}
                             disabled={Boolean(activeMockSession) || hasActiveSolveSession}
-                            onClick={() => {
+                            onClick={async () => {
                               setStartError(null);
-                              const res = onStartMock(slot.id);
+                              const res = await onStartMock(slot.id);
                               if (!res.ok) {
                                 setStartError(res.message);
                               }
@@ -387,7 +387,7 @@ export function MocksWorkspace({
             <h1 className="text-base font-semibold text-ink-primary">Mocks</h1>
           </div>
           <p className="text-xs text-ink-secondary">
-            27 anonymous fictional pairs reserved within your cycle budget. Deadline{" "}
+            27 anonymous pairs reserved within your cycle budget. Deadline{" "}
             <span className="font-medium text-ink-primary tabular-nums">{cycle.targetEndDate}</span>.
           </p>
         </div>
