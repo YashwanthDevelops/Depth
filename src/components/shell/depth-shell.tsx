@@ -70,6 +70,8 @@ import { OfflineIndicatorBadge, useOfflineStatus } from "@/components/settings/o
 import { getCrossTabSyncClient } from "@/lib/storage/cross-tab-sync";
 import { RevisionWorkspace } from "@/components/revision/revision-workspace";
 import { MocksWorkspace } from "@/components/mocks/mocks-workspace";
+import { MockRunner } from "@/components/mocks/mock-runner";
+import { getActiveMockSession } from "@/lib/mocks/mock-session";
 import { PlannerWorkspace } from "@/components/planner/planner-workspace";
 import { OnboardingCard } from "@/components/planner/onboarding-card";
 import { TodayPlannerPreview } from "@/components/planner/today-planner-preview";
@@ -1140,8 +1142,21 @@ export function DepthShell({
     setPendingTodayFocusTarget(null);
   }, []);
 
+  const activeMockSession = getActiveMockSession(planner.state.mockSessions ?? []);
+  const prevActiveMockIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const prevId = prevActiveMockIdRef.current;
+    const nextId = activeMockSession?.id ?? null;
+    if (prevId && !nextId) {
+      // Transitioned from running mock to submitted/expired submission summary.
+      setActiveView("mocks");
+    }
+    prevActiveMockIdRef.current = nextId;
+  }, [activeMockSession]);
+
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (activeMockSession) return;
       if (document.querySelector(".session-dialog[open]")) return;
       const action = resolveGlobalShortcut(event, {
         isFocusModeActive: focusMode.active,
@@ -1195,6 +1210,7 @@ export function DepthShell({
     openCommandPalette,
     focusMode.active,
     handleToggleFocus,
+    activeMockSession,
   ]);
 
   function resetView() {
@@ -1248,6 +1264,24 @@ export function DepthShell({
     }
   };
   const recoveryAction = storageNotice?.action ?? null;
+
+  if (activeMockSession) {
+    return (
+      <MockRunner
+        session={activeMockSession}
+        saveError={planner.saveError}
+        onRetrySave={planner.retrySave}
+        onReconcile={planner.reconcileActiveMock}
+        onSwitchQuestion={planner.switchActiveMockQuestion}
+        onUpdateWork={planner.updateActiveMockWork}
+        onSetAttempted={planner.setActiveMockAttempted}
+        onSetMarkedDone={planner.setActiveMockMarkedDone}
+        onPause={planner.pauseActiveMock}
+        onResume={planner.resumeActiveMock}
+        onSubmit={planner.submitActiveMock}
+      />
+    );
+  }
 
   return (
     <div
@@ -1663,11 +1697,18 @@ export function DepthShell({
               onRetrySave={planner.retrySave}
               onOpenPlanner={() => setActiveView("planner")}
               onUpdateMockDuration={planner.updateMockDuration}
+              onUpdateMockPausePolicy={planner.updateMockPausePolicy}
               onMoveMockSlot={planner.moveMockSlot}
               onToggleMockPin={planner.toggleMockPin}
               onToggleMockComplete={planner.toggleMockComplete}
               onReconcileMocks={planner.reconcileMocks}
               onRegenerateMocks={planner.regenerateMocks}
+              hasActiveSolveSession={Boolean(active)}
+              onStartMock={(slotId) =>
+                planner.startMock(slotId, {
+                  hasActiveSolveSession: Boolean(active),
+                })
+              }
             />
           ) : activeView === "revision" ? (
             <RevisionWorkspace

@@ -5,13 +5,20 @@ import {
   AlertTriangle,
   CalendarRange,
   CheckCircle2,
+  Eye,
   Pin,
   PinOff,
+  Play,
   RefreshCw,
   RotateCcw,
   Timer,
 } from "lucide-react";
 import { getMockScheduleReport } from "@/lib/planner/mock-scheduler";
+import {
+  getActiveMockSession,
+  getMockSessionForSlot,
+  type MockStartResult,
+} from "@/lib/mocks/mock-session";
 import {
   MAX_MOCK_DURATION_MINUTES,
   MIN_MOCK_DURATION_MINUTES,
@@ -19,6 +26,7 @@ import {
   type PlannerState,
 } from "@/lib/planner/types";
 import { Button } from "@/components/ui/button";
+import { MockSubmissionSummary } from "./mock-submission-summary";
 
 interface MocksWorkspaceProps {
   todayKey: string;
@@ -30,11 +38,14 @@ interface MocksWorkspaceProps {
   onRetrySave: () => void;
   onOpenPlanner: () => void;
   onUpdateMockDuration: (durationMinutes: number) => void;
+  onUpdateMockPausePolicy?: (pauseAllowed: boolean) => void;
   onMoveMockSlot: (slotId: string, targetDate: string, options?: { pin?: boolean }) => void;
   onToggleMockPin: (slotId: string, pinned?: boolean) => void;
   onToggleMockComplete: (slotId: string) => void;
   onReconcileMocks: () => void;
   onRegenerateMocks: () => void;
+  onStartMock?: (slotId: string) => MockStartResult;
+  hasActiveSolveSession?: boolean;
 }
 
 const STATUS_BADGE_CLASSES: Record<MockSlot["status"], string> = {
@@ -55,23 +66,44 @@ export function MocksWorkspace({
   onRetrySave,
   onOpenPlanner,
   onUpdateMockDuration,
+  onUpdateMockPausePolicy,
   onMoveMockSlot,
   onToggleMockPin,
   onToggleMockComplete,
   onReconcileMocks,
   onRegenerateMocks,
+  onStartMock,
+  hasActiveSolveSession = false,
 }: MocksWorkspaceProps) {
   const cycle = plannerState.activeCycle;
+  const mockSessions = plannerState.mockSessions ?? [];
+  const activeMockSession = getActiveMockSession(mockSessions);
+  const pauseAllowed = Boolean(plannerState.preferences.mockPauseAllowed);
   const [durationDraft, setDurationDraft] = useState(
     String(cycle?.mockDurationMinutes ?? plannerState.preferences.mockDurationMinutes ?? 60),
   );
   const [moveTargets, setMoveTargets] = useState<Record<string, string>>({});
+  const [startError, setStartError] = useState<string | null>(null);
+  const [viewedSubmissionSlotId, setViewedSubmissionSlotId] = useState<string | null>(null);
 
   useEffect(() => {
     if (cycle) {
       setDurationDraft(String(cycle.mockDurationMinutes));
     }
   }, [cycle]);
+
+  const latestSubmission = useMemo(() => {
+    const completed = mockSessions.filter((s) => s.submission !== null);
+    if (completed.length === 0) return null;
+    if (viewedSubmissionSlotId) {
+      const matched = completed.find((s) => s.slotId === viewedSubmissionSlotId);
+      if (matched?.submission) return matched.submission;
+    }
+    return completed
+      .slice()
+      .sort((a, b) => (b.submission!.endedAtMs ?? 0) - (a.submission!.endedAtMs ?? 0))[0]
+      ?.submission ?? null;
+  }, [mockSessions, viewedSubmissionSlotId]);
 
   const report = useMemo(() => (cycle ? getMockScheduleReport(cycle) : null), [cycle]);
 
@@ -199,6 +231,50 @@ export function MocksWorkspace({
                     <span className="min-w-[36px] text-right text-ink-muted">
                       {slot.durationMinutes}m
                     </span>
+                    <span className="rounded-control bg-surface-subtle px-1.5 py-0.5 text-[10px] text-ink-muted">
+                      {pauseAllowed ? "Pause allowed" : "Pause disabled"}
+                    </span>
+
+                    {(() => {
+                      const slotSession = getMockSessionForSlot(mockSessions, slot.id);
+                      const hasSubmission = Boolean(slotSession?.submission);
+                      const paddedOrder = String(slot.pairOrder).padStart(2, "0");
+                      if (hasSubmission) {
+                        return (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            data-testid={`mock-view-result-${paddedOrder}`}
+                            onClick={() => setViewedSubmissionSlotId(slot.id)}
+                            className="h-6 px-2 text-[10px]"
+                          >
+                            <Eye className="mr-1 h-3 w-3" aria-hidden="true" />
+                            View result
+                          </Button>
+                        );
+                      }
+                      if (onStartMock && slot.status !== "completed" && slot.status !== "skipped") {
+                        return (
+                          <Button
+                            size="sm"
+                            data-testid={`mock-start-${paddedOrder}`}
+                            disabled={Boolean(activeMockSession) || hasActiveSolveSession}
+                            onClick={() => {
+                              setStartError(null);
+                              const res = onStartMock(slot.id);
+                              if (!res.ok) {
+                                setStartError(res.message);
+                              }
+                            }}
+                            className="h-6 px-2 text-[10px]"
+                          >
+                            <Play className="mr-1 h-3 w-3" aria-hidden="true" />
+                            Start
+                          </Button>
+                        );
+                      }
+                      return null;
+                    })()}
 
                     {slot.status !== "completed" && (
                       <div className="flex items-center gap-1">
@@ -305,6 +381,21 @@ export function MocksWorkspace({
           >
             Apply
           </Button>
+          {onUpdateMockPausePolicy && (
+            <label
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-control border border-border bg-surface-subtle px-2.5 py-1 text-xs text-ink-secondary"
+              title="Pause is disabled by default during timed mocks"
+            >
+              <input
+                type="checkbox"
+                data-testid="mocks-pause-policy-toggle"
+                checked={pauseAllowed}
+                onChange={(e) => onUpdateMockPausePolicy(e.target.checked)}
+                className="rounded border-border accent-accent"
+              />
+              <span>Allow pause</span>
+            </label>
+          )}
           <Button
             size="sm"
             variant="secondary"
@@ -326,20 +417,36 @@ export function MocksWorkspace({
         </div>
       </header>
 
-      {saveError && (
+      {(saveError || startError) && (
         <div
           role="alert"
-          data-testid="mocks-save-error"
+          data-testid={startError ? "mocks-start-error" : "mocks-save-error"}
           className="flex items-center justify-between gap-2 border-b border-warning/40 bg-warning/10 px-5 py-2 text-xs text-ink-primary"
         >
-          <span>{saveError}</span>
-          <Button size="sm" variant="secondary" onClick={onRetrySave}>
-            Retry save
-          </Button>
+          <span>{startError ?? saveError}</span>
+          {startError ? (
+            <Button size="sm" variant="secondary" onClick={() => setStartError(null)}>
+              Dismiss
+            </Button>
+          ) : (
+            <Button size="sm" variant="secondary" onClick={onRetrySave}>
+              Retry save
+            </Button>
+          )}
         </div>
       )}
 
       <div className="flex-1 space-y-5 overflow-auto p-5">
+        {latestSubmission && (
+          <MockSubmissionSummary
+            submission={latestSubmission}
+            onClose={
+              viewedSubmissionSlotId
+                ? () => setViewedSubmissionSlotId(null)
+                : undefined
+            }
+          />
+        )}
         <div
           data-testid="mocks-summary"
           className="grid grid-cols-2 gap-3 sm:grid-cols-5"

@@ -40,6 +40,21 @@ import {
   toggleMockSlotPin,
   updateMockDuration,
 } from "@/lib/planner/mock-scheduler";
+import {
+  getActiveMockSession,
+  pauseMockSession,
+  reconcileMockSession,
+  resumeMockSession,
+  setMockQuestionAttempted,
+  setMockQuestionMarkedDone,
+  startMockSession,
+  submitMockSession,
+  switchMockQuestion,
+  updateMockQuestionWork,
+  type MockPauseResult,
+  type MockSession,
+  type MockStartResult,
+} from "@/lib/mocks/mock-session";
 import { getDepthRepository, type DepthRepository } from "./repository";
 
 export interface UsePlannerOptions {
@@ -70,6 +85,45 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
       .getPlannerState(todayKey)
       .then((saved) => {
         if (saved) {
+          const sessions = saved.mockSessions ?? [];
+          const active = getActiveMockSession(sessions);
+          if (active) {
+            const nowMs = Date.now();
+            const reconciled = reconcileMockSession(active, nowMs);
+            if (reconciled !== active) {
+              const nextSessions = sessions.map((s) =>
+                s.id === active.id ? reconciled : s,
+              );
+              let nextCycle = saved.activeCycle;
+              if (
+                nextCycle &&
+                (reconciled.status === "submitted" || reconciled.status === "expired") &&
+                reconciled.submission
+              ) {
+                const completedAt = new Date(reconciled.submission.endedAtMs).toISOString();
+                nextCycle = {
+                  ...nextCycle,
+                  updatedAt: completedAt,
+                  mockSlots: nextCycle.mockSlots.map((slot) =>
+                    slot.id === reconciled.slotId
+                      ? { ...slot, status: "completed", completedAt }
+                      : slot,
+                  ),
+                };
+              }
+              const nextState: PlannerState = {
+                ...saved,
+                revision: saved.revision + 1,
+                activeCycle: nextCycle,
+                mockSessions: nextSessions,
+              };
+              setState(nextState);
+              stateRef.current = nextState;
+              void repo.savePlannerState(nextState).catch(() => undefined);
+              setLoadError(null);
+              return;
+            }
+          }
           setState(saved);
         } else {
           setState(createEmptyPlannerState(todayKey));
@@ -460,6 +514,158 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
     mutateCycle("Regenerate mock schedule", (cycle) => regenerateMockSchedule(cycle));
   }, [mutateCycle]);
 
+  const applyMockSessionUpdate = useCallback(
+    (updater: (session: MockSession) => MockSession) => {
+      commit((prev) => {
+        const sessions = prev.mockSessions ?? [];
+        const active = getActiveMockSession(sessions);
+        if (!active) return prev;
+        const nextSession = updater(active);
+        if (nextSession === active) return prev;
+        const nextSessions = sessions.map((s) =>
+          s.id === active.id ? nextSession : s,
+        );
+        let nextCycle = prev.activeCycle;
+        if (
+          nextCycle &&
+          (nextSession.status === "submitted" || nextSession.status === "expired") &&
+          nextSession.submission
+        ) {
+          const completedAt = new Date(nextSession.submission.endedAtMs).toISOString();
+          nextCycle = {
+            ...nextCycle,
+            updatedAt: completedAt,
+            mockSlots: nextCycle.mockSlots.map((slot) =>
+              slot.id === nextSession.slotId
+                ? { ...slot, status: "completed", completedAt }
+                : slot,
+            ),
+          };
+        }
+        return {
+          ...prev,
+          activeCycle: nextCycle,
+          mockSessions: nextSessions,
+        };
+      });
+    },
+    [commit],
+  );
+
+  const handleStartMock = useCallback(
+    (
+      slotId: string,
+      options?: {
+        pauseAllowed?: boolean;
+        hasActiveSolveSession?: boolean;
+        nowMs?: number;
+      },
+    ): MockStartResult => {
+      const current = stateRef.current;
+      const slot = current.activeCycle?.mockSlots.find((s) => s.id === slotId) ?? null;
+      const res = startMockSession({
+        slot,
+        nowMs: options?.nowMs ?? Date.now(),
+        pauseAllowed: options?.pauseAllowed ?? current.preferences.mockPauseAllowed ?? false,
+        existingSessions: current.mockSessions ?? [],
+        hasActiveSolveSession: options?.hasActiveSolveSession ?? false,
+      });
+      if (!res.ok) return res;
+      commit((prev) => ({
+        ...prev,
+        mockSessions: [...(prev.mockSessions ?? []), res.session],
+      }));
+      return res;
+    },
+    [commit],
+  );
+
+  const handleReconcileActiveMock = useCallback(
+    (nowMs?: number) => {
+      applyMockSessionUpdate((session) =>
+        reconcileMockSession(session, nowMs ?? Date.now()),
+      );
+    },
+    [applyMockSessionUpdate],
+  );
+
+  const handleSwitchActiveMockQuestion = useCallback(
+    (itemId: string, nowMs?: number) => {
+      applyMockSessionUpdate((session) =>
+        switchMockQuestion(session, itemId, nowMs ?? Date.now()),
+      );
+    },
+    [applyMockSessionUpdate],
+  );
+
+  const handleUpdateActiveMockWork = useCallback(
+    (itemId: string, workText: string, nowMs?: number) => {
+      applyMockSessionUpdate((session) =>
+        updateMockQuestionWork(session, itemId, workText, nowMs ?? Date.now()),
+      );
+    },
+    [applyMockSessionUpdate],
+  );
+
+  const handleSetActiveMockAttempted = useCallback(
+    (itemId: string, attempted: boolean, nowMs?: number) => {
+      applyMockSessionUpdate((session) =>
+        setMockQuestionAttempted(session, itemId, attempted, nowMs ?? Date.now()),
+      );
+    },
+    [applyMockSessionUpdate],
+  );
+
+  const handleSetActiveMockMarkedDone = useCallback(
+    (itemId: string, markedDone: boolean, nowMs?: number) => {
+      applyMockSessionUpdate((session) =>
+        setMockQuestionMarkedDone(session, itemId, markedDone, nowMs ?? Date.now()),
+      );
+    },
+    [applyMockSessionUpdate],
+  );
+
+  const handlePauseActiveMock = useCallback(
+    (nowMs?: number): MockPauseResult | null => {
+      const active = getActiveMockSession(stateRef.current.mockSessions ?? []);
+      if (!active) return null;
+      const res = pauseMockSession(active, nowMs ?? Date.now());
+      if (res.session !== active) {
+        applyMockSessionUpdate(() => res.session);
+      }
+      return res;
+    },
+    [applyMockSessionUpdate],
+  );
+
+  const handleResumeActiveMock = useCallback(
+    (nowMs?: number) => {
+      applyMockSessionUpdate((session) =>
+        resumeMockSession(session, nowMs ?? Date.now()),
+      );
+    },
+    [applyMockSessionUpdate],
+  );
+
+  const handleSubmitActiveMock = useCallback(
+    (nowMs?: number) => {
+      applyMockSessionUpdate((session) =>
+        submitMockSession(session, nowMs ?? Date.now()),
+      );
+    },
+    [applyMockSessionUpdate],
+  );
+
+  const handleUpdateMockPausePolicy = useCallback(
+    (pauseAllowed: boolean) => {
+      commit((prev) => ({
+        ...prev,
+        preferences: { ...prev.preferences, mockPauseAllowed: pauseAllowed },
+      }));
+    },
+    [commit],
+  );
+
   const handleUndo = useCallback(() => {
     commit((prev) => undoLastPlannerAction(prev));
   }, [commit]);
@@ -497,8 +703,18 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
     toggleMockPin: handleToggleMockPin,
     toggleMockComplete: handleToggleMockComplete,
     updateMockDuration: handleUpdateMockDuration,
+    updateMockPausePolicy: handleUpdateMockPausePolicy,
     reconcileMocks: handleReconcileMocks,
     regenerateMocks: handleRegenerateMocks,
+    startMock: handleStartMock,
+    reconcileActiveMock: handleReconcileActiveMock,
+    switchActiveMockQuestion: handleSwitchActiveMockQuestion,
+    updateActiveMockWork: handleUpdateActiveMockWork,
+    setActiveMockAttempted: handleSetActiveMockAttempted,
+    setActiveMockMarkedDone: handleSetActiveMockMarkedDone,
+    pauseActiveMock: handlePauseActiveMock,
+    resumeActiveMock: handleResumeActiveMock,
+    submitActiveMock: handleSubmitActiveMock,
     undo: handleUndo,
     canUndo: state.undoStack.length > 0,
   };

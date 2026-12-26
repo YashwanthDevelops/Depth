@@ -1,5 +1,6 @@
 import type { Difficulty, RegionName } from "@/lib/curriculum/types";
 import { isRevisionMode, type RevisionMode } from "@/lib/learning/attempts";
+import { sanitizeMockSession, type MockSession } from "@/lib/mocks/mock-session";
 
 export type CycleType = "full" | "second_pass" | "revision_only";
 export type CycleStatus = "active" | "paused" | "completed" | "archived";
@@ -107,6 +108,7 @@ export interface PreparationPreferences {
   legacyHistoryChoice: LegacyHistoryChoice;
   calendarView: CalendarViewMode;
   mockDurationMinutes: number;
+  mockPauseAllowed?: boolean;
 }
 
 export interface DayOverride {
@@ -193,6 +195,7 @@ export interface PlannerState {
   activeCycle: PreparationCycle | null;
   archivedCycles: PreparationCycle[];
   undoStack: PlannerUndoEntry[];
+  mockSessions?: MockSession[];
 }
 
 export const DEFAULT_PLANNER_CYCLE_DAYS = 90;
@@ -217,6 +220,7 @@ export function createDefaultPreparationPreferences(todayKey: string): Preparati
     legacyHistoryChoice: "archive_clean",
     calendarView: "weekly",
     mockDurationMinutes: DEFAULT_MOCK_DURATION_MINUTES,
+    mockPauseAllowed: false,
   };
 }
 
@@ -228,6 +232,7 @@ export function createEmptyPlannerState(todayKey: string): PlannerState {
     activeCycle: null,
     archivedCycles: [],
     undoStack: [],
+    mockSessions: [],
   };
 }
 
@@ -343,6 +348,7 @@ export function sanitizePreparationPreferences(
       ? (raw.calendarView as CalendarViewMode)
       : defaults.calendarView,
     mockDurationMinutes: clampMockDuration(raw.mockDurationMinutes, defaults.mockDurationMinutes),
+    mockPauseAllowed: typeof raw.mockPauseAllowed === "boolean" ? raw.mockPauseAllowed : false,
   };
 }
 
@@ -618,6 +624,12 @@ export function sanitizePlannerState(raw: unknown, fallbackTodayKey: string): Pl
         .slice(-MAX_UNDO_ENTRIES)
     : [];
 
+  const mockSessions: MockSession[] = Array.isArray(raw.mockSessions)
+    ? raw.mockSessions
+        .map(sanitizeMockSession)
+        .filter((s): s is MockSession => s !== null)
+    : [];
+
   return {
     revision: typeof raw.revision === "number" && Number.isSafeInteger(raw.revision) ? raw.revision : 0,
     onboardingDismissed: Boolean(raw.onboardingDismissed),
@@ -625,5 +637,6 @@ export function sanitizePlannerState(raw: unknown, fallbackTodayKey: string): Pl
     activeCycle,
     archivedCycles,
     undoStack,
+    mockSessions,
   };
 }
