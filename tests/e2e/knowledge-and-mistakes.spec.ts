@@ -45,6 +45,7 @@ test.describe("Knowledge Base, rich editor and Mistake Journal (#37)", () => {
 
     // Add two approaches and compare them side by side.
     await page.getByTestId("add-approach-button").click();
+    await expect(page.getByTestId("approach-card")).toHaveCount(1);
     await page.getByTestId("add-approach-button").click();
     await expect(page.getByTestId("approach-card")).toHaveCount(2);
     const cards = page.getByTestId("approach-card");

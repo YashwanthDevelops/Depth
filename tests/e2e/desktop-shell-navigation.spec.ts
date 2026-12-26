@@ -100,16 +100,10 @@ test.describe("Desktop navigation and application shell", () => {
     await expect(header.getByTestId("command-palette-trigger")).toBeVisible();
     await expect(header.getByRole("button", { name: "Focus mode", exact: true })).toBeVisible();
 
-    // Finished Revision destination is available; unfinished destinations and placeholder metrics remain hidden
-    await expect(primaryNav.getByRole("button", { name: "Revision" })).toBeVisible();
-    for (const unfinished of [
-      "Mocks",
-      "Analytics",
-      "Knowledge Base",
-      "Settings",
-    ]) {
-      await expect(primaryNav.getByRole("button", { name: unfinished })).toHaveCount(0);
+    for (const name of ["Revision", "Mocks", "Analytics", "Knowledge Base", "Data & Backups"]) {
+      await expect(primaryNav.getByRole("button", { name, exact: true })).toBeVisible();
     }
+    await expect(primaryNav.getByRole("button", { name: "Settings" })).toHaveCount(0);
     await expect(header.getByLabel("Current streak")).toHaveCount(0);
     await expect(header.getByLabel("Account")).toHaveCount(0);
     await expect(header).not.toContainText("0d");
