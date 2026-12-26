@@ -10,6 +10,9 @@ import { clearAuthorizedCloudOfflineCache } from "@/components/settings/offline-
 import { startViews, type StartView } from "@/lib/storage/workspace";
 import { MigrationControl } from "./migration";
 
+const CloudLocked = createContext(false);
+export const useCloudLocked = () => useContext(CloudLocked);
+
 const SignOut = createContext<() => void>(() => {});
 
 export function CloudSession({ children }: { children: ReactNode }) {
@@ -88,7 +91,7 @@ export function CloudSession({ children }: { children: ReactNode }) {
   return (
     <SignOut.Provider value={signOut}>
       <div data-depth-cloud-session="true" hidden={locked} inert={locked}>
-        {children}
+        <CloudLocked.Provider value={locked}>{children}</CloudLocked.Provider>
       </div>
       {locked && (
         <main

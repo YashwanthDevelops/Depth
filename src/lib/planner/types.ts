@@ -112,6 +112,7 @@ export interface PreparationPreferences {
   defaultRevisionMode: RevisionMode;
   remindersEnabled: boolean;
   reminderTime: string;
+  reminderViews?: ("today" | "revision" | "mocks")[];
   defaultLandingPage: LandingPageId;
   legacyHistoryChoice: LegacyHistoryChoice;
   calendarView: CalendarViewMode;
@@ -356,8 +357,12 @@ export function sanitizePreparationPreferences(
       : defaults.defaultRevisionMode,
     remindersEnabled:
       typeof raw.remindersEnabled === "boolean" ? raw.remindersEnabled : defaults.remindersEnabled,
+    ...(Array.isArray(raw.reminderViews) ? {
+      reminderViews: raw.reminderViews.filter((view) =>
+        view === "today" || view === "revision" || view === "mocks"),
+    } : {}),
     reminderTime:
-      typeof raw.reminderTime === "string" && /^\d{2}:\d{2}$/.test(raw.reminderTime)
+      typeof raw.reminderTime === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(raw.reminderTime)
         ? raw.reminderTime
         : defaults.reminderTime,
     defaultLandingPage: VALID_LANDING_PAGES.includes(raw.defaultLandingPage as LandingPageId)

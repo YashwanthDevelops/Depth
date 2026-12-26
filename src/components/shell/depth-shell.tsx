@@ -1,5 +1,6 @@
 "use client";
 
+import { Reminders } from "./reminders";
 import { CloudControls, SignOutButton } from "./cloud-controls";
 import type { StartView } from "@/lib/storage/workspace";
 import {
@@ -1448,6 +1449,24 @@ export function DepthShell({
             onClick={() => show(active ? "Solve" : "Today")}>
             {controller.error ? "Session needs attention" : "Resume session"}
           </button>}
+          {planner.hydrated && attemptPersistence.attemptsHydrated && learningPersistence.hydrated && (
+            <Reminders
+              state={planner.state}
+              now={nowMs}
+              config={effectiveLearningSettings.studyDay}
+              todayComplete={todayPlannerSummary?.isDayComplete ?? false}
+              earliestReview={Array.from(learningState.byQuestion.values()).reduce<string | null>(
+                (first, item) => item.dueDate && (!first || item.dueDate < first) ? item.dueDate : first, null,
+              )}
+              update={planner.updatePreferences}
+              onOpen={view => {
+                if (view === "today") {
+                  setActiveView("roadmap");
+                  handleOpenTodayPanel();
+                } else setActiveView(view);
+              }}
+            />
+          )}
           <OfflineIndicatorBadge online={offlineStatus.online} />
           {activity && !focusMode.active && (
             <button className="shrink-0 text-xs text-accent" onClick={() => setActiveView("analytics")}>
