@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CalendarRange, PauseCircle, PlusCircle } from "lucide-react";
+import { AlertTriangle, CalendarRange, PauseCircle, PlusCircle, Timer } from "lucide-react";
 import type { DaySummary } from "@/lib/planner/plan-engine";
 import type { PreparationCycle } from "@/lib/planner/types";
 import { Button } from "@/components/ui/button";
@@ -69,8 +69,35 @@ export function TodayPlannerPreview({
         <span>New {daySummary.scheduledSolveMinutes}m</span>
         <span>Rev {daySummary.scheduledRevisionMinutes}m</span>
         <span>Refl {daySummary.scheduledReflectionMinutes}m</span>
+        {daySummary.scheduledMockMinutes > 0 && (
+          <span className="font-medium text-accent">Mock {daySummary.scheduledMockMinutes}m</span>
+        )}
         <span className="ml-auto">Due {cycle.targetEndDate}</span>
       </div>
+
+      {daySummary.mockSlots.length > 0 && (
+        <div
+          data-testid="today-mock-slots"
+          className="mt-2 space-y-1 rounded-control border border-accent/30 bg-accent/5 px-2 py-1.5 text-[11px]"
+        >
+          {daySummary.mockSlots.map((slot) => (
+            <div key={slot.id} className="flex items-center justify-between gap-2 tabular-nums">
+              <span className="inline-flex items-center gap-1 font-medium text-ink-primary">
+                <Timer className="h-3 w-3 text-accent" aria-hidden="true" />
+                {slot.label}
+              </span>
+              <span className="text-[10px] text-ink-secondary">
+                {slot.durationMinutes}m · {slot.status}
+              </span>
+            </div>
+          ))}
+          <div className="text-[10px] text-ink-muted tabular-nums">
+            Budget left: {daySummary.effectiveReviewMinutes}m rev ·{" "}
+            {daySummary.effectiveNewSolvingMinutes}m new ·{" "}
+            {daySummary.effectiveReflectionMinutes}m refl
+          </div>
+        </div>
+      )}
 
       {(daySummary.isPaused || cycle.status === "paused") && (
         <div className="mt-2 flex items-center gap-1.5 rounded-control bg-surface-subtle px-2 py-1 text-[11px] text-ink-secondary">

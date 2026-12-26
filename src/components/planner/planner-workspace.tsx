@@ -15,6 +15,7 @@ import {
   RotateCcw,
   SlidersHorizontal,
   Target,
+  Timer,
   Undo2,
 } from "lucide-react";
 import type { PracticeCurriculum } from "@/lib/curriculum/types";
@@ -488,6 +489,11 @@ export function PlannerWorkspace({
                   Scheduled: <strong className="text-ink-primary">{weekSummary.scheduledMinutes}m</strong> /{" "}
                   {weekSummary.netSchedulableMinutes}m net
                 </span>
+                {weekSummary.scheduledMockMinutes > 0 && (
+                  <span className="text-accent">
+                    Mocks: <strong>{weekSummary.scheduledMockMinutes}m</strong>
+                  </span>
+                )}
                 {weekSummary.overloaded && (
                   <span className="inline-flex items-center gap-1 text-warning font-medium">
                     <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
@@ -592,7 +598,27 @@ export function PlannerWorkspace({
                     )}
 
                     <div className="mt-1.5 flex-1 space-y-1.5">
-                      {summary.tasks.length === 0 ? (
+                      {summary.mockSlots.map((slot) => (
+                        <div
+                          key={slot.id}
+                          data-testid={`planner-mock-slot-${String(slot.pairOrder).padStart(2, "0")}`}
+                          className="rounded-control border border-accent/40 bg-accent/10 px-2 py-1 text-[11px]"
+                        >
+                          <div className="flex items-center justify-between gap-1 font-medium text-ink-primary tabular-nums">
+                            <span className="inline-flex items-center gap-1 truncate">
+                              <Timer className="h-3 w-3 shrink-0 text-accent" aria-hidden="true" />
+                              {slot.label}
+                            </span>
+                            <span className="shrink-0 text-[10px] text-accent">
+                              {slot.durationMinutes}m
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-[10px] text-ink-muted tabular-nums">
+                            {slot.pinned ? "Pinned" : slot.status} · {summary.effectiveNewSolvingMinutes}m new left
+                          </div>
+                        </div>
+                      ))}
+                      {summary.tasks.length === 0 && summary.mockSlots.length === 0 ? (
                         <p className="py-2 text-[10px] text-ink-muted">
                           {summary.capacityMinutes === 0 ? "Rest / unavailable" : "No tasks scheduled"}
                         </p>

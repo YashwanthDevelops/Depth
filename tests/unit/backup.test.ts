@@ -46,6 +46,8 @@ function makeSampleCycle(startDate: string, endDate: string, budget: Preparation
     dayOverrides: {},
     pauses: [],
     tasks: [],
+    mockDurationMinutes: 60,
+    mockSlots: [],
     customMilestones: [],
     extraWorkOptInDays: [],
   };

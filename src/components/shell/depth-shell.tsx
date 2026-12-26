@@ -30,6 +30,7 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Timer,
 } from "lucide-react";
 import { getPrerequisiteTopicIds } from "@/lib/curriculum/roadmap-graph";
 import { applyCurriculumOverlay } from "@/lib/curriculum/overlay-engine";
@@ -68,6 +69,7 @@ import { DataBackupWorkspace } from "@/components/settings/data-backup-workspace
 import { OfflineIndicatorBadge, useOfflineStatus } from "@/components/settings/offline-manager";
 import { getCrossTabSyncClient } from "@/lib/storage/cross-tab-sync";
 import { RevisionWorkspace } from "@/components/revision/revision-workspace";
+import { MocksWorkspace } from "@/components/mocks/mocks-workspace";
 import { PlannerWorkspace } from "@/components/planner/planner-workspace";
 import { OnboardingCard } from "@/components/planner/onboarding-card";
 import { TodayPlannerPreview } from "@/components/planner/today-planner-preview";
@@ -187,6 +189,7 @@ const RAIL_ITEMS = [
   { id: "collections", label: "Collections", icon: FolderKanban },
   { id: "editor", label: "Curriculum", icon: SlidersHorizontal },
   { id: "revision", label: "Revision", icon: Repeat },
+  { id: "mocks", label: "Mocks", icon: Timer },
   { id: "knowledge", label: "Knowledge Base", icon: BookOpen },
   { id: "mistakes", label: "Mistake Journal", icon: AlertTriangle },
   { id: "settings", label: "Data & Backups", icon: Database },
@@ -344,10 +347,8 @@ export function DepthShell({
     landingAppliedRef.current = true;
     const landing = planner.state.preferences.defaultLandingPage;
     if (planner.state.activeCycle) {
-      if (landing === "planner" || landing === "roadmap" || landing === "problems" || landing === "revision" || landing === "knowledge" || landing === "mistakes") {
-        setActiveView(landing);
-      } else {
-        setActiveView("roadmap");
+      if (landing === "planner" || landing === "mocks" || landing === "roadmap" || landing === "problems" || landing === "revision" || landing === "knowledge" || landing === "mistakes") {
+        setActiveView((prev) => (prev === "roadmap" ? landing : prev));
       }
     }
   }, [planner.hydrated, planner.state.activeCycle, planner.state.preferences.defaultLandingPage]);
@@ -1482,6 +1483,7 @@ export function DepthShell({
                 item.id === "collections" ||
                 item.id === "editor" ||
                 item.id === "revision" ||
+                item.id === "mocks" ||
                 item.id === "knowledge" ||
                 item.id === "mistakes" ||
                 item.id === "settings";
@@ -1649,6 +1651,23 @@ export function DepthShell({
               onToggleTaskStatus={planner.toggleTaskStatus}
               onToggleExtraWork={planner.toggleExtraWork}
               onUndo={planner.undo}
+            />
+          ) : activeView === "mocks" ? (
+            <MocksWorkspace
+              todayKey={todayStudyDayKey}
+              plannerState={planner.state}
+              hydrated={planner.hydrated}
+              loadError={planner.loadError}
+              saveError={planner.saveError}
+              onRetryLoad={planner.retryLoad}
+              onRetrySave={planner.retrySave}
+              onOpenPlanner={() => setActiveView("planner")}
+              onUpdateMockDuration={planner.updateMockDuration}
+              onMoveMockSlot={planner.moveMockSlot}
+              onToggleMockPin={planner.toggleMockPin}
+              onToggleMockComplete={planner.toggleMockComplete}
+              onReconcileMocks={planner.reconcileMocks}
+              onRegenerateMocks={planner.regenerateMocks}
             />
           ) : activeView === "revision" ? (
             <RevisionWorkspace

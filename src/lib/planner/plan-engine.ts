@@ -8,66 +8,41 @@ import {
   type StudyDayConfig,
 } from "@/lib/learning/study-day";
 import {
+  DEFAULT_MOCK_DURATION_MINUTES,
   DELAYED_RETURN_PRACTICE_NUMBER,
   DIFFICULTY_TASK_ESTIMATES,
   MAX_UNDO_ENTRIES,
+  clampMockDuration,
   type CycleBudgetConfig,
   type CycleType,
   type DayOverride,
   type DeadlinePolicy,
   type LegacyHistoryChoice,
+  type MockSlot,
   type PhaseNumber,
   type PlannedTask,
   type PlannerState,
   type PreparationCycle,
   type TaskDurationBreakdown,
 } from "./types";
+import {
+  getDayOfWeek,
+  getEffectiveDayCapacity,
+  getPhaseForOffset,
+  isDayPaused,
+} from "./day-capacity";
+import {
+  computeDayBudgetAllocation,
+  generateMockSchedule,
+  getMockSlotsForDay,
+  reconcileMockSchedule,
+  restoreGeneratedMockSchedule,
+} from "./mock-scheduler";
+
+export { getDayOfWeek, getEffectiveDayCapacity, getPhaseForOffset, isDayPaused };
 
 export function estimateTaskMinutes(difficulty: Difficulty): TaskDurationBreakdown {
   return { ...DIFFICULTY_TASK_ESTIMATES[difficulty] };
-}
-
-export function getDayOfWeek(dayKey: string): number {
-  const [y, m, d] = dayKey.split("-").map(Number);
-  return new Date(Date.UTC(y!, m! - 1, d!)).getUTCDay();
-}
-
-export function getPhaseForOffset(offsetDays: number): PhaseNumber {
-  if (offsetDays < 30) return 1;
-  if (offsetDays < 60) return 2;
-  return 3;
-}
-
-export function isDayPaused(
-  cycle: Pick<PreparationCycle, "pauses">,
-  dayKey: string,
-): boolean {
-  for (const pause of cycle.pauses) {
-    const startsOnOrBefore = diffStudyDays(pause.startDate, dayKey) >= 0;
-    const endsOnOrAfter = !pause.endDate || diffStudyDays(dayKey, pause.endDate) >= 0;
-    if (startsOnOrBefore && endsOnOrAfter) {
-      return true;
-    }
-  }
-  return false;
-}
-
-export function getEffectiveDayCapacity(
-  cycle: Pick<PreparationCycle, "weekdayMinutes" | "dayOverrides" | "pauses">,
-  dayKey: string,
-): number {
-  if (isDayPaused(cycle, dayKey)) {
-    return 0;
-  }
-  const override = cycle.dayOverrides[dayKey];
-  if (override) {
-    if (override.kind === "holiday" || override.kind === "rest") {
-      return 0;
-    }
-    return Math.max(0, Math.round(override.minutes));
-  }
-  const dow = getDayOfWeek(dayKey);
-  return Math.max(0, Math.round(cycle.weekdayMinutes[dow] ?? 0));
 }
 
 export interface WeeklyBufferSummary {
@@ -78,6 +53,7 @@ export interface WeeklyBufferSummary {
   bufferPercent: number;
   netSchedulableMinutes: number;
   scheduledMinutes: number;
+  scheduledMockMinutes: number;
   remainingBufferMinutes: number;
   overloaded: boolean;
 }
@@ -90,13 +66,16 @@ export function getWeekStartKey(dayKey: string): string {
 }
 
 export function getWeeklyBufferSummary(
-  cycle: Pick<PreparationCycle, "weekdayMinutes" | "dayOverrides" | "pauses" | "budget" | "tasks">,
+  cycle: Pick<PreparationCycle, "weekdayMinutes" | "dayOverrides" | "pauses" | "budget" | "tasks"> & {
+    mockSlots?: readonly MockSlot[];
+  },
   anyDayInWeek: string,
 ): WeeklyBufferSummary {
   const weekStartKey = getWeekStartKey(anyDayInWeek);
   const weekEndKey = addStudyDays(weekStartKey, 6);
   let grossMinutes = 0;
   let scheduledMinutes = 0;
+  let scheduledMockMinutes = 0;
 
   for (let i = 0; i < 7; i += 1) {
     const key = addStudyDays(weekStartKey, i);
@@ -113,6 +92,17 @@ export function getWeeklyBufferSummary(
     }
   }
 
+  for (const slot of cycle.mockSlots ?? []) {
+    if (slot.status === "skipped" || slot.status === "unscheduled" || !slot.scheduledDate) continue;
+    if (
+      diffStudyDays(weekStartKey, slot.scheduledDate) >= 0 &&
+      diffStudyDays(slot.scheduledDate, weekEndKey) >= 0
+    ) {
+      scheduledMockMinutes += slot.durationMinutes;
+      scheduledMinutes += slot.durationMinutes;
+    }
+  }
+
   const bufferPercent = Math.max(0, Math.min(50, cycle.budget.weeklyBufferPercent));
   const bufferMinutes = Math.round((grossMinutes * bufferPercent) / 100);
   const netSchedulableMinutes = Math.max(0, grossMinutes - bufferMinutes);
@@ -126,6 +116,7 @@ export function getWeeklyBufferSummary(
     bufferPercent,
     netSchedulableMinutes,
     scheduledMinutes,
+    scheduledMockMinutes,
     remainingBufferMinutes,
     overloaded: scheduledMinutes > netSchedulableMinutes,
   };
@@ -140,10 +131,13 @@ export interface GeneratePlanInput {
   weekdayMinutes: number[];
   dayOverrides: Record<string, DayOverride>;
   studyPath: StudyPath;
+  mockDurationMinutes?: number;
+  mockSlots?: readonly MockSlot[];
 }
 
 export interface PlanGenerationResult {
   tasks: PlannedTask[];
+  mockSlots: MockSlot[];
   fitsInCycle: boolean;
   overflowMinutes: number;
   unscheduledCount: number;
@@ -156,6 +150,32 @@ export interface PlanGenerationResult {
 export function generate90DayPlan(input: GeneratePlanInput): PlanGenerationResult {
   const safeDays = Math.max(1, Math.min(365, Math.round(input.cycleDays)));
   const bufferFactor = 1 - Math.max(0, Math.min(50, input.budget.weeklyBufferPercent)) / 100;
+  const endDate = addStudyDays(input.startDate, safeDays - 1);
+  const mockDurationMinutes = clampMockDuration(
+    input.mockDurationMinutes,
+    DEFAULT_MOCK_DURATION_MINUTES,
+  );
+  const mockSlots =
+    input.mockSlots !== undefined
+      ? [...input.mockSlots]
+      : generateMockSchedule({
+          cycleId: input.cycleId,
+          startDate: input.startDate,
+          targetEndDate: endDate,
+          durationMinutes: mockDurationMinutes,
+          weekdayMinutes: input.weekdayMinutes,
+          dayOverrides: input.dayOverrides,
+          pauses: [],
+        });
+
+  const mockMinutesByDay = new Map<string, number>();
+  for (const slot of mockSlots) {
+    if (slot.status === "skipped" || slot.status === "unscheduled" || !slot.scheduledDate) continue;
+    mockMinutesByDay.set(
+      slot.scheduledDate,
+      (mockMinutesByDay.get(slot.scheduledDate) ?? 0) + slot.durationMinutes,
+    );
+  }
 
   // Ordered practice questions directly from studyPath steps (includes delayed return 101)
   const ordered = input.studyPath.steps.flatMap((step) => step.questions);
@@ -166,17 +186,22 @@ export function generate90DayPlan(input: GeneratePlanInput): PlanGenerationResul
     pauses: [],
   };
 
-  // Compute daily solving+reflection capacity cap respecting both budget and weekday/override availability
+  // Compute daily solving+reflection capacity cap respecting budget, mocks, and weekday/override availability
   const getDayNewCap = (dayKey: string): number => {
     const effective = getEffectiveDayCapacity(cycleStub, dayKey);
     if (effective <= 0) return 0;
-    const buffered = Math.floor(effective * bufferFactor);
-    const budgetCap = Math.min(
-      buffered,
-      input.budget.newSolvingMinutes + input.budget.reflectionMinutes,
-    );
-    // Ensure at least protectedNewSolvingMinutes when the day has enough effective time
-    if (effective >= input.budget.protectedNewSolvingMinutes && budgetCap < input.budget.protectedNewSolvingMinutes) {
+    const mockReserved = mockMinutesByDay.get(dayKey) ?? 0;
+    const availableAfterMock = Math.max(0, effective - mockReserved);
+    if (availableAfterMock <= 0) return 0;
+    const buffered = Math.floor(availableAfterMock * bufferFactor);
+    const newAfterMock = Math.max(0, input.budget.newSolvingMinutes - mockReserved);
+    const budgetCap = Math.min(buffered, newAfterMock + input.budget.reflectionMinutes);
+    // Ensure at least protectedNewSolvingMinutes when the day has enough effective time after mock reservation
+    if (
+      mockReserved === 0 &&
+      effective >= input.budget.protectedNewSolvingMinutes &&
+      budgetCap < input.budget.protectedNewSolvingMinutes
+    ) {
       return Math.min(buffered, input.budget.protectedNewSolvingMinutes);
     }
     return Math.max(0, budgetCap);
@@ -261,6 +286,7 @@ export function generate90DayPlan(input: GeneratePlanInput): PlanGenerationResul
 
   return {
     tasks,
+    mockSlots,
     fitsInCycle: unscheduledCount === 0,
     overflowMinutes,
     unscheduledCount,
@@ -283,6 +309,7 @@ export interface StartCycleInput {
   budget: CycleBudgetConfig;
   weekdayMinutes: number[];
   dayOverrides?: Record<string, DayOverride>;
+  mockDurationMinutes?: number;
   legacyChoice: LegacyHistoryChoice;
   nowIso: string;
   studyPath: StudyPath;
@@ -291,6 +318,10 @@ export interface StartCycleInput {
 export function startCycle(input: StartCycleInput): PreparationCycle {
   const safeDays = Math.max(1, Math.min(365, Math.round(input.cycleDays)));
   const dayOverrides = input.dayOverrides ? structuredClone(input.dayOverrides) : {};
+  const mockDurationMinutes = clampMockDuration(
+    input.mockDurationMinutes,
+    DEFAULT_MOCK_DURATION_MINUTES,
+  );
   const plan = generate90DayPlan({
     cycleId: input.id,
     type: input.type,
@@ -299,6 +330,7 @@ export function startCycle(input: StartCycleInput): PreparationCycle {
     budget: input.budget,
     weekdayMinutes: input.weekdayMinutes,
     dayOverrides,
+    mockDurationMinutes,
     studyPath: input.studyPath,
   });
   const endDate = addStudyDays(input.startDate, safeDays - 1);
@@ -319,6 +351,8 @@ export function startCycle(input: StartCycleInput): PreparationCycle {
     dayOverrides,
     pauses: [],
     tasks: plan.tasks,
+    mockDurationMinutes,
+    mockSlots: plan.mockSlots,
     customMilestones: [],
     extraWorkOptInDays: [],
   };
@@ -492,6 +526,7 @@ export function restoreGeneratedPlan(
   cycle: PreparationCycle,
   nowIso = new Date().toISOString(),
 ): PreparationCycle {
+  const restoredMocks = restoreGeneratedMockSchedule(cycle, nowIso);
   return {
     ...cycle,
     updatedAt: nowIso,
@@ -505,6 +540,7 @@ export function restoreGeneratedPlan(
         phase: getPhaseForOffset(Math.max(0, diffStudyDays(cycle.startDate, task.generatedDate))),
       };
     }),
+    mockSlots: restoredMocks.mockSlots,
   };
 }
 
@@ -572,6 +608,18 @@ export function resumeCycle(
       }
       return task;
     });
+    const nextMockSlots = (cycle.mockSlots ?? []).map((slot) => {
+      if (slot.status === "completed" || slot.status === "skipped" || slot.pinned || !slot.scheduledDate) {
+        return slot;
+      }
+      if (diffStudyDays(openPause.startDate, slot.scheduledDate) >= 0) {
+        return {
+          ...slot,
+          scheduledDate: addStudyDays(slot.scheduledDate, pauseDays),
+        };
+      }
+      return slot;
+    });
     return {
       ...cycle,
       status: "active",
@@ -579,15 +627,19 @@ export function resumeCycle(
       updatedAt: nowIso,
       pauses: updatedPauses,
       tasks: nextTasks,
+      mockSlots: nextMockSlots,
     };
   }
 
-  return {
-    ...cycle,
-    status: "active",
-    updatedAt: nowIso,
-    pauses: updatedPauses,
-  };
+  return reconcileMockSchedule(
+    {
+      ...cycle,
+      status: "active",
+      updatedAt: nowIso,
+      pauses: updatedPauses,
+    },
+    { todayKey: resumeDate, nowIso },
+  );
 }
 
 export function extendCycle(
@@ -699,9 +751,14 @@ export interface DaySummary {
   isPaused: boolean;
   override: DayOverride | null;
   tasks: PlannedTask[];
+  mockSlots: MockSlot[];
   scheduledSolveMinutes: number;
   scheduledRevisionMinutes: number;
   scheduledReflectionMinutes: number;
+  scheduledMockMinutes: number;
+  effectiveNewSolvingMinutes: number;
+  effectiveReviewMinutes: number;
+  effectiveReflectionMinutes: number;
   scheduledTotalMinutes: number;
   completedSessionMinutes: number;
   remainingMinutes: number;
@@ -725,6 +782,8 @@ export function computeDaySummary(input: {
   const tasks = cycle.tasks
     .filter((t) => t.scheduledDate === dayKey && t.status !== "skipped")
     .sort((a, b) => a.practiceNumber - b.practiceNumber);
+  const mockSlots = getMockSlotsForDay(cycle, dayKey);
+  const allocation = computeDayBudgetAllocation(cycle, dayKey);
 
   let scheduledSolveMinutes = 0;
   let scheduledRevisionMinutes = 0;
@@ -737,8 +796,9 @@ export function computeDaySummary(input: {
     }
     scheduledReflectionMinutes += task.reflectionMinutes;
   }
+  const scheduledMockMinutes = allocation.reservedMockMinutes;
   const scheduledTotalMinutes =
-    scheduledSolveMinutes + scheduledRevisionMinutes + scheduledReflectionMinutes;
+    scheduledSolveMinutes + scheduledRevisionMinutes + scheduledReflectionMinutes + scheduledMockMinutes;
 
   let completedMs = 0;
   for (const session of sessions) {
@@ -760,9 +820,14 @@ export function computeDaySummary(input: {
     isPaused: paused,
     override,
     tasks,
+    mockSlots,
     scheduledSolveMinutes,
     scheduledRevisionMinutes,
     scheduledReflectionMinutes,
+    scheduledMockMinutes,
+    effectiveNewSolvingMinutes: allocation.effectiveNewSolvingMinutes,
+    effectiveReviewMinutes: allocation.effectiveReviewMinutes,
+    effectiveReflectionMinutes: allocation.effectiveReflectionMinutes,
     scheduledTotalMinutes,
     completedSessionMinutes,
     remainingMinutes,

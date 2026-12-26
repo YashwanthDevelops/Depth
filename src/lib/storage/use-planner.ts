@@ -32,6 +32,14 @@ import {
   toggleTaskPin,
   undoLastPlannerAction,
 } from "@/lib/planner/plan-engine";
+import {
+  moveMockSlot,
+  reconcileMockSchedule,
+  regenerateMockSchedule,
+  toggleMockSlotComplete,
+  toggleMockSlotPin,
+  updateMockDuration,
+} from "@/lib/planner/mock-scheduler";
 import { getDepthRepository, type DepthRepository } from "./repository";
 
 export interface UsePlannerOptions {
@@ -147,11 +155,16 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
       cycleDays: number;
       budget: CycleBudgetConfig;
       weekdayMinutes: number[];
+      mockDurationMinutes?: number;
       legacyChoice: LegacyHistoryChoice;
       preferences?: Partial<PreparationPreferences>;
     }) => {
       const nowIso = new Date().toISOString();
       const id = `cycle-${Date.now()}`;
+      const mockDurationMinutes =
+        input.mockDurationMinutes ??
+        input.preferences?.mockDurationMinutes ??
+        stateRef.current.preferences.mockDurationMinutes;
       const newCycle = startCycle({
         id,
         type: input.type,
@@ -159,6 +172,7 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
         cycleDays: input.cycleDays,
         budget: input.budget,
         weekdayMinutes: input.weekdayMinutes,
+        mockDurationMinutes,
         legacyChoice: input.legacyChoice,
         nowIso,
         studyPath,
@@ -173,6 +187,7 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
           cycleDays: input.cycleDays,
           budget: { ...input.budget },
           weekdayMinutes: [...input.weekdayMinutes],
+          mockDurationMinutes: newCycle.mockDurationMinutes,
           legacyHistoryChoice: input.legacyChoice,
         },
         archivedCycles: prev.activeCycle
@@ -243,27 +258,36 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
 
   const handleSetDayOverride = useCallback(
     (override: DayOverride) => {
-      mutateCycle("Update day availability", (cycle) => setDayOverride(cycle, override));
+      mutateCycle("Update day availability", (cycle) =>
+        reconcileMockSchedule(setDayOverride(cycle, override), { todayKey }),
+      );
     },
-    [mutateCycle],
+    [mutateCycle, todayKey],
   );
 
   const handleClearDayOverride = useCallback(
     (dayKey: string) => {
-      mutateCycle("Clear day override", (cycle) => clearDayOverride(cycle, dayKey));
+      mutateCycle("Clear day override", (cycle) =>
+        reconcileMockSchedule(clearDayOverride(cycle, dayKey), { todayKey }),
+      );
     },
-    [mutateCycle],
+    [mutateCycle, todayKey],
   );
 
   const handleUpdateWeekdayMinutes = useCallback(
     (weekdayMinutes: number[]) => {
-      mutateCycle("Update weekday hours", (cycle) => ({
-        ...cycle,
-        weekdayMinutes: [...weekdayMinutes],
-        updatedAt: new Date().toISOString(),
-      }));
+      mutateCycle("Update weekday hours", (cycle) =>
+        reconcileMockSchedule(
+          {
+            ...cycle,
+            weekdayMinutes: [...weekdayMinutes],
+            updatedAt: new Date().toISOString(),
+          },
+          { todayKey },
+        ),
+      );
     },
-    [mutateCycle],
+    [mutateCycle, todayKey],
   );
 
   const handleUpdateBudget = useCallback(
@@ -392,6 +416,50 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
     [mutateCycle],
   );
 
+  const handleMoveMockSlot = useCallback(
+    (slotId: string, targetDate: string, options?: { pin?: boolean }) => {
+      mutateCycle("Move mock slot", (cycle) => moveMockSlot(cycle, slotId, targetDate, options));
+    },
+    [mutateCycle],
+  );
+
+  const handleToggleMockPin = useCallback(
+    (slotId: string, pinned?: boolean) => {
+      mutateCycle("Pin mock slot", (cycle) => toggleMockSlotPin(cycle, slotId, pinned));
+    },
+    [mutateCycle],
+  );
+
+  const handleToggleMockComplete = useCallback(
+    (slotId: string) => {
+      mutateCycle("Update mock slot status", (cycle) => toggleMockSlotComplete(cycle, slotId));
+    },
+    [mutateCycle],
+  );
+
+  const handleUpdateMockDuration = useCallback(
+    (durationMinutes: number) => {
+      mutateCycle("Update mock duration", (cycle) =>
+        updateMockDuration(cycle, durationMinutes, todayKey),
+      );
+      commit((prev) => ({
+        ...prev,
+        preferences: { ...prev.preferences, mockDurationMinutes: durationMinutes },
+      }));
+    },
+    [commit, mutateCycle, todayKey],
+  );
+
+  const handleReconcileMocks = useCallback(() => {
+    mutateCycle("Reconcile mock schedule", (cycle) =>
+      reconcileMockSchedule(cycle, { todayKey }),
+    );
+  }, [mutateCycle, todayKey]);
+
+  const handleRegenerateMocks = useCallback(() => {
+    mutateCycle("Regenerate mock schedule", (cycle) => regenerateMockSchedule(cycle));
+  }, [mutateCycle]);
+
   const handleUndo = useCallback(() => {
     commit((prev) => undoLastPlannerAction(prev));
   }, [commit]);
@@ -425,6 +493,12 @@ export function usePlanner({ todayKey, studyPath, repository }: UsePlannerOption
     setMilestoneDate: handleSetMilestoneDate,
     toggleExtraWork: handleToggleExtraWork,
     toggleTaskStatus: handleToggleTaskStatus,
+    moveMockSlot: handleMoveMockSlot,
+    toggleMockPin: handleToggleMockPin,
+    toggleMockComplete: handleToggleMockComplete,
+    updateMockDuration: handleUpdateMockDuration,
+    reconcileMocks: handleReconcileMocks,
+    regenerateMocks: handleRegenerateMocks,
     undo: handleUndo,
     canUndo: state.undoStack.length > 0,
   };

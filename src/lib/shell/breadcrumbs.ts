@@ -5,6 +5,7 @@ export type ShellViewId =
   | "roadmap"
   | "problems"
   | "revision"
+  | "mocks"
   | "knowledge"
   | "mistakes"
   | "planner"
@@ -34,6 +35,7 @@ const VIEW_LABELS: Record<ShellViewId, string> = {
   roadmap: "Roadmap",
   problems: "All Problems",
   revision: "Revision",
+  mocks: "Mocks",
   knowledge: "Knowledge Base",
   mistakes: "Mistake Journal",
   planner: "Planner",

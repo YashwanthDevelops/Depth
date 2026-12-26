@@ -11,6 +11,7 @@ export type LandingPageId =
   | "today"
   | "roadmap"
   | "planner"
+  | "mocks"
   | "problems"
   | "revision"
   | "knowledge"
@@ -19,6 +20,35 @@ export type LandingPageId =
 export type PlannedTaskKind = "new" | "revision" | "reflection";
 export type PlannedTaskStatus = "pending" | "completed" | "skipped";
 export type PhaseNumber = 1 | 2 | 3;
+
+export type MockSlotStatus = "scheduled" | "unscheduled" | "missed" | "completed" | "skipped";
+
+export interface MockSlot {
+  id: string;
+  cycleId: string;
+  pairId: string;
+  pairOrder: number;
+  label: string;
+  phase: 2 | 3;
+  scheduledDate: string | null;
+  generatedDate: string | null;
+  originalDate: string | null;
+  durationMinutes: number;
+  pinned: boolean;
+  pinnedDate: string | null;
+  status: MockSlotStatus;
+  completedAt?: string;
+}
+
+export const DEFAULT_MOCK_DURATION_MINUTES = 60;
+export const MIN_MOCK_DURATION_MINUTES = 15;
+export const MAX_MOCK_DURATION_MINUTES = 240;
+export const TOTAL_SYNTHETIC_MOCK_PAIRS = 27;
+export const MOCK_PHASE_DISTRIBUTION: Readonly<Record<PhaseNumber, number>> = {
+  1: 0,
+  2: 10,
+  3: 17,
+};
 
 export interface TaskDurationBreakdown {
   solveMinutes: number;
@@ -76,6 +106,7 @@ export interface PreparationPreferences {
   defaultLandingPage: LandingPageId;
   legacyHistoryChoice: LegacyHistoryChoice;
   calendarView: CalendarViewMode;
+  mockDurationMinutes: number;
 }
 
 export interface DayOverride {
@@ -141,6 +172,8 @@ export interface PreparationCycle {
   dayOverrides: Record<string, DayOverride>;
   pauses: PauseRecord[];
   tasks: PlannedTask[];
+  mockDurationMinutes: number;
+  mockSlots: MockSlot[];
   customMilestones: CustomMilestone[];
   extraWorkOptInDays: string[];
   cycleEndChoice?: "extension" | "another_pass" | "maintenance";
@@ -183,6 +216,7 @@ export function createDefaultPreparationPreferences(todayKey: string): Preparati
     defaultLandingPage: "today",
     legacyHistoryChoice: "archive_clean",
     calendarView: "weekly",
+    mockDurationMinutes: DEFAULT_MOCK_DURATION_MINUTES,
   };
 }
 
@@ -213,6 +247,7 @@ const VALID_LANDING_PAGES: readonly LandingPageId[] = [
   "today",
   "roadmap",
   "planner",
+  "mocks",
   "problems",
   "revision",
   "knowledge",
@@ -220,6 +255,13 @@ const VALID_LANDING_PAGES: readonly LandingPageId[] = [
 ];
 const VALID_TASK_KINDS: readonly PlannedTaskKind[] = ["new", "revision", "reflection"];
 const VALID_TASK_STATUSES: readonly PlannedTaskStatus[] = ["pending", "completed", "skipped"];
+const VALID_MOCK_STATUSES: readonly MockSlotStatus[] = [
+  "scheduled",
+  "unscheduled",
+  "missed",
+  "completed",
+  "skipped",
+];
 const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -300,6 +342,59 @@ export function sanitizePreparationPreferences(
     calendarView: VALID_CALENDAR_VIEWS.includes(raw.calendarView as CalendarViewMode)
       ? (raw.calendarView as CalendarViewMode)
       : defaults.calendarView,
+    mockDurationMinutes: clampMockDuration(raw.mockDurationMinutes, defaults.mockDurationMinutes),
+  };
+}
+
+export function clampMockDuration(raw: unknown, fallback = DEFAULT_MOCK_DURATION_MINUTES): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return fallback;
+  return Math.max(MIN_MOCK_DURATION_MINUTES, Math.min(MAX_MOCK_DURATION_MINUTES, Math.round(raw)));
+}
+
+function sanitizeMockSlot(raw: unknown): MockSlot | null {
+  if (!isObj(raw)) return null;
+  if (
+    typeof raw.id !== "string" ||
+    typeof raw.cycleId !== "string" ||
+    typeof raw.pairId !== "string" ||
+    typeof raw.label !== "string" ||
+    typeof raw.pairOrder !== "number" ||
+    !Number.isInteger(raw.pairOrder) ||
+    raw.pairOrder < 1 ||
+    raw.pairOrder > TOTAL_SYNTHETIC_MOCK_PAIRS
+  ) {
+    return null;
+  }
+  const phase: 2 | 3 = raw.phase === 2 || raw.phase === 3 ? raw.phase : raw.pairOrder <= 10 ? 2 : 3;
+  const scheduledDate = isDayKey(raw.scheduledDate) ? raw.scheduledDate : null;
+  const generatedDate = isDayKey(raw.generatedDate) ? raw.generatedDate : null;
+  const originalDate = isDayKey(raw.originalDate) ? raw.originalDate : null;
+  const pinnedDate = isDayKey(raw.pinnedDate) ? raw.pinnedDate : null;
+  const rawStatus = VALID_MOCK_STATUSES.includes(raw.status as MockSlotStatus)
+    ? (raw.status as MockSlotStatus)
+    : scheduledDate
+      ? "scheduled"
+      : "unscheduled";
+  const status: MockSlotStatus =
+    rawStatus !== "unscheduled" && rawStatus !== "skipped" && !scheduledDate
+      ? "unscheduled"
+      : rawStatus;
+
+  return {
+    id: raw.id,
+    cycleId: raw.cycleId,
+    pairId: raw.pairId,
+    pairOrder: raw.pairOrder,
+    label: raw.label.slice(0, 60),
+    phase,
+    scheduledDate,
+    generatedDate,
+    originalDate,
+    durationMinutes: clampMockDuration(raw.durationMinutes, DEFAULT_MOCK_DURATION_MINUTES),
+    pinned: Boolean(raw.pinned) && Boolean(pinnedDate ?? scheduledDate),
+    pinnedDate: Boolean(raw.pinned) ? (pinnedDate ?? scheduledDate) : null,
+    status,
+    ...(typeof raw.completedAt === "string" ? { completedAt: raw.completedAt } : {}),
   };
 }
 
@@ -436,6 +531,23 @@ export function sanitizePreparationCycle(raw: unknown): PreparationCycle | null 
     ? raw.tasks.map(sanitizePlannedTask).filter((t): t is PlannedTask => t !== null)
     : [];
 
+  const mockDurationMinutes = clampMockDuration(
+    raw.mockDurationMinutes,
+    DEFAULT_MOCK_DURATION_MINUTES,
+  );
+
+  const rawMockSlots = Array.isArray(raw.mockSlots)
+    ? raw.mockSlots.map(sanitizeMockSlot).filter((m): m is MockSlot => m !== null)
+    : [];
+  const seenPairOrders = new Set<number>();
+  const mockSlots: MockSlot[] = [];
+  for (const slot of rawMockSlots) {
+    if (seenPairOrders.has(slot.pairOrder)) continue;
+    seenPairOrders.add(slot.pairOrder);
+    mockSlots.push(slot);
+  }
+  mockSlots.sort((a, b) => a.pairOrder - b.pairOrder);
+
   const customMilestones = Array.isArray(raw.customMilestones)
     ? raw.customMilestones
         .map(sanitizeCustomMilestone)
@@ -470,6 +582,8 @@ export function sanitizePreparationCycle(raw: unknown): PreparationCycle | null 
     dayOverrides,
     pauses,
     tasks,
+    mockDurationMinutes,
+    mockSlots,
     customMilestones,
     extraWorkOptInDays,
     ...(cycleEndChoice ? { cycleEndChoice } : {}),
