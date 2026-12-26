@@ -20,6 +20,7 @@ test("reopens two complete weeks and reconciles week one without rescheduling", 
   await period.press("Home");
   const report = page.getByRole("region", { name: "Weekly report" });
   await expect(report).toContainText("New work 1/");
+  await expect(report).toContainText("Reviews 0/1");
   await page.getByTestId("analytics-topic-select").selectOption("topic-1");
   const card = page.getByTestId("analytics-question-lc-485");
   await card.getByRole("button", { name: /Remove attempt on/i }).click();
@@ -57,6 +58,7 @@ test("header and Today agree across the study boundary, rest and a missed day", 
   await expect(button("Resume timer")).toBeVisible();
   await page.reload();
   await expect(today).toContainText("30m /");
+  await expect(today).toContainText("Streak earned");
   await expect(button("1-day streak")).toBeVisible();
   await page.getByTestId("today-open-planner").click();
   await page.getByTestId("planner-tab-availability").click();

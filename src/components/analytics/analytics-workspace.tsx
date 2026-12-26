@@ -1,5 +1,6 @@
 "use client";
 
+import { WeeklyReport, type WeeklyProps } from "./weekly-report";
 import { useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -35,7 +36,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-import { WeeklyReport, type WeeklyProps } from "./weekly-report";
 
 export interface AnalyticsWorkspaceProps extends WeeklyProps {
   curriculum: PracticeCurriculum;

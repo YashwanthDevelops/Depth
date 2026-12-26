@@ -83,7 +83,7 @@ import {
   estimateSolvingPace,
   type ForecastSessionLike,
 } from "@/lib/planner/forecast";
-import { studyMinutes, weeklyActivity } from "@/lib/planner/weekly";
+import { mockActivity, studyMinutes, weeklyActivity } from "@/lib/planner/weekly";
 import { studyDayKey } from "@/lib/learning/study-day";
 import { usePlanner } from "@/lib/storage/use-planner";
 import {
@@ -364,18 +364,14 @@ export function DepthShell({
     }
   }, [planner.hydrated, planner.state.activeCycle, planner.state.preferences.defaultLandingPage]);
 
-  const activitySessions = useMemo(() => [
+  const minutesByDay = useMemo(() => studyMinutes([
     ...sessions,
-    ...(planner.state.mockSessions ?? []).flatMap(({ submission: result, cycleId }) =>
-      result && cycleId === planner.state.activeCycle?.id ? [{
-        id: result.submissionId, started: result.startedAtMs,
-        intervals: [{ kind: "mock", start: result.endedAtMs - result.elapsedActiveMs, end: result.endedAtMs }],
-      }] : []),
-  ], [sessions, planner.state.mockSessions, planner.state.activeCycle?.id]);
+    ...mockActivity(planner.state.mockSessions ?? [], planner.state.activeCycle?.id),
+  ], nowMs, learningPersistence.settings.studyDay),
+  [sessions, planner.state.mockSessions, planner.state.activeCycle?.id, nowMs, learningPersistence.settings.studyDay]);
   const activity = useMemo(() => planner.state.activeCycle
-    ? weeklyActivity(planner.state.activeCycle, todayStudyDayKey,
-        studyMinutes(activitySessions, nowMs, learningPersistence.settings.studyDay))
-    : null, [planner.state.activeCycle, todayStudyDayKey, activitySessions, nowMs, learningPersistence.settings.studyDay]);
+    ? weeklyActivity(planner.state.activeCycle, todayStudyDayKey, minutesByDay)
+    : null, [planner.state.activeCycle, todayStudyDayKey, minutesByDay]);
 
   const todayPlannerSummary = useMemo(
     () =>
@@ -383,12 +379,13 @@ export function DepthShell({
         ? computeDaySummary({
             cycle: planner.state.activeCycle,
             dayKey: todayStudyDayKey,
-            sessions: activitySessions,
+            sessions,
+            minutesByDay,
             nowMs,
             studyDayConfig: learningPersistence.settings.studyDay,
           })
         : null,
-    [planner.state.activeCycle, todayStudyDayKey, activitySessions, nowMs, learningPersistence.settings.studyDay],
+    [planner.state.activeCycle, todayStudyDayKey, sessions, minutesByDay, nowMs, learningPersistence.settings.studyDay],
   );
   const canonicalAttempts = useMemo(
     () =>
@@ -1701,7 +1698,8 @@ export function DepthShell({
               studyPath={studyPath}
               learningState={learningState}
               attempts={canonicalAttempts}
-              sessions={activitySessions}
+              sessions={sessions}
+              minutesByDay={minutesByDay}
               forecast={todayForecast}
               studyDayConfig={effectiveLearningSettings.studyDay}
               hasLegacyAttempts={canonicalAttempts.length > 0}

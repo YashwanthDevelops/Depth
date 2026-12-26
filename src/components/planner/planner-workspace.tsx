@@ -70,6 +70,7 @@ interface PlannerWorkspaceProps {
   learningState: DerivedLearningState;
   attempts: readonly AttemptRecord[];
   sessions: readonly SessionDurationLike[];
+  minutesByDay: ReadonlyMap<string, number>;
   forecast?: ForecastReport | null;
   studyDayConfig: Partial<StudyDayConfig>;
   hasLegacyAttempts: boolean;
@@ -124,6 +125,7 @@ export function PlannerWorkspace({
   learningState,
   attempts,
   sessions,
+  minutesByDay,
   forecast: providedForecast,
   studyDayConfig,
   hasLegacyAttempts,
@@ -608,6 +610,7 @@ export function PlannerWorkspace({
                   cycle,
                   dayKey,
                   sessions,
+                  minutesByDay,
                   nowMs,
                   studyDayConfig,
                 });

@@ -1,3 +1,4 @@
+import { mockActivity, studyMinutes } from "@/lib/planner/weekly";
 import { describe, expect, it } from "vitest";
 import { SYNTHETIC_MOCK_CATALOG } from "@/lib/planner/mock-scheduler";
 import { DEFAULT_MOCK_DURATION_MINUTES, type MockSlot } from "@/lib/planner/types";
@@ -258,4 +259,16 @@ describe("mock session engine", () => {
       switchMockQuestion(reopenedAfterExpiry, q1, T0 + 500 * MIN).activeQuestionId,
     ).toBe(reopenedAfterExpiry.activeQuestionId);
   });
+});
+
+it("preserves active mock minutes on each side of a pause across study dates", () => {
+  const session = startOrThrow(makeSlot(), T0, { pauseAllowed: true });
+  const paused = pauseMockSession(session, T0 + 15 * MIN).session;
+  const resumed = resumeMockSession(paused, T0 + 25 * MIN);
+  const finished = submitMockSession(resumed, T0 + 40 * MIN);
+  const saved = sanitizeMockSession(JSON.parse(JSON.stringify(finished)))!;
+  const minutes = studyMinutes(mockActivity([saved], saved.cycleId), T0 + 40 * MIN,
+    { timezone: "UTC", boundaryHour: 9, boundaryMinute: 20 });
+  expect(minutes.get("2026-02-28")).toBe(15);
+  expect(minutes.get("2026-03-01")).toBe(15);
 });

@@ -1,5 +1,8 @@
 import { expect, test } from "vitest";
 import { studyMinutes } from "@/lib/planner/weekly";
+import { weeklyActivity, preserveGoals } from "@/lib/planner/weekly";
+import { sanitizePreparationCycle } from "@/lib/planner/types";
+import { countPractice } from "@/lib/planner/weekly";
 
 const config = { timezone: "UTC", boundaryHour: 4 };
 const start = Date.parse("2026-04-01T03:59Z");
@@ -17,8 +20,6 @@ test("counts only whole active minutes across the boundary and overlapping sessi
   expect(minutes(31).get("2026-03-31")).toBe(1);
 });
 
-import { weeklyActivity, preserveGoals } from "@/lib/planner/weekly";
-import { sanitizePreparationCycle } from "@/lib/planner/types";
 
 test("freezes rest, resets after a miss and replays corrections against original goals", () => {
   const cycle = sanitizePreparationCycle({
@@ -38,7 +39,6 @@ test("freezes rest, resets after a miss and replays corrections against original
   expect(replay().weeks[0]).toMatchObject({ minutes: 120, target: 360, full: 2 });
 });
 
-import { countPractice } from "@/lib/planner/weekly";
 
 test("a first full solve is new, subsequent attempts and explicit revision are reviews", () => {
   const first = { id: "1", questionId: "a", leetcodeId: 1, mode: "full_solve", outcome: "solved_with_help", recordedAt: "2026-04-01T09:00Z" } as const;
@@ -46,4 +46,5 @@ test("a first full solve is new, subsequent attempts and explicit revision are r
   const review = { ...repeat, id: "3", questionId: "b", sessionId: "s" };
   expect(countPractice([first, repeat, review], start, [{ id: "s", reviewIds: ["b"] }]))
     .toEqual({ fresh: 1, reviews: 2 });
+  expect(countPractice([first], start, [], "revision_only")).toEqual({ fresh: 0, reviews: 1 });
 });

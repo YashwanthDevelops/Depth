@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle, CalendarRange, PauseCircle, PlusCircle, Timer } from "lucide-react";
+import { STREAK_MINUTES } from "@/lib/planner/weekly";
 import type { DaySummary } from "@/lib/planner/plan-engine";
 import { formatForecastGapLabel, type ForecastReport } from "@/lib/planner/forecast";
 import type { PreparationCycle } from "@/lib/planner/types";
@@ -56,9 +57,10 @@ export function TodayPlannerPreview({
         </button>
       </div>
 
-      <p className="mt-1 text-ink-secondary">{streak}-day streak ? {daySummary.capacityMinutes === 0
+      <p className="mt-1 text-ink-secondary">{streak}-day streak · {daySummary.capacityMinutes === 0
         ? "Rest day" : daySummary.completedSessionMinutes >= daySummary.capacityMinutes
-        ? "Full target met" : "30m for streak"}</p>
+        ? "Full target met" : daySummary.completedSessionMinutes >= STREAK_MINUTES
+        ? "Streak earned" : `${STREAK_MINUTES}m for streak`}</p>
       <div className="mt-1.5 flex items-center justify-between text-[11px] text-ink-secondary tabular-nums">
         <span>
           {daySummary.completedSessionMinutes}m / {daySummary.scheduledTotalMinutes}m planned

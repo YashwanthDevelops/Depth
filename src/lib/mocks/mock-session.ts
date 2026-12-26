@@ -68,6 +68,7 @@ export interface MockSession {
   startedAtMs: number;
   deadlineAtMs: number;
   pausedAtMs: number | null;
+  pauses?: { start: number; end: number }[];
   totalPausedMs: number;
   endedAtMs: number | null;
   activeQuestionId: string;
@@ -251,6 +252,9 @@ function finalizeSession(
   const base: MockSession = {
     ...session,
     status: outcome,
+    ...(session.pausedAtMs === null ? {} : {
+      pauses: [...(session.pauses ?? []), { start: session.pausedAtMs, end: effectiveEnd }],
+    }),
     pausedAtMs: null,
     totalPausedMs,
     endedAtMs: effectiveEnd,
@@ -599,6 +603,7 @@ export function resumeMockSession(
     ...session,
     status: "active",
     pausedAtMs: null,
+    pauses: [...(session.pauses ?? []), { start: session.pausedAtMs, end: nowMs }],
     totalPausedMs: session.totalPausedMs + pauseDelta,
     deadlineAtMs: session.deadlineAtMs + pauseDelta,
     lastTickAtMs: nowMs,
@@ -782,6 +787,12 @@ export function sanitizeMockSession(raw: unknown): MockSession | null {
     status,
     startedAtMs,
     deadlineAtMs,
+    ...(Array.isArray(raw.pauses) ? {
+      pauses: raw.pauses.flatMap(p =>
+        p && typeof p.start === "number" && typeof p.end === "number" &&
+        p.start >= startedAtMs && p.end > p.start && Number.isFinite(p.end)
+          ? [{ start: p.start, end: p.end }] : []),
+    } : {}),
     pausedAtMs:
       typeof raw.pausedAtMs === "number" && Number.isFinite(raw.pausedAtMs)
         ? raw.pausedAtMs

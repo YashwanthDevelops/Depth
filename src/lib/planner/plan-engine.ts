@@ -772,6 +772,7 @@ export function computeDaySummary(input: {
   cycle: PreparationCycle;
   dayKey: string;
   sessions: readonly SessionDurationLike[];
+  minutesByDay?: ReadonlyMap<string, number>;
   nowMs: number;
   studyDayConfig: Partial<StudyDayConfig>;
 }): DaySummary {
@@ -800,7 +801,7 @@ export function computeDaySummary(input: {
   const scheduledTotalMinutes =
     scheduledSolveMinutes + scheduledRevisionMinutes + scheduledReflectionMinutes + scheduledMockMinutes;
 
-  const completedSessionMinutes = studyMinutes(sessions, nowMs, studyDayConfig).get(dayKey) ?? 0;
+  const completedSessionMinutes = (input.minutesByDay ?? studyMinutes(sessions, nowMs, studyDayConfig)).get(dayKey) ?? 0;
   const remainingMinutes = Math.max(0, scheduledTotalMinutes - completedSessionMinutes);
   const overloaded = scheduledTotalMinutes > capacityMinutes && (capacityMinutes > 0 || scheduledTotalMinutes > 0);
   const overflowMinutes = Math.max(0, scheduledTotalMinutes - capacityMinutes);

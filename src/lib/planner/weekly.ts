@@ -1,6 +1,10 @@
+import type { MockSession } from "@/lib/mocks/mock-session";
 import type { AttemptRecord } from "@/lib/learning/attempts";
-import { addStudyDays, splitIntervalByStudyDay, studyDayKey, type StudyDayConfig } from "@/lib/learning/study-day";
+import { addStudyDays, diffStudyDays, splitIntervalByStudyDay, studyDayKey, type StudyDayConfig } from "@/lib/learning/study-day";
 import type { SessionDurationLike } from "./plan-engine";
+import type { PreparationCycle, DailyGoal } from "./types";
+import { getEffectiveDayCapacity } from "./day-capacity";
+import { getMockSlotsForDay } from "./mock-scheduler";
 
 export function studyMinutes(sessions: readonly SessionDurationLike[], now: number, config: Partial<StudyDayConfig>) {
   const totals = new Map<string, number>();
@@ -25,10 +29,6 @@ export function studyMinutes(sessions: readonly SessionDurationLike[], now: numb
   return totals;
 }
 
-import type { PreparationCycle, DailyGoal } from "./types";
-import { getEffectiveDayCapacity } from "./day-capacity";
-import { getMockSlotsForDay } from "./mock-scheduler";
-import { diffStudyDays } from "@/lib/learning/study-day";
 
 function goal(cycle: PreparationCycle, key: string): DailyGoal {
   const saved = cycle.pastGoals?.[key];
@@ -50,6 +50,8 @@ export function preserveGoals(previous: PreparationCycle, next: PreparationCycle
   return { ...next, pastGoals };
 }
 
+export const STREAK_MINUTES = 30;
+
 export function weeklyActivity(cycle: PreparationCycle, today: string, activity: Map<string, number>) {
   let streak = 0;
   const days = Array.from({ length: diffStudyDays(cycle.startDate, today) + 1 }, (_, index) => {
@@ -57,9 +59,10 @@ export function weeklyActivity(cycle: PreparationCycle, today: string, activity:
     const plan = goal(cycle, key);
     const minutes = activity.get(key) ?? 0;
     const rest = plan.target === 0;
-    if (!rest && minutes >= 30) streak++;
+    const earned = !rest && minutes >= STREAK_MINUTES;
+    if (earned) streak++;
     else if (!rest && key < today) streak = 0;
-    return { key, plan, minutes, rest, full: !rest && minutes >= plan.target };
+    return { key, plan, minutes, rest, earned, full: !rest && minutes >= plan.target };
   });
   const weeks = [];
   for (let i = 0; i + 7 < days.length; i += 7) {
@@ -76,14 +79,14 @@ export function weeklyActivity(cycle: PreparationCycle, today: string, activity:
 }
 
 export function countPractice(attempts: readonly AttemptRecord[], from: number,
-  sessions: readonly { id: string; reviewIds?: string[] }[] = []) {
+  sessions: readonly { id: string; reviewIds?: string[] }[] = [], cycleType?: PreparationCycle["type"]) {
   const revision = new Map(sessions.map(s => [s.id, s.reviewIds]));
   const seen = new Set<string>();
   let fresh = 0;
   let reviews = 0;
   for (const attempt of attempts) {
     if (Date.parse(attempt.recordedAt) >= from) {
-      if (seen.has(attempt.questionId) ||
+      if (cycleType === "revision_only" || seen.has(attempt.questionId) ||
           (attempt.sessionId && revision.get(attempt.sessionId)?.includes(attempt.questionId)) ||
           (attempt.mode && attempt.mode !== "full_solve")) reviews++;
       else fresh++;
@@ -91,4 +94,21 @@ export function countPractice(attempts: readonly AttemptRecord[], from: number,
     seen.add(attempt.questionId);
   }
   return { fresh, reviews };
+}
+
+export function mockActivity(sessions: readonly MockSession[], cycleId?: string): SessionDurationLike[] {
+  return sessions.flatMap(({ submission, cycleId: owner, pauses = [] }) => {
+    if (!submission || owner !== cycleId) return [];
+    const { startedAtMs, endedAtMs, totalPausedMs, submissionId } = submission;
+    // Older saves contain only a pause total. Keep their active duration intact.
+    const known = pauses.reduce((sum, p) => sum + p.end - p.start, 0);
+    let start = startedAtMs + Math.max(0, totalPausedMs - known);
+    const intervals = [];
+    for (const pause of pauses) {
+      intervals.push({ kind: "mock", start, end: Math.min(pause.start, endedAtMs) });
+      start = Math.max(start, pause.end);
+    }
+    intervals.push({ kind: "mock", start, end: endedAtMs });
+    return [{ id: submissionId, started: startedAtMs, intervals }];
+  });
 }
