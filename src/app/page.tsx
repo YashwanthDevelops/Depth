@@ -1,3 +1,4 @@
+import { CloudSession } from "@/components/shell/cloud-controls";
 import { DepthShell } from "@/components/shell/depth-shell";
 import { loadPracticeCurriculum } from "@/lib/curriculum/loader";
 import { PREREQUISITE_EDGES } from "@/lib/curriculum/roadmap-graph";
@@ -88,12 +89,17 @@ export default async function HomePage({
     }
   }
   const data = await getCurriculum();
-  return (
+  const shell = (
     <DepthShell
       {...data}
       cloudLanding={cloudLanding}
       prerequisiteEdges={PREREQUISITE_EDGES}
     />
+  );
+  return cloudLanding === undefined ? (
+    shell
+  ) : (
+    <CloudSession>{shell}</CloudSession>
   );
 }
 

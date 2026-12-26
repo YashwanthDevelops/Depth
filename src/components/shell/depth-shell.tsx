@@ -1,6 +1,6 @@
 "use client";
 
-import { CloudControls } from "./cloud-controls";
+import { CloudControls, SignOutButton } from "./cloud-controls";
 import type { StartView } from "@/lib/storage/workspace";
 import {
   useCallback,
@@ -1309,6 +1309,7 @@ export function DepthShell({
   if (activeMockSession) {
     return (
       <MockRunner
+        accountAction={cloudLanding !== undefined ? <SignOutButton /> : null}
         session={activeMockSession}
         saveError={planner.saveError}
         onRetrySave={planner.retrySave}

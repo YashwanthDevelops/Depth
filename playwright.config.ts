@@ -25,6 +25,12 @@ export default defineConfig({
   webServer: [
     {
       command: `npm run build && npm run start -- --hostname 127.0.0.1 --port ${port}`,
+      env: {
+        DEPTH_ORIGIN: "",
+        DEPTH_OWNER_EMAIL: "",
+        SUPABASE_URL: "",
+        SUPABASE_PUBLISHABLE_KEY: "",
+      },
       url: baseURL,
       reuseExistingServer: false,
       timeout: 180_000,

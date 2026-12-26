@@ -1,12 +1,19 @@
 "use client";
-import { useEffect, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { startViews, type StartView } from "@/lib/storage/workspace";
 
-export function CloudControls({ initial }: { initial: StartView | null }) {
-  const [view, setView] = useState(initial);
-  const [status, setStatus] = useState("");
-  const [locked, setLocked] = useState(false);
+const SignOut = createContext<() => void>(() => {});
 
+export function CloudSession({ children }: { children: ReactNode }) {
+  const [logout, setLogout] = useState("");
+  const [unavailable, setUnavailable] = useState(false);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     const hide = () => {
       document.documentElement.style.visibility = "hidden";
@@ -14,21 +21,24 @@ export function CloudControls({ initial }: { initial: StartView | null }) {
     const restore = (event: PageTransitionEvent) => {
       if (event.persisted) location.reload();
     };
-    const check = async () => {
+    async function check() {
       const result = await fetch("/api/workspace", { cache: "no-store" }).catch(
         () => null,
       );
-      if (!result?.ok) {
+      if (result?.status === 401 || result?.status === 403) {
         hide();
         location.replace("/");
       }
-    };
+      setUnavailable(!result?.ok);
+    }
     const changed = (event: StorageEvent) => {
       if (event.key === "depth-signout") {
         hide();
         location.replace("/");
       }
     };
+
+    if (retry) void check();
     const timer = setInterval(check, 30000);
     window.addEventListener("focus", check);
     window.addEventListener("storage", changed);
@@ -41,7 +51,67 @@ export function CloudControls({ initial }: { initial: StartView | null }) {
       window.removeEventListener("pagehide", hide);
       window.removeEventListener("pageshow", restore);
     };
-  }, []);
+  }, [retry]);
+
+  async function signOut() {
+    setLogout("Signing out…");
+    const response = await fetch("/api/workspace", { method: "DELETE" }).catch(
+      () => null,
+    );
+    if (!response?.ok) {
+      setLogout("Sign-out failed");
+      return;
+    }
+    try {
+      localStorage.setItem("depth-signout", String(Date.now()));
+    } catch {}
+    location.replace("/");
+  }
+
+  const locked = Boolean(logout) || unavailable;
+  return (
+    <SignOut.Provider value={signOut}>
+      <div hidden={locked} inert={locked}>
+        {children}
+      </div>
+      {locked && (
+        <main
+          role="alert"
+          className="grid min-h-screen place-content-center gap-4"
+        >
+          {logout || "Could not verify your session. Check your connection."}
+          {logout === "Sign-out failed" && (
+            <button onClick={signOut}>Retry sign-out</button>
+          )}
+          {!logout && (
+            <>
+              <button onClick={() => setRetry((n) => n + 1)}>
+                Retry session check
+              </button>
+              <button onClick={signOut}>Sign out</button>
+            </>
+          )}
+        </main>
+      )}
+    </SignOut.Provider>
+  );
+}
+
+export function SignOutButton() {
+  const signOut = useContext(SignOut);
+  return (
+    <button
+      className="rounded-control border border-border bg-surface px-3 py-2 text-xs hover:bg-surface-elevated"
+      onClick={signOut}
+    >
+      Sign out
+    </button>
+  );
+}
+
+export function CloudControls({ initial }: { initial: StartView | null }) {
+  const [view, setView] = useState(initial);
+  const [status, setStatus] = useState("");
 
   async function save(value: StartView) {
     setView(value);
@@ -54,33 +124,7 @@ export function CloudControls({ initial }: { initial: StartView | null }) {
       location.replace("/");
     setStatus(response?.ok ? "Saved to cloud" : "Save failed");
   }
-  async function signOut() {
-    setLocked(true);
-    setStatus("Signing out…");
-    const response = await fetch("/api/workspace", { method: "DELETE" }).catch(
-      () => null,
-    );
-    if (!response?.ok) {
-      setStatus("Sign-out failed");
-      return;
-    }
-    try {
-      localStorage.setItem("depth-signout", String(Date.now()));
-    } catch {}
-    location.replace("/");
-  }
-  if (locked)
-    return (
-      <div
-        role="alert"
-        className="fixed inset-0 z-[9999] grid place-content-center bg-canvas"
-      >
-        {status}
-        {status === "Sign-out failed" && (
-          <button onClick={signOut}>Retry sign-out</button>
-        )}
-      </div>
-    );
+
   return (
     <div className="flex items-center gap-2 text-xs">
       <label>
@@ -107,12 +151,8 @@ export function CloudControls({ initial }: { initial: StartView | null }) {
       {status === "Save failed" && view && (
         <button onClick={() => save(view)}>Retry</button>
       )}
-      <button
-        className="rounded-control border border-border px-3 py-2 hover:bg-surface"
-        onClick={signOut}
-      >
-        Sign out
-      </button>
+
+      <SignOutButton />
     </div>
   );
 }

@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 
 interface MockRunnerProps {
+  accountAction?: React.ReactNode;
   session: MockSession;
   saveError: string | null;
   onRetrySave: () => void;
@@ -32,6 +33,7 @@ interface MockRunnerProps {
 }
 
 export function MockRunner({
+  accountAction,
   session,
   saveError,
   onRetrySave,
@@ -184,6 +186,7 @@ export function MockRunner({
             </Button>
           )}
 
+          {accountAction}
           {!confirmingSubmit ? (
             <Button
               size="sm"

@@ -5,6 +5,7 @@ const url = "http://127.0.0.1:3151";
 test("owner reopens a cloud landing page in a clean browser and signs out", async ({
   browser,
 }) => {
+  test.setTimeout(60000);
   let saved: unknown[] = [];
   const auth = createServer(async (req, res) => {
     res.setHeader("Content-Type", "application/json");
@@ -66,17 +67,52 @@ test("owner reopens a cloud landing page in a clean browser and signs out", asyn
       "data-attempts-hydrated",
       "true",
     );
+    await page.route(
+      "**/api/workspace",
+      (route) => route.fulfill({ status: 503 }),
+      { times: 1 },
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.getByRole("button", { name: "Retry session check" }).click();
+    await expect(page.getByLabel("Cloud landing page")).toBeVisible();
     const saving = page.waitForResponse((r) => r.request().method() === "PUT");
     await page.getByLabel("Cloud landing page").selectOption("problems");
     expect((await saving).status()).toBe(204);
     await expect(page.getByText("Saved to cloud")).toBeVisible();
+    const mock = await first.newPage();
+    await mock.goto(url);
+    const nav = mock.getByRole("navigation", { name: "Primary navigation" });
+    await nav.getByRole("button", { name: "Mocks" }).click();
+    await mock.getByTestId("mocks-open-planner").click();
+    await mock
+      .getByTestId("planner-empty")
+      .getByTestId("begin-preparation-button")
+      .click();
+    await expect(mock.getByTestId("planner-workspace")).toBeVisible();
+    await nav.getByRole("button", { name: "Mocks" }).click();
+    await mock.getByTestId("mock-start-01").click();
+    await expect(mock.getByTestId("mock-runner")).toBeVisible();
+    await expect(mock.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(mock.getByText("Sign in with Google")).toBeVisible();
+    await expect(mock.getByTestId("mock-runner")).toHaveCount(0);
     const reopened = await second.newPage();
     await reopened.goto(url);
     await expect(
       reopened.getByTestId("practice-curriculum-view"),
     ).toBeVisible();
     await reopened.goto(url + "/?again");
+    await expect(reopened.getByTestId("depth-shell")).toHaveAttribute(
+      "data-attempts-hydrated",
+      "true",
+    );
+    await reopened.route(
+      "**/api/workspace",
+      (route) => route.fulfill({ status: 503 }),
+      { times: 1 },
+    );
     await reopened.getByRole("button", { name: "Sign out" }).click();
+    await reopened.getByRole("button", { name: "Retry sign-out" }).click();
     await expect(reopened.getByText("Sign in with Google")).toBeVisible();
     await reopened.goBack();
     await expect(reopened.getByText("Sign in with Google")).toBeVisible();
