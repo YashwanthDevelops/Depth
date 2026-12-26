@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { ownerStatus, sessionCookie, supabase } from "@/lib/cloud";
+import { authenticateOwner, sessionCookie, supabase } from "@/lib/cloud";
 import {
   validateMigration,
   sameContent,
@@ -19,11 +19,15 @@ async function read(token: string) {
 async function handle(request: NextRequest) {
   const token = request.cookies.get(sessionCookie)?.value;
   try {
-    const status = await ownerStatus(token);
-    if (!token || status !== 200) return new Response(null, { status });
+    const auth = await authenticateOwner(token);
+    if (!token || auth.status !== 200)
+      return new Response(null, { status: auth.status });
     if (request.method === "GET")
       return Response.json(await read(token), {
-        headers: { "Cache-Control": "private, no-store" },
+        headers: {
+          "Cache-Control": "private, no-store",
+          ...(auth.owner && { "X-Depth-Owner": auth.owner }),
+        },
       });
     if (request.headers.get("origin") !== process.env.DEPTH_ORIGIN)
       return new Response(null, { status: 403 });

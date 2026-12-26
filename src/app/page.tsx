@@ -1,6 +1,7 @@
 import { CloudSession } from "@/components/shell/cloud-controls";
 import { CloudCopy } from "@/components/shell/migration";
 import { DepthShell } from "@/components/shell/depth-shell";
+import { ClearCloudOffline } from "@/components/settings/offline-manager";
 import { loadPracticeCurriculum } from "@/lib/curriculum/loader";
 import { PREREQUISITE_EDGES } from "@/lib/curriculum/roadmap-graph";
 import { buildStudyPath } from "@/lib/curriculum/study-path";
@@ -26,7 +27,11 @@ function Gate({
   retry?: boolean;
 }) {
   return (
-    <main className="grid min-h-screen place-content-center gap-4 px-6">
+    <main
+      data-depth-cloud-gate="true"
+      className="grid min-h-screen place-content-center gap-4 px-6"
+    >
+      <ClearCloudOffline />
       <h1 className="text-2xl font-semibold">Depth · Private workspace</h1>
       <p role="status" className="text-ink-secondary">
         {message}

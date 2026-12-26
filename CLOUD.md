@@ -30,7 +30,15 @@ Apply [the history migration](supabase/migrations/202612270001_migration.sql) af
 2. Select **Migrate history**. Compare local and cloud counts, download the local backup and choose **Confirm transfer**. The snapshot excludes unfinished assessments and unreleased prompts. If the connection drops, retry the same transfer. A different cloud snapshot blocks the write.
 3. After verification, choose **Open cloud history**. In a fresh browser, sign in and choose **Migrate history** then **Open cloud history**. The first open checks the restored records in a separate IndexedDB database before showing the workspace. **Return to local history** opens the original database.
 
-This is a one-time transfer. Edits after opening the copy stay in that browser. The transfer sends one JSON request including inline attachments. If the host rejects its size, keep the local backup and original workspace.
+## Synchronize cloud history
+
+Apply [the sync migration](supabase/migrations/202612270002_sync.sql) after the history migration. Open **Cloud history** on each device. The original local database stays independent. The initial transfer remains immutable and the sync table stores the latest confirmed revision per owner.
+
+Use a trusted browser profile. After the first online load, reopen the same cloud history URL offline. Saved changes and the last confirmed version remain in IndexedDB. Reconnect or select **Sync now**. If the session expired, sign in again as the same owner and reopen cloud history. Signing out clears the cached cloud shell and preserves pending records in the device database.
+
+When the same record was edited or deleted elsewhere, expand **This device** and **Cloud** to compare. **Keep this device** or **Use cloud** applies to all listed conflicts. Independent records merge automatically. The app reloads after importing remote changes to rebuild study queues and summaries.
+
+Sync transfers a JSON snapshot including inline attachments. If a request exceeds host limits, the device keeps its changes. Export a backup before clearing any browser storage.
 
 ## Verification
 

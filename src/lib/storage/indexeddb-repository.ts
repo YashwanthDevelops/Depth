@@ -1,3 +1,4 @@
+import type { Checkpoint } from "./workspace-sync";
 import {
   sanitizePlannerState,
   type PlannerState,
@@ -222,6 +223,14 @@ function openDepthDatabase(name: string): Promise<IDBDatabase> {
 
 export class IndexedDbDepthRepository implements DepthRepository {
   constructor(readonly name = DB_NAME) {}
+
+  async syncCheckpoint() {
+    return this.readFromStore<Checkpoint | undefined>(MIGRATION_STORE, store => store.get("checkpoint"));
+  }
+
+  async saveCheckpoint(checkpoint: Checkpoint) {
+    await this.writeToStore(MIGRATION_STORE, store => store.put(checkpoint, "checkpoint"));
+  }
 
   async isReconciled() {
     return (await this.readFromStore(MIGRATION_STORE, store => store.get("verified"))) === true;
@@ -845,6 +854,13 @@ export class IndexedDbDepthRepository implements DepthRepository {
   async readMigrationSource(): Promise<DepthDataSnapshot> {
     const db = await this.getDatabase();
     const tx = db.transaction([...ALL_STORES], "readonly");
+    return new Promise((resolve, reject) => {
+      this.readSnapshot(tx, resolve);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+
+  private readSnapshot(tx: IDBTransaction, ready: (data: DepthDataSnapshot) => void) {
     const rows = (name: string) => tx.objectStore(name).getAll();
     const pref = (key: string) => tx.objectStore(PREFERENCES_STORE).get(key);
     const viewport = pref(VIEWPORT_RECORD_KEY);
@@ -877,11 +893,8 @@ export class IndexedDbDepthRepository implements DepthRepository {
       flashcardReviews: rows(FLASHCARD_REVIEWS_STORE),
       attachments: rows(ATTACHMENTS_STORE),
     };
-    await new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => resolve();
-      tx.onabort = () => reject(tx.error);
-    });
-    return {
+    // The final request runs while the transaction can still accept writes.
+    lists.attachments.onsuccess = () => ready({
       ...Object.fromEntries(
         Object.entries(lists).map(([key, request]) => [key, request.result]),
       ) as Pick<DepthDataSnapshot, keyof typeof lists>,
@@ -895,7 +908,7 @@ export class IndexedDbDepthRepository implements DepthRepository {
       plannerState: planner.result ?? null,
       curriculumOverlay: overlay.result ?? null,
       collectionsState: collections.result ?? null,
-    };
+    });
   }
 
   async exportAllData(): Promise<DepthDataSnapshot> {
@@ -994,7 +1007,29 @@ export class IndexedDbDepthRepository implements DepthRepository {
       tx.onerror = () => reject(tx.error ?? new Error("Restore transaction failed"));
       tx.onabort = () => reject(tx.error ?? new Error("Restore transaction aborted"));
 
-      try {
+      this.writeSnapshot(tx, snapshot);
+    });
+  }
+
+  async applySync(expected: DepthDataSnapshot, snapshot: DepthDataSnapshot, checkpoint: Checkpoint) {
+    const db = await this.getDatabase();
+    return new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([...ALL_STORES, MIGRATION_STORE], "readwrite");
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error ?? new Error("Local edits changed during sync"));
+      this.readSnapshot(tx, current => {
+        if (JSON.stringify(current) !== JSON.stringify(expected)) {
+          tx.abort();
+          return;
+        }
+        this.writeSnapshot(tx, snapshot);
+        tx.objectStore(MIGRATION_STORE).put(checkpoint, "checkpoint");
+      });
+    });
+  }
+
+  private writeSnapshot(tx: IDBTransaction, snapshot: DepthDataSnapshot) {
+    try {
         for (const name of ALL_STORES) {
           tx.objectStore(name).clear();
         }
@@ -1076,11 +1111,10 @@ export class IndexedDbDepthRepository implements DepthRepository {
             COLLECTIONS_RECORD_KEY,
           );
         }
-      } catch (err) {
-        tx.abort();
-        reject(err);
-      }
-    });
+    } catch (error) {
+      tx.abort();
+      throw error;
+    }
   }
 
   async getStorageCounts(): Promise<StorageCounts> {

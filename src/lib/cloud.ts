@@ -25,12 +25,16 @@ export function supabase(path: string, token?: string, init?: RequestInit) {
   });
 }
 
-export async function ownerStatus(token?: string) {
-  if (!token) return 401;
+export type OwnerAuth =
+  | { status: 200; owner: string | null }
+  | { status: 401 | 403 | 503 };
+
+export async function authenticateOwner(token?: string): Promise<OwnerAuth> {
+  if (!token) return { status: 401 };
   const email = process.env.DEPTH_OWNER_EMAIL?.trim().toLowerCase();
-  if (!email) return 503;
+  if (!email) return { status: 503 };
   const response = await supabase("/auth/v1/user", token);
-  if (!response.ok) return response.status >= 500 ? 503 : 401;
+  if (!response.ok) return { status: response.status >= 500 ? 503 : 401 };
   const user = await response.json();
   const google = user.identities?.some(
     (identity: {
@@ -41,12 +45,25 @@ export async function ownerStatus(token?: string) {
       identity.identity_data?.email_verified === true &&
       identity.identity_data.email?.toLowerCase() === email,
   );
-  return user.email_confirmed_at &&
-    user.email?.toLowerCase() === email &&
-    user.app_metadata?.provider === "google" &&
-    google
-    ? 200
-    : 403;
+  if (
+    !user.email_confirmed_at ||
+    user.email?.toLowerCase() !== email ||
+    user.app_metadata?.provider !== "google" ||
+    !google
+  ) {
+    return { status: 403 };
+  }
+  const owner =
+    typeof user.id === "string" &&
+    user.id.length > 0 &&
+    user.id.trim() === user.id
+      ? user.id
+      : null;
+  return { status: 200, owner };
+}
+
+export async function ownerStatus(token?: string) {
+  return (await authenticateOwner(token)).status;
 }
 
 export function workspaceRepository(token: string): WorkspaceRepository {

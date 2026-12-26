@@ -120,7 +120,9 @@ test("owner saves only a valid landing page and reads it through their session",
   ).toBe(400);
   expect(rows).toHaveLength(0);
   expect((await commit({ confirmed: true, snapshot })).ok).toBe(true);
-  expect(await (await migration.GET(request())).json()).toEqual(snapshot);
+  const migratedGet = await migration.GET(request());
+  expect(migratedGet.headers.get("x-depth-owner")).toBe("one");
+  expect(await migratedGet.json()).toEqual(snapshot);
   const different = structuredClone(snapshot);
   different.data.sessions.settings.minutes++;
   expect((await commit({ confirmed: true, snapshot: different })).status).toBe(

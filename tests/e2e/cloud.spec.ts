@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage } from "node:http";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
 test.describe.configure({ mode: "default" });
@@ -23,6 +23,7 @@ async function startCloud() {
           : "other@example.org";
       res.end(
         JSON.stringify({
+          id: "owner",
           email,
           email_confirmed_at: "2026-01-01",
           app_metadata: { provider: "google" },
@@ -316,6 +317,362 @@ test("interrupted migration retries twice and reopens equivalent learning histor
   } finally {
     await source.close();
     await clean.close();
+    auth.close();
+  }
+});
+
+interface SyncState {
+  owner: string;
+  revision: number;
+  snapshot: unknown;
+}
+
+async function verifyConverged(page: Page) {
+  await expect(page.getByTestId("depth-shell")).toHaveAttribute(
+    "data-attempts-hydrated",
+    "true",
+  );
+  await expect(page.getByText(/Last synced/)).toBeVisible();
+  await expect(page.getByText(/Pending changes/)).toHaveCount(0);
+  await expect(page.getByTestId("today-panel")).toContainText("10:00 active");
+
+  const nav = page.getByRole("navigation", { name: "Primary navigation" });
+  await nav.getByRole("button", { name: "Knowledge Base" }).click();
+  await expect(page.getByTestId("knowledge-note-item")).toHaveCount(1);
+  await page
+    .getByTestId("knowledge-note-item")
+    .filter({ hasText: "Shared study note" })
+    .click();
+  await page.getByTestId("editor-mode-markdown").click();
+  await expect(page.getByTestId("markdown-textarea")).toHaveValue(
+    "Offline edit from Device A",
+  );
+
+  await nav.getByRole("button", { name: "Analytics", exact: true }).click();
+  await expect(page.getByTestId("analytics-kpi-coverage")).toContainText("1/");
+
+  await nav.getByRole("button", { name: "Data & Backups" }).click();
+  const download = page.waitForEvent("download");
+  await page.getByTestId("export-json-btn").click();
+  const { data } = JSON.parse(
+    await readFile(await (await download).path(), "utf8"),
+  );
+  expect(data.attempts).toHaveLength(1);
+  expect(data.attempts[0].questionId).toBe("lc-485");
+  expect(data.notes).toHaveLength(1);
+  expect(data.notes[0].markdown).toBe("Offline edit from Device A");
+
+  const sessions = [
+    ...data.sessions.history,
+    ...(data.sessions.active ? [data.sessions.active] : []),
+  ];
+  const totalActiveMs = sessions.reduce(
+    (
+      sum: number,
+      session: {
+        intervals: Array<{
+          kind: string;
+          start: number;
+          end?: number;
+          credit?: number;
+        }>;
+      },
+    ) =>
+      sum +
+      session.intervals
+        .filter((part) => part.kind !== "break")
+        .reduce(
+          (acc, part) =>
+            acc + (part.credit ?? Math.max(0, (part.end ?? 0) - part.start)),
+          0,
+        ),
+    0,
+  );
+  expect(totalActiveMs).toBe(10 * 60_000);
+}
+
+test("two devices sync, survive offline restart, resolve conflict and converge with one attempt and one time total", async ({
+  browser,
+}) => {
+  test.setTimeout(90000);
+  const auth = await startCloud();
+  const deviceA = await browser.newContext();
+  const deviceB = await browser.newContext();
+  let cloudSync: SyncState | null = null;
+  let deviceAOffline = false;
+
+  const installSyncRoute = async (
+    context: BrowserContext,
+    isOffline: () => boolean,
+  ) => {
+    await context.route("**/api/workspace/sync", async (route) => {
+      if (isOffline()) {
+        await route.abort("internetdisconnected");
+        return;
+      }
+      const req = route.request();
+      if (req.method() === "GET") {
+        if (!cloudSync) {
+          const migrationRes = await context.request.get(
+            url + "/api/workspace/migration",
+          );
+          const snapshot = await migrationRes.json();
+          if (snapshot) {
+            cloudSync = { owner: "owner", revision: 0, snapshot };
+          }
+        }
+        if (!cloudSync) {
+          await route.fulfill({ status: 404, body: "null" });
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(cloudSync),
+        });
+        return;
+      }
+      if (req.method() === "PUT") {
+        const body = req.postDataJSON() as SyncState;
+        if (!cloudSync) {
+          const migrationRes = await context.request.get(
+            url + "/api/workspace/migration",
+          );
+          const snapshot = await migrationRes.json();
+          if (snapshot) {
+            cloudSync = { owner: "owner", revision: 0, snapshot };
+          }
+        }
+        if (
+          !cloudSync ||
+          body.owner !== cloudSync.owner ||
+          body.revision !== cloudSync.revision
+        ) {
+          await route.fulfill({
+            status: 409,
+            contentType: "application/json",
+            body: JSON.stringify(cloudSync),
+          });
+          return;
+        }
+        cloudSync = {
+          owner: body.owner,
+          revision: cloudSync.revision + 1,
+          snapshot: body.snapshot,
+        };
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(cloudSync),
+        });
+        return;
+      }
+      await route.continue();
+    });
+  };
+
+  try {
+    for (const context of [deviceA, deviceB]) {
+      await context.addCookies([
+        { url, name: "depth_session", value: "owner" },
+      ]);
+    }
+    await installSyncRoute(deviceA, () => deviceAOffline);
+    await installSyncRoute(deviceB, () => false);
+
+    const pageA = await deviceA.newPage();
+    const pageB = await deviceB.newPage();
+    const start = Date.parse("2026-04-10T10:00:00+05:30");
+    await pageA.clock.setFixedTime(start);
+    await pageB.clock.setFixedTime(start);
+
+    // 1. Seed a shared note on Device A, migrate it to cloud, and open cloud copy on both devices.
+    await pageA.goto(url);
+    await expect(pageA.getByTestId("depth-shell")).toHaveAttribute(
+      "data-attempts-hydrated",
+      "true",
+    );
+    await pageA
+      .getByRole("navigation", { name: "Primary navigation" })
+      .getByRole("button", { name: "Knowledge Base" })
+      .click();
+    await pageA.getByTestId("quick-capture-input").fill("Shared study note");
+    await pageA.getByRole("button", { name: "Capture note" }).click();
+    await expect(pageA.getByTestId("note-title-input")).toHaveValue(
+      "Shared study note",
+    );
+    await pageA.getByTestId("editor-mode-markdown").click();
+    await pageA.getByTestId("markdown-textarea").fill("Initial cloud note");
+    await pageA.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(pageA.getByText("Saved", { exact: true })).toBeVisible();
+
+    await pageA.getByRole("button", { name: "Migrate history" }).click();
+    await pageA.getByRole("button", { name: "Confirm transfer" }).click();
+    await expect(pageA.getByText("Transfer verified")).toBeVisible();
+    const migrated = await (
+      await deviceA.request.get(url + "/api/workspace/migration")
+    ).json();
+    cloudSync = { owner: "owner", revision: 0, snapshot: migrated };
+
+    await pageA.getByRole("link", { name: "Open cloud history" }).click();
+    await expect(pageA.getByTestId("depth-shell")).toHaveAttribute(
+      "data-attempts-hydrated",
+      "true",
+    );
+    await expect(pageA.getByRole("button", { name: "Sync now" })).toBeVisible();
+    await expect(pageA.getByText(/Last synced/)).toBeVisible();
+    await pageA.waitForFunction(() => !!navigator.serviceWorker.controller);
+
+    await pageB.goto(url);
+    await expect(pageB.getByTestId("depth-shell")).toHaveAttribute(
+      "data-attempts-hydrated",
+      "true",
+    );
+    await pageB.getByRole("button", { name: "Migrate history" }).click();
+    await expect(pageB.getByText(/Cloud history differs/)).toBeVisible();
+    await pageB.getByRole("link", { name: "Open cloud history" }).click();
+    await expect(pageB.getByTestId("depth-shell")).toHaveAttribute(
+      "data-attempts-hydrated",
+      "true",
+    );
+    await expect(pageB.getByRole("button", { name: "Sync now" })).toBeVisible();
+    await expect(pageB.getByText(/Last synced/)).toBeVisible();
+
+    // 2. Device A goes offline and edits the shared note.
+    deviceAOffline = true;
+    await deviceA.setOffline(true);
+
+    await pageA
+      .getByRole("navigation", { name: "Primary navigation" })
+      .getByRole("button", { name: "Knowledge Base" })
+      .click();
+    await pageA
+      .getByTestId("knowledge-note-item")
+      .filter({ hasText: "Shared study note" })
+      .click();
+    await pageA.getByTestId("editor-mode-markdown").click();
+    await pageA
+      .getByTestId("markdown-textarea")
+      .fill("Offline edit from Device A");
+    await pageA.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(pageA.getByText("Saved", { exact: true })).toBeVisible();
+    await expect(pageA.getByText(/Pending changes/)).toBeVisible({
+      timeout: 10000,
+    });
+
+    // 3. Meanwhile Device B edits the same note online and syncs it to cloud.
+    await pageB
+      .getByRole("navigation", { name: "Primary navigation" })
+      .getByRole("button", { name: "Knowledge Base" })
+      .click();
+    await pageB
+      .getByTestId("knowledge-note-item")
+      .filter({ hasText: "Shared study note" })
+      .click();
+    await pageB.getByTestId("editor-mode-markdown").click();
+    await pageB
+      .getByTestId("markdown-textarea")
+      .fill("Online edit from Device B");
+    await pageB.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(pageB.getByText("Saved", { exact: true })).toBeVisible();
+    await pageB.getByRole("button", { name: "Sync now" }).click();
+    await expect
+      .poll(
+        () =>
+          (
+            cloudSync?.snapshot as
+              | { data?: { notes?: Array<{ markdown?: string }> } }
+              | undefined
+          )?.data?.notes?.[0]?.markdown,
+        { timeout: 10000 },
+      )
+      .toBe("Online edit from Device B");
+    await expect(pageB.getByText(/Pending changes/)).toHaveCount(0);
+    await expect(pageB.getByText(/Last synced/)).toBeVisible();
+
+    // 4. Device A records an attempt with 10:00 active time offline, then restarts offline.
+    await pageA.getByRole("button", { name: "Start session" }).click();
+    await pageA.getByRole("button", { name: "Quick Start" }).click();
+    const solveDialog = pageA.getByRole("dialog", {
+      name: "Practice workspace",
+    });
+    await expect(solveDialog).toContainText("LC 485");
+    await pageA.getByRole("button", { name: "Start timer" }).click();
+    await expect(
+      pageA.getByRole("button", { name: "Pause", exact: true }),
+    ).toBeVisible();
+    await pageA.clock.setFixedTime(start + 10 * 60_000);
+    await pageA.getByRole("button", { name: "Solved with help", exact: true }).click();
+    await pageA.getByRole("button", { name: "End session", exact: true }).click();
+    await expect(solveDialog).toContainText("10:00 active");
+    await expect(solveDialog).toContainText("1 recorded");
+    await pageA.getByRole("button", { name: "Back to workspace" }).click();
+    await expect(pageA.getByText(/Pending changes/)).toBeVisible({
+      timeout: 10000,
+    });
+
+    await pageA.reload();
+    await expect(pageA.getByTestId("depth-shell")).toHaveAttribute(
+      "data-attempts-hydrated",
+      "true",
+    );
+    await expect(pageA.getByText(/Pending changes/)).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(pageA.getByTestId("today-panel")).toContainText("10:00 active");
+
+    // 5. Device A reconnects, hits stale 409 conflict, shows both options, and resolves.
+    deviceAOffline = false;
+    await deviceA.setOffline(false);
+
+    const conflicts = pageA.getByRole("region", { name: "Resolve conflicts" });
+    const keepThisDevice = conflicts.getByRole("button", {
+      name: "Keep this device",
+    });
+    const useCloud = conflicts.getByRole("button", { name: "Use cloud" });
+    await expect(keepThisDevice).toBeVisible({ timeout: 10000 });
+    await expect(useCloud).toBeVisible();
+    for (const summary of await conflicts
+      .locator("summary", { hasText: /^(This device|Cloud)/ })
+      .all()) {
+      await summary.click();
+    }
+    await expect(conflicts).toContainText("Offline edit from Device A");
+    await expect(conflicts).toContainText("Online edit from Device B");
+
+    const revisionBeforeResolve = cloudSync?.revision ?? 0;
+    const deviceBReloaded = pageB.waitForEvent("load", { timeout: 15000 });
+    await keepThisDevice.click();
+    await expect
+      .poll(() => cloudSync?.revision ?? 0, { timeout: 10000 })
+      .toBeGreaterThan(revisionBeforeResolve);
+    await expect(pageA.getByText(/Pending changes/)).toHaveCount(0);
+    await expect(pageA.getByText(/Last synced/)).toBeVisible();
+
+    const resolvedRevision = cloudSync!.revision;
+
+    // 6. Device B picks up the resolved state via 5s auto-sync and applies it via reload.
+    await pageB.waitForResponse(
+      async (r) => {
+        if (
+          !r.url().includes("/api/workspace/sync") ||
+          r.request().method() !== "GET" ||
+          r.status() !== 200
+        ) {
+          return false;
+        }
+        const body = (await r.json().catch(() => null)) as SyncState | null;
+        return (body?.revision ?? -1) >= resolvedRevision;
+      },
+      { timeout: 10000 },
+    );
+    await deviceBReloaded;
+
+    await verifyConverged(pageA);
+    await verifyConverged(pageB);
+  } finally {
+    await deviceA.close();
+    await deviceB.close();
     auth.close();
   }
 });

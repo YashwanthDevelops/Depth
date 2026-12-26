@@ -20,22 +20,37 @@ import {
   type Migration,
 } from "@/lib/storage/migration";
 
+import { SyncControl } from "./sync-control";
+
 const endpoint = "/api/workspace/migration";
 const Migrated = createContext(false);
 
-async function readCloud() {
+async function readTransfer() {
   const response = await fetch(endpoint, { cache: "no-store" });
   if (!response.ok) throw new Error();
   const value = await response.json();
-  return value === null ? null : validateMigration(value);
+  return {
+    snapshot: value === null ? null : validateMigration(value),
+    owner: response.headers.get("X-Depth-Owner"),
+  };
 }
 
 async function openCopy() {
-  const saved = await readCloud();
+  const { snapshot: saved, owner } = await readTransfer();
   if (!saved) throw new Error();
   const repo = new IndexedDbDepthRepository("depth-cloud-" + saved.exportedAt);
   // Serialize first open across tabs. A later open must preserve device edits.
   await navigator.locks.request(repo.name, async () => {
+    const previous = await repo.syncCheckpoint();
+    if (previous?.owner && owner && previous.owner !== owner) throw Error();
+    if (!previous) {
+      await repo.saveCheckpoint({
+        data: saved.data,
+        owner,
+        revision: 0,
+        syncedAt: null,
+      });
+    }
     if (await repo.isReconciled()) return;
     await repo.replaceAllData(saved.data);
     const copy = await repo.readMigrationSource();
@@ -116,7 +131,7 @@ export function MigrationControl() {
           ? repository.readMigrationSource()
           : repository.exportAllData()
         ).then(prepareMigration),
-        readCloud(),
+        readTransfer().then((result) => result.snapshot),
       ]);
       if (remote.status === "fulfilled") setCloud(remote.value);
       if (source.status === "fulfilled") setLocal(source.value);
@@ -171,9 +186,12 @@ export function MigrationControl() {
   }
   if (migrated)
     return (
-      <a className={action} href="/">
-        Return to local history
-      </a>
+      <>
+        <SyncControl />
+        <a className={action} href="/">
+          Return to local history
+        </a>
+      </>
     );
   return (
     <>
@@ -194,8 +212,8 @@ export function MigrationControl() {
           </button>
         </div>
         <p className="my-3 text-ink-secondary">
-          Copy this snapshot once. Unfinished assessments stay local. Later
-          edits stay on each device. Your cloud landing page is preserved.
+          Create a cloud copy. Edits sync when you open cloud history. Your
+          original local history and unfinished assessments stay on this device.
         </p>
         <p role="status" className="my-3 font-medium">
           {status}

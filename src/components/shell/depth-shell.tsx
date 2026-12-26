@@ -305,7 +305,7 @@ export function DepthShell({
   const [expandedTopicIds, setExpandedTopicIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const offlineStatus = useOfflineStatus(cloudLanding === undefined);
+  const offlineStatus = useOfflineStatus(cloudLanding === undefined ? "local" : "cloud");
   const [commandPalette, setCommandPalette] = useState<{
     open: boolean;
     mode: CommandPaletteMode;
