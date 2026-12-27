@@ -253,3 +253,66 @@ test.describe("Refined visual language", () => {
     });
   }
 });
+
+for (const width of [1920, 390]) {
+  test(`Appearance retains themes and follows System at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1080 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/");
+    const open = page.getByRole("button", { name: "Appearance", exact: true });
+    await expect(open).toBeInViewport();
+    const progress = page.getByRole("button", { name: /Practice progress/ });
+    if (width === 1920) {
+      await page.getByTestId("today-open-question").click();
+      await page.getByTestId("record-attempt-lc-485-independent_with_difficulty").click();
+      await expect(progress).toContainText("1 / 288");
+    }
+    await open.click();
+    await expect(page.getByRole("radio", { name: "Dark", exact: true })).toBeChecked();
+    for (const [name, color] of [
+      ["Light", "rgb(246, 247, 249)"],
+      ["Pure Black", "rgb(0, 0, 0)"],
+      ["Dark", "rgb(16, 17, 21)"],
+      ["System", "rgb(246, 247, 249)"],
+    ]) {
+      const choice = page.getByRole("radio", { name, exact: true });
+      await choice.check();
+      await expect(page.locator("body")).toHaveCSS("background-color", color);
+      await page.reload();
+      await open.press("Enter");
+      await expect(choice).toBeChecked();
+      const dialog = page.getByRole("dialog", { name: "Appearance" });
+      await expect(dialog).toBeInViewport({ ratio: 1 });
+      await expect(choice).toBeFocused();
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowLeft");
+      await expect(choice).toBeFocused();
+      await expect(choice.locator("..")).toHaveCSS("outline-style", "solid");
+      const contrast = await dialog.evaluate(element => {
+        function luminance(rgb: string) {
+          const [r, g, b] = rgb.match(/\d+/g)!.map(Number).map(channel => {
+            const c = channel / 255;
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        }
+        const style = getComputedStyle(element);
+        const a = luminance(style.color);
+        const b = luminance(style.backgroundColor);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+      expect(contrast).toBeGreaterThanOrEqual(4.5);
+      await dialog.screenshot({ path: test.info().outputPath(`theme-${width}-${name}.png`) });
+      await expect(page.locator("body")).toHaveCSS("background-color", color);
+    }
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(16, 17, 21)");
+    await page.getByRole("button", { name: "Reset appearance" }).click();
+    await expect(page.getByRole("button", { name: "Reset appearance" })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(open).toBeFocused();
+    await page.reload();
+    if (width === 1920) await expect(progress).toContainText("1 / 288");
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(16, 17, 21)");
+  });
+}

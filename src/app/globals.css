@@ -4,23 +4,28 @@
 @theme inline {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
-  --color-canvas: #101115;
-  --color-sidebar: #17181d;
-  --color-surface: #17181d;
-  --color-surface-elevated: #22242b;
-  --color-border: #2b2d34;
-  --color-ink-primary: #eceef2;
-  --color-ink-secondary: #abb0bb;
-  --color-primary: #e9ebef;
-  --color-accent: #7fa2d6;
-  --color-success: #65dfa1;
-  --color-status-independent: #77c9ff;
-  --color-status-optimal: #65dfa1;
-  --color-status-assisted: #ffcd65;
-  --color-status-unsolved: #d7957e;
-  --color-status-due: #84d5ef;
-  --color-status-overdue: #ffaf5c;
-  --color-status-critical: #ff9988;
+}
+
+@theme static {
+  --color-canvas: light-dark(#f6f7f9, #101115);
+  --color-sidebar: light-dark(#ffffff, #17181d);
+  --color-surface: light-dark(#ffffff, #17181d);
+  --color-surface-elevated: light-dark(#e8ecf1, #22242b);
+  --color-border: light-dark(#b8c1ce, #2b2d34);
+  --color-ink-primary: light-dark(#181d26, #eceef2);
+  --color-ink-secondary: light-dark(#475468, #abb0bb);
+  --color-primary: light-dark(#202938, #e9ebef);
+  --color-primary-hover: light-dark(#101722, #f3f4f6);
+  --color-primary-active: light-dark(#354256, #d9dce2);
+  --color-accent: light-dark(#245697, #7fa2d6);
+  --color-success: light-dark(#116941, #65dfa1);
+  --color-status-independent: light-dark(#135e89, #77c9ff);
+  --color-status-optimal: light-dark(#116941, #65dfa1);
+  --color-status-assisted: light-dark(#805000, #ffcd65);
+  --color-status-unsolved: light-dark(#923c23, #d7957e);
+  --color-status-due: light-dark(#006679, #84d5ef);
+  --color-status-overdue: light-dark(#924600, #ffaf5c);
+  --color-status-critical: light-dark(#a62322, #ff9988);
   --radius-card: 10px;
   --radius-control: 6px;
 }
@@ -29,25 +34,35 @@
   color-scheme: dark;
 }
 
+:root[data-theme="Light"] { color-scheme: light; }
+:root[data-theme="System"] { color-scheme: light dark; }
+:root[data-theme="Pure Black"] {
+  --color-canvas: #000;
+  --color-sidebar: #000;
+  --color-surface: #090909;
+  --color-surface-elevated: #181818;
+}
+
 html,
 body {
-  background-color: #101115;
-  color: #eceef2;
+  background-color: var(--color-canvas);
+  color: var(--color-ink-primary);
   font-family: var(--font-sans);
 }
 
-.react-flow {
-  --xy-background-color-default: #101115;
-  --xy-controls-button-background-color-default: #17181d;
-  --xy-controls-button-background-color-hover-default: #22242b;
-  --xy-controls-button-color-default: #eceef2;
-  --xy-controls-button-color-hover-default: #eceef2;
-  --xy-controls-button-border-color-default: #2b2d34;
+.react-flow.react-flow {
+  color-scheme: inherit;
+  --xy-background-color-default: var(--color-canvas);
+  --xy-controls-button-background-color-default: var(--color-surface);
+  --xy-controls-button-background-color-hover-default: var(--color-surface-elevated);
+  --xy-controls-button-color-default: var(--color-ink-primary);
+  --xy-controls-button-color-hover-default: var(--color-ink-primary);
+  --xy-controls-button-border-color-default: var(--color-border);
 }
 
 .react-flow__controls {
   box-shadow: none;
-  border: 1px solid #2b2d34;
+  border: 1px solid var(--color-border);
   border-radius: 6px;
   overflow: hidden;
 }
@@ -66,7 +81,7 @@ body {
 .react-flow .react-flow__node-topic:focus-visible,
 .react-flow .react-flow__node-studyStep:focus-visible,
 .react-flow .react-flow__node-subtopic:focus-visible {
-  outline: 2px solid #eceef2 !important;
+  outline: 2px solid var(--color-ink-primary) !important;
   outline-offset: 4px !important;
   border-radius: 10px;
 }

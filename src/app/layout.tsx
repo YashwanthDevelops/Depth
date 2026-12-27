@@ -24,7 +24,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable} dark`}>
+    <html lang="en" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable}`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: `
+          try {
+            const theme = localStorage.getItem("depth.theme");
+            if (["Light", "System", "Pure Black"].includes(theme)) {
+              document.documentElement.dataset.theme = theme;
+            }
+          } catch {}
+        ` }} />
+      </head>
       <body className="bg-canvas font-sans text-ink-primary antialiased">
         {children}
       </body>

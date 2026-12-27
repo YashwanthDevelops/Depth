@@ -1,5 +1,6 @@
 "use client";
 
+import { Appearance } from "./appearance";
 import { Reminders } from "./reminders";
 import { syncBeforeMock } from "./sync-control";
 import { CloudControls, SignOutButton } from "./cloud-controls";
@@ -1347,6 +1348,7 @@ export function DepthShell({
       <header className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-border bg-sidebar px-3 md:gap-3 md:px-4">
         <div className="flex min-w-0 items-center gap-2 md:gap-2.5">
           <DepthWordmark size={22} />
+          <Appearance />
 
           <span aria-hidden="true" className="hidden h-4 w-px shrink-0 bg-border md:block" />
 
