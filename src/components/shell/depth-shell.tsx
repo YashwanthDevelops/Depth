@@ -151,13 +151,14 @@ import { RoadmapCanvas } from "@/components/roadmap/roadmap-canvas";
 import { DEFAULT_PROBLEMS_FILTER_STATE, DEFAULT_PROBLEMS_SORT_STATE } from "@/lib/curriculum/problems-filter";
 import { PracticeProgress } from "./practice-progress";
 import { Button } from "@/components/ui/button";
+import { DepthWordmark } from "@/components/ui/incision-mark";
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 import { cn } from "@/lib/utils";
 import { INITIAL_FOCUS_MODE_STATE, toggleFocusMode } from "@/lib/shell/focus-mode";
 import { CommandPalette } from "./command-palette";
 import { SubtopicQuestionDrawer } from "./subtopic-question-drawer";
 import { SessionWorkspace, TodayControls } from "@/components/session/session-workspace";
-import { directSession, midnight, newId, type Screen, type Workspace } from "@/components/session/session-model";
+import { directSession, newId, type Screen, type Workspace } from "@/components/session/session-model";
 import { createSession, dayQueue, running } from "@/lib/learning/solve-session";
 import { useSessions } from "@/lib/storage/use-sessions";
 import { TodayPanel } from "./today-panel";
@@ -1343,26 +1344,16 @@ export function DepthShell({
       data-storage-status={attemptPersistence.storageStatus}
       className="flex h-screen w-screen flex-col overflow-hidden bg-canvas text-ink-primary"
     >
-      <header className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-border bg-sidebar px-4">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex shrink-0 items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="flex h-6 w-6 items-center justify-center rounded-control border border-border bg-surface font-mono text-xs font-semibold text-ink-primary"
-            >
-              D
-            </span>
-            <span className="text-sm font-semibold tracking-tight text-ink-primary">
-              Depth
-            </span>
-          </div>
+      <header className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-border bg-sidebar px-3 md:gap-3 md:px-4">
+        <div className="flex min-w-0 items-center gap-2 md:gap-2.5">
+          <DepthWordmark size={22} />
 
-          <span aria-hidden="true" className="h-4 w-px shrink-0 bg-border" />
+          <span aria-hidden="true" className="hidden h-4 w-px shrink-0 bg-border md:block" />
 
           <nav
             aria-label="Breadcrumb"
             data-testid="shell-breadcrumbs"
-            className="min-w-0"
+            className="hidden min-w-0 md:block"
           >
             <ol className="flex min-w-0 items-center gap-1 text-xs">
               {breadcrumbs.map((crumb, index) => (
@@ -1476,17 +1467,19 @@ export function DepthShell({
               {activity.streak}-day streak
             </button>
           )}
-          <PracticeProgress
-            progress={curriculumProgress}
-            isLoading={!attemptPersistence.attemptsHydrated}
-          />
+          <div className="hidden md:block">
+            <PracticeProgress
+              progress={curriculumProgress}
+              isLoading={!attemptPersistence.attemptsHydrated}
+            />
+          </div>
           <button
             type="button"
             data-testid="reset-view-button"
             disabled={!preferencesHydrated || !viewportPersistence.viewportHydrated || !problemsViewPersistence.hydrated}
             onClick={resetView}
             title="Restore workspace defaults and keep practice history"
-            className="h-9 cursor-pointer rounded-control px-2 text-xs text-ink-secondary transition-colors duration-[180ms] ease-out hover:bg-surface-elevated hover:text-ink-primary disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+            className="hidden h-9 cursor-pointer rounded-control px-2 text-xs text-ink-secondary transition-colors duration-[180ms] ease-out hover:bg-surface-elevated hover:text-ink-primary disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary md:inline-flex md:items-center"
           >
             Reset view
           </button>
@@ -1641,7 +1634,7 @@ export function DepthShell({
           </nav>
         </aside>
 
-        <main className="relative min-w-0 flex-1">
+        <main className={cn("relative min-w-0 flex-1", !rightPanelCollapsed && "max-md:hidden")}>
           {activeView === "roadmap" ? (
             <RoadmapCanvas
               key={viewportPersistence.revision}
@@ -2028,6 +2021,7 @@ export function DepthShell({
           style={{ width: rightPanelCollapsed ? 56 : rightPanelWidth }}
           className={cn(
             "shrink-0 overflow-hidden border-l border-border bg-sidebar",
+            !rightPanelCollapsed && "max-md:w-full! max-md:border-l-0",
             !isResizingRightPanel &&
               "transition-[width] duration-200 ease-out motion-reduce:transition-none",
           )}

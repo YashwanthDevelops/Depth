@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "Offline-first personal spaced-practice DSA roadmap, solve sessions, and knowledge base.",
     start_url: "/",
     display: "standalone",
-    background_color: "#0b0e14",
-    theme_color: "#0b0e14",
+    background_color: "#101115",
+    theme_color: "#101115",
     icons: [
       {
         src: "/icons/depth-icon.svg",

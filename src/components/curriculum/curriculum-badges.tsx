@@ -22,6 +22,21 @@ const DIFFICULTY_BAR_COUNT: Record<Difficulty, 1 | 2 | 3> = {
   Hard: 3,
 };
 
+const DIFFICULTY_TONE: Record<Difficulty, { badge: string; bar: string }> = {
+  Easy: {
+    badge: "border-status-optimal/35 bg-status-optimal/10 text-status-optimal",
+    bar: "bg-status-optimal",
+  },
+  Medium: {
+    badge: "border-status-assisted/35 bg-status-assisted/10 text-status-assisted",
+    bar: "bg-status-assisted",
+  },
+  Hard: {
+    badge: "border-status-critical/35 bg-status-critical/10 text-status-critical",
+    bar: "bg-status-critical",
+  },
+};
+
 const OUTCOME_BADGE_VARIANT: Record<AttemptOutcome, NonNullable<BadgeProps["variant"]>> = {
   could_not_solve: "dashed",
   solved_with_help: "default",
@@ -196,6 +211,7 @@ export function DifficultyBadge({
   className?: string;
 }) {
   const activeBars = DIFFICULTY_BAR_COUNT[difficulty];
+  const tone = DIFFICULTY_TONE[difficulty];
   return (
     <span
       data-testid={`difficulty-indicator-${difficulty.toLowerCase()}`}
@@ -203,7 +219,8 @@ export function DifficultyBadge({
       data-difficulty-bars={activeBars}
       title={`Difficulty: ${difficulty}`}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-control border border-border bg-surface px-1.5 py-0.5 text-[11px] font-medium leading-none text-ink-secondary",
+        "inline-flex shrink-0 items-center gap-1.5 rounded-control border px-1.5 py-0.5 text-[11px] font-medium leading-none",
+        tone.badge,
         className,
       )}
     >
@@ -219,12 +236,12 @@ export function DifficultyBadge({
               level === 1 && "h-[5px]",
               level === 2 && "h-[7px]",
               level === 3 && "h-[9px]",
-              level <= activeBars ? "bg-ink-primary/85" : "bg-border",
+              level <= activeBars ? tone.bar : "bg-border",
             )}
           />
         ))}
       </span>
-      <span className="text-ink-primary/90">{difficulty}</span>
+      <span>{difficulty}</span>
     </span>
   );
 }
@@ -245,7 +262,10 @@ export function PriorReviewBadge({
       variant="dashed"
       data-prior-experience="true"
       title={description}
-      className={cn(compact && "px-1.5 py-0.5 text-[10px]")}
+      className={cn(
+        "border-status-due/45 bg-status-due/10 text-status-due",
+        compact && "px-1.5 py-0.5 text-[10px]",
+      )}
     >
       <History className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
       <span>Review</span>

@@ -99,7 +99,7 @@ test.describe("Simplified topic cards and progress connections (#20)", () => {
     await page.keyboard.press("Tab");
     await expect(hashingFlowNode).toBeFocused();
     await expect(hashingFlowNode).toHaveCSS("outline-style", "solid");
-    await expect(hashingFlowNode).toHaveCSS("outline-color", "rgb(230, 234, 240)");
+    await expect(hashingFlowNode).toHaveCSS("outline-color", "rgb(236, 238, 242)");
     await expect(hashingFlowNode).toHaveCSS("outline-width", "2px");
 
     // All three can coexist on Arrays simultaneously: Next label + blue selection outline + outer focus ring
@@ -112,7 +112,7 @@ test.describe("Simplified topic cards and progress connections (#20)", () => {
     await expect(arraysCard).toHaveAttribute("data-selected", "true");
     await expect(arraysCard).toHaveCSS("border-top-color", "rgb(127, 162, 214)");
     await expect(arraysFlowNode).toHaveCSS("outline-style", "solid");
-    await expect(arraysFlowNode).toHaveCSS("outline-color", "rgb(230, 234, 240)");
+    await expect(arraysFlowNode).toHaveCSS("outline-color", "rgb(236, 238, 242)");
 
     expect(runtimeErrors).toEqual([]);
   });

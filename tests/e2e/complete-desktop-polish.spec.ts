@@ -338,7 +338,7 @@ test.describe("Complete desktop polish and recovery (#33)", () => {
     await handle.focus();
     await expect(handle).toBeFocused();
     await expect(handle).toHaveCSS("outline-style", "solid");
-    await expect(handle).toHaveCSS("outline-color", "rgb(230, 234, 240)");
+    await expect(handle).toHaveCSS("outline-color", "rgb(236, 238, 242)");
     await expect(handle).toHaveCSS("outline-width", "2px");
 
     for (const [key, expectedWidth] of [

@@ -50,7 +50,7 @@ test.describe("Desktop navigation and application shell", () => {
     await expect(todayTooltip).toBeVisible();
     await expect(todayTooltip).toHaveText("Today");
     await expect(todayButton).toHaveCSS("outline-style", "solid");
-    await expect(todayButton).toHaveCSS("outline-color", "rgb(230, 234, 240)");
+    await expect(todayButton).toHaveCSS("outline-color", "rgb(236, 238, 242)");
     await expect(todayButton).toHaveCSS("outline-width", "2px");
 
     // Expanding rail to 208px persists across full page reload
@@ -128,7 +128,7 @@ test.describe("Desktop navigation and application shell", () => {
     await page.keyboard.press("Tab");
     await expect(topicCrumb).toBeFocused();
     await expect(topicCrumb).toHaveCSS("outline-style", "solid");
-    await expect(topicCrumb).toHaveCSS("outline-color", "rgb(230, 234, 240)");
+    await expect(topicCrumb).toHaveCSS("outline-color", "rgb(236, 238, 242)");
     await expect(topicCrumb).toHaveCSS("outline-width", "2px");
 
     // Clicking parent topic breadcrumb returns to TopicDetailPanel

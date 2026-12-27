@@ -62,16 +62,16 @@ test.describe("Refined visual language", () => {
       };
     });
 
-    expect(metrics.bodyBg).toBe("rgb(9, 11, 15)"); // #090B0F
-    expect(metrics.bodyColor).toBe("rgb(230, 234, 240)"); // #E6EAF0
-    expect(metrics.secondaryColor).toBe("rgb(146, 156, 171)"); // #929CAB
-    expect(metrics.headerBg).toBe("rgb(13, 16, 21)"); // #0D1015
-    expect(metrics.headerBorder).toBe("rgb(38, 45, 56)"); // #262D38
-    expect(metrics.railBg).toBe("rgb(13, 16, 21)"); // #0D1015
-    expect(metrics.asideBg).toBe("rgb(13, 16, 21)"); // #0D1015
-    expect(metrics.cardBg).toBe("rgb(19, 23, 30)"); // #13171E
-    expect(metrics.buttonBg).toBe("rgb(127, 162, 214)"); // #7FA2D6
-    expect(metrics.buttonColor).toBe("rgb(9, 11, 15)"); // #090B0F on #7FA2D6
+    expect(metrics.bodyBg).toBe("rgb(16, 17, 21)"); // #101115
+    expect(metrics.bodyColor).toBe("rgb(236, 238, 242)"); // #ECEEF2
+    expect(metrics.secondaryColor).toBe("rgb(171, 176, 187)"); // #ABB0BB
+    expect(metrics.headerBg).toBe("rgb(23, 24, 29)"); // #17181D
+    expect(metrics.headerBorder).toBe("rgb(43, 45, 52)"); // #2B2D34
+    expect(metrics.railBg).toBe("rgb(23, 24, 29)"); // #17181D
+    expect(metrics.asideBg).toBe("rgb(23, 24, 29)"); // #17181D
+    expect(metrics.cardBg).toBe("rgb(23, 24, 29)"); // #17181D
+    expect(metrics.buttonBg).toBe("rgb(233, 235, 239)"); // #E9EBEF neutral primary
+    expect(metrics.buttonColor).toBe("rgb(16, 17, 21)"); // #101115 on #E9EBEF
 
     expect(metrics.bodyFont.toLowerCase()).toContain("geist");
     expect(metrics.monoFont.toLowerCase()).toContain("geist");
@@ -116,27 +116,27 @@ test.describe("Refined visual language", () => {
 
     // 2. Distinguish hover, selection, and keyboard focus
     const searchTrigger = page.getByTestId("command-palette-trigger");
-    await expect(searchTrigger).toHaveCSS("background-color", "rgb(19, 23, 30)");
+    await expect(searchTrigger).toHaveCSS("background-color", "rgb(23, 24, 29)"); // #17181D
     await searchTrigger.hover();
-    await expect(searchTrigger).toHaveCSS("background-color", "rgb(25, 30, 39)"); // #191E27 elevated hover
+    await expect(searchTrigger).toHaveCSS("background-color", "rgb(34, 36, 43)"); // #22242B elevated hover
 
-    // Select Arrays node -> muted blue border (#7FA2D6), keyboard focus -> separate visible #E6EAF0 outline ring
+    // Select Arrays node -> muted blue border (#7FA2D6), keyboard focus -> separate visible #ECEEF2 outline ring
     const arraysCard = page.getByTestId("topic-node-topic-1");
     await arraysCard.click();
     await page.locator("header").hover();
     await expect(arraysCard).toHaveAttribute("data-selected", "true");
     await expect(arraysCard).toHaveCSS("border-top-color", "rgb(127, 162, 214)");
 
-    // Keyboard focus via Tab displays distinct #E6EAF0 focus-visible outline
+    // Keyboard focus via Tab displays distinct #ECEEF2 focus-visible outline
     const focusToggle = page.getByRole("button", { name: "Focus mode", exact: true });
     await searchTrigger.focus();
     await page.keyboard.press("Tab");
     await expect(focusToggle).toBeFocused();
     await expect(focusToggle).toHaveCSS("outline-style", "solid");
-    await expect(focusToggle).toHaveCSS("outline-color", "rgb(230, 234, 240)");
+    await expect(focusToggle).toHaveCSS("outline-color", "rgb(236, 238, 242)");
     await expect(focusToggle).toHaveCSS("outline-width", "2px");
 
-    // 3. Success green (#67B58B) on independent attempt + no horizontal overflow on long names in 360px drawer
+    // 3. Vivid success green (#65DFA1) on independent attempt + no horizontal overflow on long names in 360px drawer
     await page.getByRole("button", { name: "Close topic details" }).click();
     await page.getByTestId("today-open-question").click();
     const drawer = page.getByTestId("subtopic-question-drawer");
@@ -146,7 +146,7 @@ test.describe("Refined visual language", () => {
       "record-attempt-lc-485-independent_with_difficulty",
     );
     await independentBtn.click();
-    await expect(independentBtn).toHaveCSS("color", "rgb(103, 181, 139)"); // #67B58B
+    await expect(independentBtn).toHaveCSS("color", "rgb(101, 223, 161)"); // #65DFA1
 
     const hasHorizontalOverflow = await drawer.evaluate(
       (el) => el.scrollWidth > el.clientWidth + 1,
@@ -184,4 +184,72 @@ test.describe("Refined visual language", () => {
       "none",
     );
   });
+
+  for (const viewport of [
+    { label: "1920x1080 desktop", width: 1920, height: 1080 },
+    { label: "390px mobile", width: 390, height: 844 },
+  ]) {
+    test(`establishes Incision identity and compact Today baseline at ${viewport.label}`, async ({
+      page,
+    }) => {
+      const runtimeErrors: string[] = [];
+      page.on("pageerror", (error) => runtimeErrors.push(error.message));
+      page.on("console", (msg) => {
+        if (msg.type() === "error") {
+          runtimeErrors.push(msg.text());
+        }
+      });
+
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.goto("/");
+
+      const todayPanel = page.getByTestId("today-panel");
+      await expect(todayPanel).toBeVisible();
+
+      // Single Incision silhouette + W1 wordmark in shell header
+      await expect(page.getByTestId("incision-mark")).toHaveCount(1);
+      await expect(page.getByTestId("depth-wordmark")).toBeVisible();
+      await expect(page.getByTestId("depth-wordmark")).toContainText("Depth");
+      await expect(page.locator('[data-testid="incision-mark"] path')).toHaveAttribute(
+        "d",
+        "M4 5H26C37 5 44 13 44 24S37 43 26 43H19L23 34H26C38 34 38 14 26 14H14L4 24ZM4 30L16 18H25L14 43H4Z",
+      );
+
+      // Graphite #101115 Today canvas, #17181D grouped queue surface, quiet #2B2D34 border
+      await expect(todayPanel).toHaveCSS("background-color", "rgb(16, 17, 21)");
+      const queueGroup = todayPanel.getByTestId("today-queue-group");
+      await expect(queueGroup).toHaveCSS("background-color", "rgb(23, 24, 29)");
+      await expect(queueGroup).toHaveCSS("border-top-color", "rgb(43, 45, 52)");
+
+      // Neutral primary action (#E9EBEF fill, #101115 ink)
+      const primaryAction = todayPanel.getByTestId("today-open-question");
+      await expect(primaryAction).toBeVisible();
+      await expect(primaryAction).toHaveCSS("background-color", "rgb(233, 235, 239)");
+      await expect(primaryAction).toHaveCSS("color", "rgb(16, 17, 21)");
+
+      // Compact 34-38px queue rows
+      const firstQueueRow = todayPanel.locator("[data-today-queue-item]").first();
+      await expect(firstQueueRow).toBeVisible();
+      const rowHeight = Math.round((await firstQueueRow.boundingBox())?.height ?? 0);
+      expect(rowHeight).toBeGreaterThanOrEqual(34);
+      expect(rowHeight).toBeLessThanOrEqual(38);
+
+      // Labeled vivid data (Easy #65DFA1 + Review #84D5EF)
+      const recommendedCard = todayPanel.getByTestId("today-recommended-card");
+      await expect(
+        recommendedCard.getByTestId("difficulty-indicator-easy"),
+      ).toHaveCSS("color", "rgb(101, 223, 161)");
+      await expect(
+        recommendedCard.locator('[data-prior-experience="true"]'),
+      ).toHaveCSS("color", "rgb(132, 213, 239)");
+
+      // No horizontal overflow at target viewport
+      const hasOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 1,
+      );
+      expect(hasOverflow).toBe(false);
+
+      expect(runtimeErrors).toEqual([]);
+    });
+  }
 });
