@@ -1,0 +1,582 @@
+[
+  {
+    "file": "prototypes/01-writing-app-references.html",
+    "sha256": "035759a5dc4d82c2dd36757385d8e00649b420eefafc6f239ddd1b077ca5399a",
+    "external": [
+      "static.ia.net",
+      "bear.app",
+      "culturedcode.com",
+      "obsidian.md",
+      "ia.net"
+    ]
+  },
+  {
+    "file": "prototypes/02-linear-and-plausible-references.html",
+    "sha256": "f7a7915a49d680c7d35c47d08f68e653803721b575a0360ac3b07ffb0e685d8a",
+    "external": [
+      "webassets.linear.app",
+      "linear.app",
+      "plausible.io"
+    ]
+  },
+  {
+    "file": "prototypes/03-clay-and-cuberto-references.html",
+    "sha256": "2b0814574a0eee6c597fe7f2f1638f75e4278ceba9db4e5d5f141b3e9f536e4d",
+    "external": [
+      "clay.global",
+      "cdn.sanity.io",
+      "cuberto.com"
+    ]
+  },
+  {
+    "file": "prototypes/04-today-creative-directions.html",
+    "sha256": "71f80fe104992d2a48abc866e68dee5c12c54144ab7ee21544994f193de33fbb",
+    "external": []
+  },
+  {
+    "file": "prototypes/05-today-grouped-workload.html",
+    "sha256": "ea6c9d4cf6b5ce22eef3a50221f7f98e4bb7980601a5efa412510656c3638452",
+    "external": [
+      "webassets.linear.app",
+      "linear.app"
+    ]
+  },
+  {
+    "file": "prototypes/06-problems-grouped-rows.html",
+    "sha256": "1fdbff621077175f95af1446847415fdb0653b36a14a703d9b3c6d46dd526c4c",
+    "external": []
+  },
+  {
+    "file": "prototypes/07-dependency-map-and-index.html",
+    "sha256": "0eb24fccab6b66c55257578a17c15948f2842aad1120fea98b9d00aa326ce947",
+    "external": []
+  },
+  {
+    "file": "prototypes/08-map-layout-alternatives.html",
+    "sha256": "4ca7d36b87406b80d41d25c885cf5d692ee70481f28e6a00f9a010c7d8b5f95f",
+    "external": []
+  },
+  {
+    "file": "prototypes/09-arrays-topic-structure.html",
+    "sha256": "59e51e7d5b04928766d538e92c3e0b6312e33c0e5fc1502c4a6660ba054bb0b0",
+    "external": []
+  },
+  {
+    "file": "prototypes/10-branch-beside-problem-list.html",
+    "sha256": "7819f0d848ff3e7b65b511679dba6ef29c7a2f59e4236a4cec1c9eb7cc96d7b7",
+    "external": []
+  },
+  {
+    "file": "prototypes/11-refined-branch-inspection.html",
+    "sha256": "da75e3bceb51998dccec26af4920be6e900fc8afb9b733399562e75b2f7f0237",
+    "external": []
+  },
+  {
+    "file": "prototypes/12-session-companion-controls.html",
+    "sha256": "460b9de587397c7f1335995faa95c5c29ccbf7fac57bd2a2f2e8ac66d34d9543",
+    "external": []
+  },
+  {
+    "file": "prototypes/13-solve-workspace-placement.html",
+    "sha256": "b7d93e6437d1f56765a31e0785348e550634fe6810ca8f48fe8e82ecfaa95409",
+    "external": []
+  },
+  {
+    "file": "prototypes/14-advance-and-reflection.html",
+    "sha256": "b6a781c174c211a14002916c33cba12849c199038b7cf4e47fa3ed2f2ed0da4b",
+    "external": []
+  },
+  {
+    "file": "prototypes/15-interrupted-session-queue.html",
+    "sha256": "1a6a5733d8c58da56dbaee1ebb2f3404762c2f5f0ab376e89c127ea4009914e5",
+    "external": []
+  },
+  {
+    "file": "prototypes/16-practice-lifecycle.html",
+    "sha256": "27ab2fbf0c361b115de5973f9507539cd5c4362c3f92170759e3ed4dbe9b17b9",
+    "external": []
+  },
+  {
+    "file": "prototypes/17-session-summary-ledger.html",
+    "sha256": "825151176b6d4364434ba21d10e14a5e655a6ec1ec3a6778b7a78e4e0c4e35fa",
+    "external": []
+  },
+  {
+    "file": "prototypes/18-milestones-and-history.html",
+    "sha256": "5ec6f2972347ce7bdaf4ca6171c93fb1202244a668eb515a631bf2ad6c51b1c1",
+    "external": []
+  },
+  {
+    "file": "prototypes/19-independent-trends.html",
+    "sha256": "d990bc0a6cd60a1b09899f140fac554da94e004a3a4f6ed03465b6d5d4c20379",
+    "external": []
+  },
+  {
+    "file": "prototypes/20-linked-topic-reports.html",
+    "sha256": "f4b11470ce14f637a5b52fa258d015f8c6968089ce788b9586c4f38af80b646c",
+    "external": []
+  },
+  {
+    "file": "prototypes/21-period-comparison.html",
+    "sha256": "e6ce20429f787397c749babe98236384b1e5790dd49f3317942df08425f37839",
+    "external": []
+  },
+  {
+    "file": "prototypes/22-readiness-and-semantic-colors.html",
+    "sha256": "2307604f5d11387579eebbf893245fa2cfc7f8326f1279fda8a06d18d613fad7",
+    "external": []
+  },
+  {
+    "file": "prototypes/23-early-workspace-tour.html",
+    "sha256": "e2697ac9d4880a6e9b47254b8a13816a3ecfbdba5315a7539b3479b868130fa6",
+    "external": []
+  },
+  {
+    "file": "prototypes/24-linear-hierarchy-breakdown.html",
+    "sha256": "4b470fe14e9f571a0403474e4d3d9155c04b87e7c3ccdafb780a40451fb8c325",
+    "external": [
+      "webassets.linear.app",
+      "plausible.io"
+    ]
+  },
+  {
+    "file": "prototypes/25-density-and-visual-hierarchy.html",
+    "sha256": "0763ab838cb966b644557a80dd35b1b29537ed3f62626f39f94ada89a4288ebd",
+    "external": []
+  },
+  {
+    "file": "prototypes/26-graphite-palette.html",
+    "sha256": "c4f01edf1e903597d05d279e96eb30a697e0446999b070b505c7506129681396",
+    "external": []
+  },
+  {
+    "file": "prototypes/27-cross-screen-surface-contrast.html",
+    "sha256": "46157e586a4cbb1109f0f2f0af9197b8ca46ba2d9c8348f19af45bee769a1495",
+    "external": []
+  },
+  {
+    "file": "prototypes/28-accent-exploration.html",
+    "sha256": "e84cbcd76b80c07668dde9919884ba73bd5107bae04f801a98021bbb359cded3",
+    "external": []
+  },
+  {
+    "file": "prototypes/29-silver-actions.html",
+    "sha256": "65300a624e87cdc6c7f873a7550badf1393615c98e9c6fc8b34b12e6ba2bb7a5",
+    "external": []
+  },
+  {
+    "file": "prototypes/30-semantic-and-grayscale-states.html",
+    "sha256": "46a1f1b3dd01c11bbbd68336c02805648865ffeb37e88905fd6f4284f8927b73",
+    "external": []
+  },
+  {
+    "file": "prototypes/31-fill-and-edge-treatments.html",
+    "sha256": "57007f59579de94b6dfa64a21863ba982d4a4fce3492433244503d6ef68d70ea",
+    "external": []
+  },
+  {
+    "file": "prototypes/32-typeface-families.html",
+    "sha256": "f0ae71c2c413fe00a6c66646a31d5b018b3fb18d9c13ee69ccd51fdb1eb8854a",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/33-typeface-refinements.html",
+    "sha256": "6c4a5aa634a86a7b9fad00efeba3b0aa2aa8460bc322575913ff2704af896caf",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/34-text-scale.html",
+    "sha256": "48f4f90887f9a245f2e9969bf61e2250d3b83ef9feac92781f74ad49a19bed1d",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/35-weight-hierarchy.html",
+    "sha256": "2eac13f92160da61e923de90ac7de3159ef1e081fc9cabafe48f2e28efb25adb",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/36-tracking.html",
+    "sha256": "61da2cd161673789f59588f6c9c34eff1ac6419c4db7417d386edbb12062d4ea",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/37-numeric-type.html",
+    "sha256": "5910e539899e65821ae44d85da3a3dab684c00b8f167a1c49d1deb18659ada82",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/38-alignment-and-contrast.html",
+    "sha256": "1007a72ecd227af5af3c7930f38807eeebb7f627658e760548f511952f628899",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/39-reading-width.html",
+    "sha256": "72a081437f0199938a92e9144485d7e977ab58311eae30f788d5566af0aa574f",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/40-density-at-desktop-scale.html",
+    "sha256": "601302245bb255737b3aa5e995f739506685c4eb5f88718c3c9ced8909a02a48",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/41-adaptive-column-widths.html",
+    "sha256": "400afa7aa4ca0995bd635ef0ecb9e185a560f2bc41edd112f425dcf898fa4264",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/42-surface-elevation.html",
+    "sha256": "aacc279320674a93f7e6089e8191a0a21a600209df01214b8cb7ad0416c0e701",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/43-focus-and-reflection.html",
+    "sha256": "90774c9e771728ff45aa36163cbcf30b134a2bcf466455d9f7f777dd5298fde9",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/44-spacing-comparison.html",
+    "sha256": "2fc3b5b310215e6ad1fc0e9ebe65169c1ef7a3c676a3769369b762897843dabd",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/45-control-styles.html",
+    "sha256": "eee7d525524361d5251379ced247280d256fdd24bcff14b8fec7a9df4694cbf6",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/46-icon-families.html",
+    "sha256": "4b0f1e50b796acec6062eb58721da698be48e19a0f734e492556b833f3829c6c",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/47-icon-emphasis.html",
+    "sha256": "d4f6c85ff4a262c68e6088778650174e3ba0c3b6d5620ec1fc60bc978e45d7a0",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/48-state-symbols.html",
+    "sha256": "519dd410efa518b9be9fd4f2a8a4fafdad3a4cc569ae145ecac1da60297c8265",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/49-identity-concepts.html",
+    "sha256": "4eea761efd4f569be4f8e5104d2e4f28848607a4b8fecafa3436e511c0a6bbdb",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/50-mark-and-lettering-variants.html",
+    "sha256": "aa62ce50c852299cff56130e32b66277f1a4ca1b1b1b7b00e26097767b9d9a98",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/51-incision-original.html",
+    "sha256": "ff7ac761d2fdb4a59cea5ed1143658f18c6841f0e4e89f8ac717e41bb360622c",
+    "external": []
+  },
+  {
+    "file": "prototypes/52-brand-scale.html",
+    "sha256": "16a45e9db52b6bbad08e7f66f540f5efce66da91daa4d51c2046194f7d1a90e7",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/53-title-and-action-placement.html",
+    "sha256": "6144fecf83ea2037821ab339c426ae9dc936eefaa9e25fb4bf35db3a15df7215",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/54-desktop-proportions.html",
+    "sha256": "6828eba844390675cd0ed55ca0022466db2bb26799c82a6099cdda0dfdcde30e",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/55-queue-and-journal.html",
+    "sha256": "05b73144f446cca9a2e6d2e347329270c1ea6e40fd2e9fdca93ac5d77350b7c5",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/56-daily-workload-states.html",
+    "sha256": "1f4da0c4eabf99b2cdcd7eb5bfe531398456724fb66c19f92f45cb2ee632b933",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/57-today-refinements.html",
+    "sha256": "66c5da00524f33462f73ea482bc330bf5318154e598f95eec5dc06cd75535f31",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/58-journey-and-state-review.html",
+    "sha256": "91289600b80332abae91a947f33ea4c2e65d4c7257bda7dc67ed7652cd4a67e3",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/59-companion-and-recap.html",
+    "sha256": "04d389d239c79cacca1abe962c3b1075b848aa40363b7e7ba1d5c85c91a4996a",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/60-mobile-workspace-studies.html",
+    "sha256": "9e8a302b618d53dcb2bf716637cc920747b964a477e1738627e73d74a1a007e1",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/61-roadmap-workspace.html",
+    "sha256": "46fdf4b17e215469eca482b9e3b75e098cfbd117b4b00bd36288e470820739fe",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/62-dependency-and-focus-modes.html",
+    "sha256": "e6228d859f47c69ba6eb2fcec07719cbe78fb6ba7556d89465475aa587af0c97",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/63-full-tree-progress.html",
+    "sha256": "5e43ae3778d50105a389f97fd007203d3f8324d810cf1592dd6c3d6e66c732a7",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/64-tree-orientation.html",
+    "sha256": "b197befb9a3496d881da8238b0469f2b6fa384b33ede647839a040bebcb87d32",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/65-diagram-styles.html",
+    "sha256": "aa9b0c0a119bc7fa7bc4204f87c5b4ac04751434926db037fd6b2d497cd22aae",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/66-branches-and-study-lanes.html",
+    "sha256": "e4712940437ad032c6a495d604f5efdaf78771c2a29a74c2fd232c1377f4bd7b",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/67-full-tree-selection.html",
+    "sha256": "138aa0d0e403a7d2cbea63c28cb81be69c091d5cf11a01e3f9ae3221ca31c0a5",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/68-branch-inspection-options.html",
+    "sha256": "c41df83e14f8dd70cfbaad86cc0b8d8e4a7079e8e4b7159c722cbf5b4d89d5cb",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/69-resizable-inspector.html",
+    "sha256": "a2e33c861212a7d1158bbd702f8ca1268fc1bb32c45be373610fff2754e5b25d",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/70-desktop-roadmap.html",
+    "sha256": "bc3c0d00de9d8e551bbf8da4bcddb56321434253272cd5fb1dd20f1b4d323934",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/71-problems-view-modes.html",
+    "sha256": "f42ca0da79108490f96347dc9e51b0f1373fb380676d47bfdaf6f3d85dd48b9b",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/72-column-management.html",
+    "sha256": "122d3f223335ee5c8d28e481372c52c19818f30d70ff7e90a912882338d1d698",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/73-tinted-indicators.html",
+    "sha256": "85efe92e3fd3797491e451ecf3b1fba794d98423ebd1c92d554a301fe1f39fc1",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/74-learning-journal-and-database.html",
+    "sha256": "881a6fd17ddf5f270d7d95f30f7aeefcee8b2e823a15c1b1625a0953b067f52b",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/75-subtopic-progress.html",
+    "sha256": "83a557f508751810c090bf00aef3da1a93f69e54424f502e55ab8040d05b0030",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/76-planner-view-options.html",
+    "sha256": "7a943e1652569525df3340825020d02d4ec44b07c709eaab30ab80d687286b8c",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/77-planner-task-pickup.html",
+    "sha256": "f3e3873e8e728c32da810e51d96f435df972123ebf1b661d51b4100542d3ae2a",
+    "external": [
+      "fonts.googleapis.com"
+    ]
+  },
+  {
+    "file": "prototypes/78-multi-select-scheduling-desk.html",
+    "sha256": "b85dfc9194b0efb934ce5a508af1994c21a5cea913e7ef95151606d364da7012",
+    "external": []
+  },
+  {
+    "file": "prototypes/79-planner-desktop-superseded.html",
+    "sha256": "c7472d0740762fb1c2289823812d228566318650aef2e488671dc7fd7199803f",
+    "external": []
+  },
+  {
+    "file": "prototypes/80-planner-desktop-corrected.html",
+    "sha256": "eb4cc20efcb22c50dbf086fe519e5bbd6529cbdf1c48a3654ada4ae80b24911d",
+    "external": []
+  },
+  {
+    "file": "prototypes/81-revision-and-history.html",
+    "sha256": "f3b4a1a695bb43d4c65ca238e50ab688a97d6026894c9a4a2cbf8ef18e5f131c",
+    "external": []
+  },
+  {
+    "file": "prototypes/82-analytics-concepts.html",
+    "sha256": "22dbdca259cea32447db7e3428cdc7d0ce68626c23907c21bcf30f527874ea71",
+    "external": []
+  },
+  {
+    "file": "prototypes/83-topic-matrix.html",
+    "sha256": "c1512e39cc6e75ad31e222594e965c2acbd4c6c4db567856032c95d530747935",
+    "external": []
+  },
+  {
+    "file": "prototypes/84-activity-and-trends.html",
+    "sha256": "a57f15d8dec55ab18d2bfae3fbfb1c385577c79903750b53b13f328b4cadf615",
+    "external": []
+  },
+  {
+    "file": "prototypes/85-knowledge-organization.html",
+    "sha256": "0e3c602478795e224901e44e36699dbdd408f4d0e98143a11e80948d9a730172",
+    "external": []
+  },
+  {
+    "file": "prototypes/86-notes-and-java-workspace.html",
+    "sha256": "efdcffc02f382f0bed61f7d35e3a27114767fbd83fa81e059ec9df387fd307e6",
+    "external": []
+  },
+  {
+    "file": "prototypes/87-timed-mock.html",
+    "sha256": "e1e92c9de1ea624e1dcaf1d8dafea908c42118350cade3ce4d863d74d690c480",
+    "external": []
+  },
+  {
+    "file": "prototypes/88-settings-organization.html",
+    "sha256": "6ffd832333f42202e3639a6cc32daebf512932f2c2467c9ae738eb9eda6fec80",
+    "external": []
+  },
+  {
+    "file": "prototypes/89-grouped-settings.html",
+    "sha256": "4eb88c2423126899b9ae66772062148a905a801933e450cee04998627cc79929",
+    "external": []
+  },
+  {
+    "file": "prototypes/90-cross-screen-review.html",
+    "sha256": "4cce6c73b6da76074b82cc01bbaca0b874b3e855f83cf3d4c0932ad6bd1f904a",
+    "external": []
+  },
+  {
+    "file": "prototypes/91-five-queue-states.html",
+    "sha256": "4f3c5d8b842a2ef3a2f6fc7704be553908f8d5aa609f43705594a208050a4657",
+    "external": []
+  },
+  {
+    "file": "prototypes/92-planner-movement.html",
+    "sha256": "0bbb8c39c6b15edb901f619edeb89e272b5194568f0cee00fc30b7fb4488c296",
+    "external": []
+  },
+  {
+    "file": "prototypes/93-roadmap-motion.html",
+    "sha256": "19a0d718588001f3cc3caa7e1c801151169b1c70315192c5d899f7cd07739725",
+    "external": []
+  },
+  {
+    "file": "prototypes/94-interaction-motion.html",
+    "sha256": "4094b50ce7a9cbe06250e69ed6572b99f9e980752979b0491a6695eea32c2b71",
+    "external": []
+  }
+]
