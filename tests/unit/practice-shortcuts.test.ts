@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isEditableTargetElement,
   isNativeInteractiveControl,
   resolvePracticeShortcut,
   type PracticeShortcutContext,
@@ -233,5 +234,36 @@ describe("contextual practice shortcuts", () => {
         isFocusModeActive: true,
       }),
     ).toBeNull();
+  });
+
+  it("protects nested contenteditable editors and ARIA interactive controls", () => {
+    const createMockElement = (
+      tagName: string,
+      matchedSelectors: readonly string[],
+    ): EventTarget =>
+      ({
+        tagName,
+        isContentEditable: false,
+        closest(selector: string) {
+          const parts = selector.split(",").map((part) => part.trim());
+          return parts.some((part) => matchedSelectors.includes(part))
+            ? ({} as Element)
+            : null;
+        },
+      }) as unknown as EventTarget;
+
+    const nestedPlaintextEditor = createMockElement("SPAN", [
+      '[contenteditable]:not([contenteditable="false"])',
+    ]);
+    const checkboxRole = createMockElement("DIV", ['[role="checkbox"]']);
+    const switchRole = createMockElement("DIV", ['[role="switch"]']);
+    const radioRole = createMockElement("DIV", ['[role="radio"]']);
+    const plainSection = createMockElement("SECTION", []);
+
+    expect(isEditableTargetElement(nestedPlaintextEditor)).toBe(true);
+    expect(isNativeInteractiveControl(checkboxRole)).toBe(true);
+    expect(isNativeInteractiveControl(switchRole)).toBe(true);
+    expect(isNativeInteractiveControl(radioRole)).toBe(true);
+    expect(isNativeInteractiveControl(plainSection)).toBe(false);
   });
 });

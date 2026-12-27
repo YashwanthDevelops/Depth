@@ -251,4 +251,56 @@ test.describe("Desktop navigation and application shell", () => {
     await expect(panel).toHaveAttribute("data-panel-width", "448");
     await expect(canvas).toHaveAttribute("data-minimap-visible", "true");
   });
+
+  test("uses 120ms content transitions with a stable header and supports mobile workspace navigation", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+    });
+    const page = await context.newPage();
+    await page.goto("/");
+    await expect(page.getByTestId("roadmap-canvas")).toHaveAttribute(
+      "data-viewport-hydrated",
+      "true",
+    );
+
+    const header = page.locator("header");
+    const headerBefore = await header.boundingBox();
+    const contentTransition = page.getByTestId("workspace-content-transition");
+    await expect(contentTransition).toHaveAttribute("data-transition-ms", "120");
+
+    const primaryNav = page.getByRole("navigation", { name: "Primary navigation" });
+    await primaryNav.getByRole("button", { name: "Revision", exact: true }).click();
+    await expect(page.getByTestId("revision-workspace")).toBeVisible();
+    await expect(contentTransition).toHaveAttribute("data-transition-ms", "120");
+
+    const headerAfter = await header.boundingBox();
+    expect(headerAfter?.y).toBe(headerBefore?.y);
+    expect(headerAfter?.height).toBe(headerBefore?.height);
+
+    // Mobile viewport: compact header, mobile nav drawer, and Escape focus restoration
+    await page.setViewportSize({ width: 390, height: 844 });
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(hasOverflow).toBe(false);
+
+    const mobileTrigger = page.getByTestId("mobile-nav-trigger");
+    await expect(mobileTrigger).toBeVisible();
+    await mobileTrigger.click();
+    const mobileDrawer = page.getByTestId("mobile-nav-drawer");
+    await expect(mobileDrawer).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(mobileDrawer).toHaveCount(0);
+    await expect(mobileTrigger).toBeFocused();
+
+    await mobileTrigger.click();
+    await mobileDrawer.getByRole("button", { name: "All Problems", exact: true }).click();
+    await expect(mobileDrawer).toHaveCount(0);
+    await expect(page.getByTestId("practice-curriculum-view")).toBeVisible();
+
+    await context.close();
+  });
 });

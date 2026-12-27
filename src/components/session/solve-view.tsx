@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, Eye, EyeOff, Pause, Play, PanelsTopLeft } from "lucide-react";
+import { isEditableTargetElement, isNativeInteractiveControl } from "@/lib/shell/practice-shortcuts";
 import { Button } from "@/components/ui/button";
 import {
   ATTEMPT_OUTCOMES,
@@ -109,19 +110,22 @@ export function SolveWork({
   useEffect(() => {
     const doc = note.current?.ownerDocument;
     function shortcut(event: KeyboardEvent) {
-      if (error || event.isComposing || !event.target || !(event.target as Element).closest) return;
       if (
+        error ||
+        event.defaultPrevented ||
+        event.isComposing ||
         event.ctrlKey ||
         event.metaKey ||
         event.altKey ||
         event.repeat ||
-        (event.target as HTMLElement).closest("input,textarea,select,[contenteditable]")
-      )
+        isEditableTargetElement(event.target)
+      ) {
         return;
-      if (event.key.toLowerCase() === "n") {
+      }
+      if (!event.shiftKey && event.key.toLowerCase() === "n") {
         event.preventDefault();
         note.current?.focus();
-      } else if (event.key === " " && !(event.target as HTMLElement).closest("button,a,summary")) {
+      } else if (event.key === " " && !isNativeInteractiveControl(event.target)) {
         event.preventDefault();
         toggle();
       }

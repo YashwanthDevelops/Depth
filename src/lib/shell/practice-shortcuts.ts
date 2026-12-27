@@ -41,7 +41,7 @@ const KEY_TO_OUTCOME: Readonly<Record<string, AttemptOutcome>> = {
 };
 
 const NATIVE_INTERACTIVE_CONTROL_SELECTOR =
-  'button, a[href], summary, .react-flow__node, .react-flow [role="group"][tabindex]:not([tabindex="-1"]), [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="separator"]';
+  'button, a[href], summary, .react-flow__node, .react-flow [role="group"][tabindex]:not([tabindex="-1"]), [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="separator"], [role="checkbox"], [role="switch"], [role="radio"], [role="slider"]';
 
 function isElementLike(target: EventTarget | null): target is HTMLElement {
   if (!target || typeof target !== "object") {
@@ -68,7 +68,7 @@ export function isEditableTargetElement(target: EventTarget | null): boolean {
   }
   return (
     target.isContentEditable ||
-    Boolean(target.closest('[contenteditable="true"]'))
+    Boolean(target.closest('[contenteditable]:not([contenteditable="false"])'))
   );
 }
 

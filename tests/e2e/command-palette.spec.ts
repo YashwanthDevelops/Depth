@@ -171,7 +171,9 @@ test.describe("Command palette search and keyboard navigation", () => {
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("practice-curriculum-view")).toBeVisible();
 
-    // Pressing M returns to Roadmap, and T restores Today
+    // Pressing R opens Revision, M returns to Roadmap, and T restores Today
+    await page.keyboard.press("r");
+    await expect(page.getByTestId("revision-workspace")).toBeVisible();
     await page.keyboard.press("m");
     await expect(canvas).toBeVisible();
     await page.keyboard.press("t");
@@ -321,4 +323,42 @@ test("reveals topic, question and Today destinations from focus mode and replays
   await expect(input).toHaveCount(0);
   await searchFromFocus("go to today");
   await expect(page.getByTestId("today-panel")).toBeVisible();
+});
+
+test("verifies N, eligible Space, and dialog Escape preservation without hijacking editor or native controls", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByTestId("roadmap-canvas")).toHaveAttribute(
+    "data-viewport-hydrated",
+    "true",
+  );
+
+  // Open a topic panel, then open Appearance dialog; Escape must close Appearance dialog only
+  await page.getByTestId("topic-node-topic-1").click();
+  await expect(page.getByTestId("topic-detail-panel")).toBeVisible();
+  await page.getByRole("button", { name: "Appearance" }).click();
+  const appearanceDialog = page.getByRole("dialog", { name: "Appearance" });
+  await expect(appearanceDialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(appearanceDialog).toBeHidden();
+  await expect(page.getByTestId("topic-detail-panel")).toBeVisible();
+
+  // Start a session and verify N focuses Quick note, eligible Space toggles timer, and editor keys stay intact
+  await page.keyboard.press("t");
+  await expect(page.getByTestId("today-panel")).toBeVisible();
+  await page.getByRole("button", { name: "Start session", exact: true }).click();
+  await page.getByRole("button", { name: "Quick Start", exact: true }).click();
+
+  const solveWork = page.getByTestId("solve-work");
+  await solveWork.focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+
+  await page.keyboard.press("n");
+  const quickNote = page.getByLabel("Quick note");
+  await expect(quickNote).toBeFocused();
+  await page.keyboard.type("n space check");
+  await expect(quickNote).toHaveValue("n space check");
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
 });

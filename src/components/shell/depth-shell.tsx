@@ -29,6 +29,7 @@ import {
   GitBranch,
   Layers,
   List,
+  Menu,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightOpen,
@@ -37,6 +38,7 @@ import {
   Search,
   SlidersHorizontal,
   Timer,
+  X,
 } from "lucide-react";
 import { getPrerequisiteTopicIds } from "@/lib/curriculum/roadmap-graph";
 import { applyCurriculumOverlay } from "@/lib/curriculum/overlay-engine";
@@ -277,7 +279,12 @@ export function DepthShell({
       cancelled = true;
     };
   }, [hasOverlayChanges, curriculum.topics, prerequisiteEdges, baseDependencyLayout]);
-  const [activeView, setActiveView] = useState<ShellViewId>(cloudLanding ?? "roadmap");
+  const [activeView, setActiveViewState] = useState<ShellViewId>(cloudLanding ?? "roadmap");
+  const [isRapidViewSwitch, setIsRapidViewSwitch] = useState(false);
+  const lastViewSwitchAtRef = useRef<number>(0);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const mobileNavTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const mobileNavCloseRef = useRef<HTMLButtonElement | null>(null);
   const [roadmapViewMode, setRoadmapViewMode] = useState<RoadmapViewMode>(DEFAULT_ROADMAP_VIEW);
   const {
     railCollapsed,
@@ -1202,6 +1209,41 @@ export function DepthShell({
     setPendingTodayFocusTarget(null);
   }, []);
 
+  const setActiveView = useCallback(
+    (nextViewOrUpdater: ShellViewId | ((prev: ShellViewId) => ShellViewId)) => {
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const rapid = lastViewSwitchAtRef.current > 0 && now - lastViewSwitchAtRef.current < 180;
+      lastViewSwitchAtRef.current = now;
+      setIsRapidViewSwitch(rapid);
+      setActiveViewState(nextViewOrUpdater);
+      setMobileNavOpen(false);
+      if (
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(max-width: 767px)").matches
+      ) {
+        setRightPanelCollapsed(true);
+        rightPanelCollapsedRef.current = true;
+      }
+    },
+    [],
+  );
+
+  const closeMobileNav = useCallback((restoreFocus: boolean) => {
+    setMobileNavOpen(false);
+    if (restoreFocus) {
+      requestAnimationFrame(() => {
+        mobileNavTriggerRef.current?.focus({ preventScroll: true });
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (mobileNavOpen) {
+      mobileNavCloseRef.current?.focus({ preventScroll: true });
+    }
+  }, [mobileNavOpen]);
+
   const activeMockSession = getActiveMockSession(planner.state.mockSessions ?? []);
   const prevActiveMockIdRef = useRef<string | null>(null);
   useEffect(() => {
@@ -1217,7 +1259,19 @@ export function DepthShell({
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (activeMockSession) return;
-      if (document.querySelector(".session-dialog[open]")) return;
+      if (document.querySelector("dialog[open]")) return;
+      if (
+        mobileNavOpen &&
+        event.key === "Escape" &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeMobileNav(true);
+        return;
+      }
       const action = resolveGlobalShortcut(event, {
         isFocusModeActive: focusMode.active,
         isEditableTarget: isEditableTargetElement(event.target),
@@ -1271,6 +1325,8 @@ export function DepthShell({
     focusMode.active,
     handleToggleFocus,
     activeMockSession,
+    mobileNavOpen,
+    closeMobileNav,
   ]);
 
   function resetView() {
@@ -1362,6 +1418,18 @@ export function DepthShell({
     >
       <header className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-border bg-sidebar px-3 md:gap-3 md:px-4">
         <div className="flex min-w-0 items-center gap-2 md:gap-2.5">
+          <button
+            ref={mobileNavTriggerRef}
+            type="button"
+            data-testid="mobile-nav-trigger"
+            aria-label="Open navigation menu"
+            aria-expanded={mobileNavOpen}
+            aria-controls="mobile-nav-drawer"
+            onClick={() => setMobileNavOpen(true)}
+            className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-control border border-border bg-surface text-ink-secondary transition-colors duration-[110ms] ease-out hover:bg-surface-elevated hover:text-ink-primary motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary md:hidden"
+          >
+            <Menu className="h-4 w-4" aria-hidden="true" />
+          </button>
           <DepthWordmark size={22} />
           <Appearance />
 
@@ -1480,8 +1548,14 @@ export function DepthShell({
           )}
           <OfflineIndicatorBadge online={offlineStatus.online} />
           {activity && !focusMode.active && (
-            <button className="shrink-0 text-xs text-accent" onClick={() => setActiveView("analytics")}>
-              {activity.streak}-day streak
+            <button
+              type="button"
+              data-testid="header-streak-button"
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-control px-2 text-xs font-medium tabular-nums text-accent transition-colors duration-[110ms] ease-out hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+              onClick={() => setActiveView("analytics")}
+            >
+              <span className="sm:hidden">{activity.streak}d</span>
+              <span className="hidden sm:inline">{activity.streak}-day streak</span>
             </button>
           )}
           <div className="hidden md:block">
@@ -1506,7 +1580,7 @@ export function DepthShell({
             aria-label="Search practice questions or open command palette"
             aria-keyshortcuts="Control+K /"
             onClick={() => openCommandPalette("search")}
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-control border border-border bg-surface text-xs text-ink-secondary transition-[background-color,border-color,color,transform] duration-[180ms] ease-out hover:border-[#3A3D47] hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary md:w-56 md:justify-between md:px-3"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-control border border-border bg-surface text-xs text-ink-secondary transition-[background-color,border-color,color,transform] duration-[110ms] ease-out hover:border-[#3A3D47] hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary md:h-9 md:w-44 md:justify-between md:px-2.5 lg:w-52"
           >
             <span className="inline-flex items-center gap-2">
               <Search className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1598,6 +1672,7 @@ export function DepthShell({
                 item.id === "editor" ||
                 item.id === "revision" ||
                 item.id === "mocks" ||
+                item.id === "analytics" ||
                 item.id === "knowledge" ||
                 item.id === "mistakes" ||
                 item.id === "settings";
@@ -1652,6 +1727,22 @@ export function DepthShell({
         </aside>
 
         <main className={cn("relative min-w-0 flex-1", !rightPanelCollapsed && "max-md:hidden")}>
+          <motion.div
+            key={activeView}
+            data-testid="workspace-content-transition"
+            data-motion-effective={prefersReducedMotion ? "reduced" : "full"}
+            data-transition-ms={prefersReducedMotion || isRapidViewSwitch ? "0" : "120"}
+            initial={
+              prefersReducedMotion || isRapidViewSwitch ? false : { opacity: 0, y: 6 }
+            }
+            animate={{ opacity: 1, y: 0 }}
+            transition={
+              prefersReducedMotion || isRapidViewSwitch
+                ? { duration: 0 }
+                : { duration: 0.12, ease: [0.2, 0.8, 0.2, 1] }
+            }
+            className="h-full min-h-0 w-full"
+          >
           {activeView === "roadmap" ? (
             <RoadmapCanvas
               key={viewportPersistence.revision}
@@ -1993,6 +2084,7 @@ export function DepthShell({
               onOpenQuestionDrawer={handleOpenProblemFromAllProblems}
             />
           )}
+          </motion.div>
         </main>
 
         {!focusMode.active && !rightPanelCollapsed && (
@@ -2203,6 +2295,75 @@ export function DepthShell({
           )}
         </aside>
       </div>
+
+      {mobileNavOpen && (
+        <div
+          className="fixed inset-0 z-50 flex bg-canvas/75 backdrop-blur-[2px] md:hidden"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeMobileNav(true);
+            }
+          }}
+        >
+          <div
+            id="mobile-nav-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            data-testid="mobile-nav-drawer"
+            className="flex h-full w-72 max-w-[85vw] flex-col border-r border-border bg-sidebar p-3 shadow-xl"
+          >
+            <div className="mb-3 flex items-center justify-between border-b border-border pb-2">
+              <DepthWordmark size={20} />
+              <button
+                ref={mobileNavCloseRef}
+                type="button"
+                aria-label="Close navigation menu"
+                onClick={() => closeMobileNav(true)}
+                className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-control text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <nav aria-label="Mobile navigation" className="flex-1 space-y-1 overflow-y-auto">
+              {RAIL_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const isTodayItem = item.id === "today";
+                const isActive = isTodayItem
+                  ? !rightPanelCollapsed && panelState.current.kind === "today"
+                  : activeView === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={() => {
+                      setMobileNavOpen(false);
+                      if (isTodayItem) {
+                        handleOpenTodayPanel();
+                      } else {
+                        setActiveView(item.id);
+                      }
+                    }}
+                    className={cn(
+                      "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-control border px-3 text-sm font-medium transition-colors duration-[110ms] ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary motion-reduce:transition-none",
+                      isActive
+                        ? "border-accent/60 bg-accent/15 text-ink-primary"
+                        : "border-transparent text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary",
+                    )}
+                  >
+                    <Icon
+                      aria-hidden="true"
+                      className={cn("h-4 w-4 shrink-0", isActive && "text-accent")}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        </div>
+      )}
 
       <SessionWorkspace screen={screen} model={workspace}/>
       <CommandPalette

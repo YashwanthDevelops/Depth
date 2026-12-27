@@ -120,7 +120,8 @@ export function SignOutButton() {
   const signOut = useContext(SignOut);
   return (
     <button
-      className="rounded-control border border-border bg-surface px-3 py-2 text-xs hover:bg-surface-elevated"
+      type="button"
+      className="h-8 shrink-0 rounded-control border border-border bg-surface px-2.5 text-xs text-ink-secondary transition-colors duration-[110ms] ease-out hover:bg-surface-elevated hover:text-ink-primary motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
       onClick={signOut}
     >
       Sign out
@@ -148,30 +149,29 @@ export function CloudControls({ initial }: { initial: StartView | null }) {
   }
 
   return (
-    <div className="flex items-center gap-2 text-xs">
-      <label>
-        Cloud landing page{" "}
-        <select
-          className="rounded-control border border-border bg-surface p-1"
-          value={view ?? ""}
-          disabled={status === "Saving…"}
-          onChange={(e) => save(e.target.value as StartView)}
-        >
-          <option disabled value="">
-            Use local default
+    <div data-testid="account-controls" className="flex shrink-0 items-center gap-1.5 text-xs">
+      <select
+        aria-label="Cloud landing page"
+        title="Cloud landing page"
+        className="h-8 max-w-28 rounded-control border border-border bg-surface px-2 text-xs text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+        value={view ?? ""}
+        disabled={status === "Saving…"}
+        onChange={(e) => save(e.target.value as StartView)}
+      >
+        <option disabled value="">
+          Use local default
+        </option>
+        {startViews.map((id) => (
+          <option key={id} value={id}>
+            {id === "problems"
+              ? "All Problems"
+              : id[0].toUpperCase() + id.slice(1)}
           </option>
-          {startViews.map((id) => (
-            <option key={id} value={id}>
-              {id === "problems"
-                ? "All Problems"
-                : id[0].toUpperCase() + id.slice(1)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <span role="status">{status}</span>
+        ))}
+      </select>
+      {status && <span role="status" className="hidden text-ink-secondary lg:inline">{status}</span>}
       {status === "Save failed" && view && (
-        <button onClick={() => save(view)}>Retry</button>
+        <button type="button" className="h-8 rounded-control px-2 text-xs hover:bg-surface-elevated" onClick={() => save(view)}>Retry</button>
       )}
 
       <MigrationControl />
