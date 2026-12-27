@@ -3,7 +3,8 @@
 import { Palette } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 
-const themes = ["Dark", "Light", "System", "Pure Black"] as const;
+import { themeKey, themes } from "./themes";
+
 type Theme = (typeof themes)[number];
 
 export function Appearance() {
@@ -18,8 +19,8 @@ export function Appearance() {
     document.documentElement.dataset.theme = name;
     setTheme(name);
     try {
-      if (name === "Dark") localStorage.removeItem("depth.theme");
-      else localStorage.setItem("depth.theme", name);
+      if (name === "Dark") localStorage.removeItem(themeKey);
+      else localStorage.setItem(themeKey, name);
     } catch {
       // Keep the preview available when browser storage is blocked.
     }
@@ -27,13 +28,16 @@ export function Appearance() {
 
   return (
     <>
-      <button type="button" aria-label="Appearance" title="Appearance" aria-haspopup="dialog"
-        className="relative shrink-0 rounded-control p-2 text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary focus-visible:outline-2"
+      <button type="button" aria-label="Appearance" aria-haspopup="dialog"
+        className="group relative shrink-0 rounded-control p-2 text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary focus-visible:outline-2"
         onClick={() => {
           dialog.current?.showModal();
           dialog.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
         }}>
         <Palette size={18} />
+        <span aria-hidden="true" className="absolute left-0 top-full z-50 hidden rounded-control border border-border bg-surface-elevated px-2 py-1 text-xs text-ink-primary group-hover:block group-focus-visible:block">
+          Appearance
+        </span>
       </button>
       <dialog ref={dialog} onKeyDown={event => event.stopPropagation()} aria-labelledby="appearance-title"
         className="m-auto w-[min(24rem,92vw)] rounded-card border border-border bg-surface p-5 text-ink-primary shadow-xl backdrop:bg-black/40">
@@ -48,8 +52,11 @@ export function Appearance() {
             </label>
           ))}
         </fieldset>
-        <form method="dialog" className="mt-5 flex items-center justify-between text-sm">
-          <button type="button" disabled={theme === "Dark"} onClick={() => apply("Dark")}
+        <p id="reset-reason" className="mt-4 text-xs text-ink-secondary">
+          {theme === "Dark" ? "Dark is already the default." : "Reset restores Dark and keeps study history."}
+        </p>
+        <form method="dialog" className="mt-2 flex items-center justify-between text-sm">
+          <button type="button" aria-describedby="reset-reason" disabled={theme === "Dark"} onClick={() => apply("Dark")}
             className="rounded-control py-2 text-accent disabled:cursor-not-allowed disabled:text-ink-secondary disabled:opacity-75">
             Reset appearance
           </button>

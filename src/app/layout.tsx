@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
+import { themeKey, themes } from "@/components/shell/themes";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -28,8 +29,8 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: `
           try {
-            const theme = localStorage.getItem("depth.theme");
-            if (["Light", "System", "Pure Black"].includes(theme)) {
+            const theme = localStorage.getItem(${JSON.stringify(themeKey)});
+            if (${JSON.stringify(themes)}.includes(theme)) {
               document.documentElement.dataset.theme = theme;
             }
           } catch {}

@@ -267,6 +267,9 @@ for (const width of [1920, 390]) {
       await page.getByTestId("record-attempt-lc-485-independent_with_difficulty").click();
       await expect(progress).toContainText("1 / 288");
     }
+    await open.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.getByText("Appearance", { exact: true }).filter({ visible: true })).toBeVisible();
     await open.click();
     await expect(page.getByRole("radio", { name: "Dark", exact: true })).toBeChecked();
     for (const [name, color] of [
@@ -288,6 +291,9 @@ for (const width of [1920, 390]) {
       await page.keyboard.press("ArrowLeft");
       await expect(choice).toBeFocused();
       await expect(choice.locator("..")).toHaveCSS("outline-style", "solid");
+      const reset = dialog.getByRole("button", { name: "Reset appearance" });
+      await expect(reset).toBeEnabled({ enabled: name !== "Dark" });
+      if (name === "Dark") await expect(reset).toHaveAccessibleDescription("Dark is already the default.");
       const contrast = await dialog.evaluate(element => {
         function luminance(rgb: string) {
           const [r, g, b] = rgb.match(/\d+/g)!.map(Number).map(channel => {
@@ -311,6 +317,7 @@ for (const width of [1920, 390]) {
     await expect(page.getByRole("button", { name: "Reset appearance" })).toBeDisabled();
     await page.keyboard.press("Escape");
     await expect(open).toBeFocused();
+    await page.emulateMedia({ colorScheme: "light" });
     await page.reload();
     if (width === 1920) await expect(progress).toContainText("1 / 288");
     await expect(page.locator("body")).toHaveCSS("background-color", "rgb(16, 17, 21)");
