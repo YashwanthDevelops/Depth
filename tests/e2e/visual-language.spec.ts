@@ -293,7 +293,7 @@ for (const width of [1920, 390]) {
       await expect(choice.locator("..")).toHaveCSS("outline-style", "solid");
       const reset = dialog.getByRole("button", { name: "Reset appearance" });
       await expect(reset).toBeEnabled({ enabled: name !== "Dark" });
-      if (name === "Dark") await expect(reset).toHaveAccessibleDescription("Dark is already the default.");
+      if (name === "Dark") await expect(reset).toHaveAccessibleDescription("Default appearance is already active.");
       const contrast = await dialog.evaluate(element => {
         function luminance(rgb: string) {
           const [r, g, b] = rgb.match(/\d+/g)!.map(Number).map(channel => {
@@ -321,5 +321,181 @@ for (const width of [1920, 390]) {
     await page.reload();
     if (width === 1920) await expect(progress).toContainText("1 / 288");
     await expect(page.locator("body")).toHaveCSS("background-color", "rgb(16, 17, 21)");
+  });
+}
+
+for (const viewport of [
+  { width: 1920, height: 1080 },
+  { width: 390, height: 844 },
+]) {
+  test(`Density, typography, and visualization preferences persist and reset independently at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    const runtimeErrors: string[] = [];
+    page.on("pageerror", (error) => runtimeErrors.push(error.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") {
+        runtimeErrors.push(msg.text());
+      }
+    });
+
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+
+    const todayPanel = page.getByTestId("today-panel");
+    await expect(todayPanel).toBeVisible();
+
+    const firstQueueRow = todayPanel.locator("[data-today-queue-item]").first();
+    await expect(firstQueueRow).toBeVisible();
+
+    // 1. Compact is the default (34-38px single-line rows)
+    const compactBtn = todayPanel.getByTestId("today-density-compact");
+    const comfortableBtn = todayPanel.getByTestId("today-density-comfortable");
+    await expect(compactBtn).toHaveAttribute("aria-pressed", "true");
+    await expect(comfortableBtn).toHaveAttribute("aria-pressed", "false");
+
+    const compactHeight = Math.round((await firstQueueRow.boundingBox())?.height ?? 0);
+    expect(compactHeight).toBeGreaterThanOrEqual(34);
+    expect(compactHeight).toBeLessThanOrEqual(38);
+
+    await todayPanel.screenshot({
+      path: `design/evidence/62/density-${viewport.width}-compact.png`,
+    });
+
+    // Record study progress before changing preferences (desktop)
+    const progress = page.getByRole("button", { name: /Practice progress/ });
+    if (viewport.width === 1920) {
+      await page.getByTestId("today-open-question").click();
+      await page.getByTestId("record-attempt-lc-485-independent_with_difficulty").click();
+      await expect(progress).toContainText("1 / 288");
+      await page.getByRole("button", { name: "Close question drawer" }).click();
+    }
+
+    // 2. Switch to Comfortable in the live list (44-48px single-line rows; longer titles wrap cleanly)
+    await comfortableBtn.click();
+    await expect(comfortableBtn).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("html")).toHaveAttribute("data-density", "Comfortable");
+
+    const singleLineQueueRow = todayPanel.locator("[data-today-queue-item]").nth(1);
+    const comfortableHeight = Math.round((await singleLineQueueRow.boundingBox())?.height ?? 0);
+    expect(comfortableHeight).toBeGreaterThanOrEqual(44);
+    expect(comfortableHeight).toBeLessThanOrEqual(48);
+
+    // Touch targets on mobile (390px): Comfortable rows & live toggle buttons >= 44px
+    if (viewport.width === 390) {
+      const compactBtnHeight = Math.round((await compactBtn.boundingBox())?.height ?? 0);
+      const comfortableBtnHeight = Math.round((await comfortableBtn.boundingBox())?.height ?? 0);
+      expect(compactBtnHeight).toBeGreaterThanOrEqual(44);
+      expect(comfortableBtnHeight).toBeGreaterThanOrEqual(44);
+    }
+
+    await todayPanel.screenshot({
+      path: `design/evidence/62/density-${viewport.width}-comfortable.png`,
+    });
+
+    // 3. Long synthetic label wraps cleanly without clipping or horizontal overflow
+    const syntheticLongTitle =
+      "Synthetic Longest Increasing Subsequence Across Multi-Dimensional Partitioned Segments";
+    const rowTitle = firstQueueRow.locator("span").nth(1);
+    const originalTitle = (await rowTitle.textContent()) ?? "";
+    await rowTitle.evaluate((el, text) => {
+      el.textContent = text;
+    }, syntheticLongTitle);
+
+    const longLabelMetrics = await firstQueueRow.evaluate((row) => ({
+      rowHeight: Math.round(row.getBoundingClientRect().height),
+      rowOverflowX: row.scrollWidth > row.clientWidth + 1,
+      pageOverflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
+    }));
+    expect(longLabelMetrics.rowHeight).toBeGreaterThan(comfortableHeight);
+    expect(longLabelMetrics.rowOverflowX).toBe(false);
+    expect(longLabelMetrics.pageOverflowX).toBe(false);
+
+    // Restore original text before continuing
+    await rowTitle.evaluate((el, text) => {
+      el.textContent = text;
+    }, originalTitle);
+
+    // 4. Open Appearance dialog and set Typography + Visualization preferences
+    const appearanceTrigger = page.getByRole("button", { name: "Appearance", exact: true });
+    await appearanceTrigger.click();
+    const dialog = page.getByRole("dialog", { name: "Appearance" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole("radio", { name: "Comfortable", exact: true })).toBeChecked();
+
+    const largeTypeRadio = dialog.getByRole("radio", { name: "Large", exact: true });
+    const highContrastRadio = dialog.getByRole("radio", { name: "High Contrast", exact: true });
+    await largeTypeRadio.check();
+    await highContrastRadio.check();
+
+    // Verify touch targets inside Appearance dialog (>= 44px)
+    const largeLabelHeight = Math.round(
+      (await largeTypeRadio.locator("..").boundingBox())?.height ?? 0,
+    );
+    expect(largeLabelHeight).toBeGreaterThanOrEqual(44);
+
+    await dialog.screenshot({
+      path: `design/evidence/62/appearance-${viewport.width}-dialog.png`,
+    });
+    await dialog.getByRole("button", { name: "Done" }).click();
+
+    await expect(rowTitle).toHaveCSS("font-size", "15px");
+    await expect(page.locator("html")).toHaveAttribute("data-typography", "Large");
+    await expect(page.locator("html")).toHaveAttribute("data-visualization", "High Contrast");
+
+    // 5. Reload and verify all appearance preferences persist
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-density", "Comfortable");
+    await expect(page.locator("html")).toHaveAttribute("data-typography", "Large");
+    await expect(page.locator("html")).toHaveAttribute("data-visualization", "High Contrast");
+    await expect(todayPanel.getByTestId("today-density-comfortable")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(firstQueueRow.locator("span").nth(1)).toHaveCSS("font-size", "15px");
+
+    const reloadedHeight = Math.round((await firstQueueRow.boundingBox())?.height ?? 0);
+    expect(reloadedHeight).toBeGreaterThanOrEqual(44);
+
+    // Also verify All Problems table honors Comfortable density on desktop
+    if (viewport.width === 1920) {
+      await page.getByTestId("primary-nav-rail").getByRole("button", { name: "All Problems" }).click();
+      const singleLineSeqRow = page.getByTestId("sequence-row-lc-169");
+      await expect(singleLineSeqRow).toBeVisible();
+      const seqHeight = Math.round((await singleLineSeqRow.boundingBox())?.height ?? 0);
+      expect(seqHeight).toBeGreaterThanOrEqual(44);
+      expect(seqHeight).toBeLessThanOrEqual(48);
+      await expect(page.getByTestId("problems-density-comfortable")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await page.getByTestId("primary-nav-rail").getByRole("button", { name: "Roadmap" }).click();
+    }
+
+    // 6. Reset appearance independently of study progress
+    await appearanceTrigger.click();
+    const resetBtn = dialog.getByRole("button", { name: "Reset appearance" });
+    await expect(resetBtn).toBeEnabled();
+    await resetBtn.click();
+    await expect(resetBtn).toBeDisabled();
+    await expect(resetBtn).toHaveAccessibleDescription("Default appearance is already active.");
+    await dialog.getByRole("button", { name: "Done" }).click();
+
+    await page.reload();
+    await expect(todayPanel.getByTestId("today-density-compact")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(firstQueueRow.locator("span").nth(1)).toHaveCSS("font-size", "13px");
+    const resetHeight = Math.round((await firstQueueRow.boundingBox())?.height ?? 0);
+    expect(resetHeight).toBeGreaterThanOrEqual(34);
+    expect(resetHeight).toBeLessThanOrEqual(38);
+
+    if (viewport.width === 1920) {
+      await expect(progress).toContainText("1 / 288");
+    }
+
+    expect(runtimeErrors).toEqual([]);
   });
 }

@@ -139,17 +139,17 @@ export function CurriculumSequenceTable({
                 data-selected={isSelected ? "true" : "false"}
                 onClick={() => onOpenQuestionDrawer(question)}
                 className={cn(
-                  "group h-11 cursor-pointer transition-colors duration-[180ms] ease-out motion-reduce:transition-none hover:bg-surface-elevated",
+                  "group h-[var(--density-table-row-h)] cursor-pointer transition-colors duration-[180ms] ease-out motion-reduce:transition-none hover:bg-surface-elevated",
                   isSelected && "bg-accent/10",
                 )}
               >
-                <td className="px-3 py-2 font-mono text-ink-secondary">
+                <td className="px-3 py-[var(--density-table-cell-py)] font-mono text-ink-secondary">
                   #{question.practiceNumber}
                 </td>
 
-                <td className="px-3 py-2">
+                <td className="px-3 py-[var(--density-table-cell-py)]">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[11px] text-ink-secondary">
+                    <span className="font-mono text-[length:var(--type-row-meta-size)] text-ink-secondary">
                       LC {question.leetcodeId}
                     </span>
                     <button
@@ -159,7 +159,7 @@ export function CurriculumSequenceTable({
                         event.stopPropagation();
                         onOpenQuestionDrawer(question);
                       }}
-                      className="cursor-pointer rounded-control text-left text-sm text-ink-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+                      className="cursor-pointer rounded-control text-left text-[length:var(--type-row-title-size)] leading-snug text-ink-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
                     >
                       {question.title}
                     </button>

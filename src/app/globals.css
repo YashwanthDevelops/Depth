@@ -32,6 +32,14 @@
 
 :root {
   color-scheme: dark;
+  --density-row-min-h: 36px;
+  --density-row-py: 6px;
+  --density-table-row-h: 44px;
+  --density-table-cell-py: 8px;
+  --type-row-title-size: 13px;
+  --type-row-meta-size: 11px;
+  --type-body-size: 14px;
+  --type-line-height: 1.45;
 }
 
 :root[data-theme="Light"] { color-scheme: light; }
@@ -41,6 +49,44 @@
   --color-sidebar: #000;
   --color-surface: #090909;
   --color-surface-elevated: #181818;
+}
+
+:root[data-density="Comfortable"] {
+  --density-row-min-h: 46px;
+  --density-row-py: 8px;
+  --density-table-row-h: 48px;
+  --density-table-cell-py: 11px;
+}
+
+.density-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-density="Comfortable"] .density-row-title {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:root[data-typography="Large"] {
+  --type-row-title-size: 15px;
+  --type-row-meta-size: 13px;
+  --type-body-size: 16px;
+  --type-line-height: 1.55;
+}
+
+:root[data-visualization="High Contrast"] {
+  --color-border: light-dark(#6f7c91, #4a4f5e);
+  --color-status-independent: light-dark(#004b7c, #99ddff);
+  --color-status-optimal: light-dark(#055832, #80f0b6);
+  --color-status-assisted: light-dark(#6e4200, #ffe08a);
+  --color-status-unsolved: light-dark(#802411, #f0b29e);
+  --color-status-due: light-dark(#005061, #a3e4fa);
+  --color-status-overdue: light-dark(#7d3900, #ffc785);
+  --color-status-critical: light-dark(#8f1111, #ffb5a8);
 }
 
 html,
@@ -145,8 +191,8 @@ body {
 }
 
 .session-ui {
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--type-body-size);
+  line-height: var(--type-line-height);
   overflow-wrap: anywhere;
   color: var(--color-ink-secondary);
 }

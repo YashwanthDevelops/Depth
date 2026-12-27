@@ -37,6 +37,7 @@ import { cn } from "@/lib/utils";
 import { formatTopicNumber } from "./curriculum-badges";
 import { CurriculumSequenceTable } from "./curriculum-sequence-table";
 import { CurriculumTopicList } from "./curriculum-topic-list";
+import { DensityToggle } from "@/components/shell/density-toggle";
 import { ProblemsTableSkeleton } from "@/components/shell/skeletons";
 
 interface PracticeCurriculumViewProps {
@@ -330,11 +331,13 @@ export function PracticeCurriculumView({
             </p>
           </div>
 
-          <div
-            role="tablist"
-            aria-label="Curriculum view mode"
-            className="inline-flex rounded-card border border-border bg-canvas p-1"
-          >
+          <div className="flex flex-wrap items-center gap-2">
+            <DensityToggle testIdPrefix="problems-density" />
+            <div
+              role="tablist"
+              aria-label="Curriculum view mode"
+              className="inline-flex rounded-card border border-border bg-canvas p-1"
+            >
             <button
               type="button"
               role="tab"
@@ -365,6 +368,7 @@ export function PracticeCurriculumView({
               <Layers className="h-3.5 w-3.5" />
               <span>By topic</span>
             </button>
+            </div>
           </div>
         </div>
 

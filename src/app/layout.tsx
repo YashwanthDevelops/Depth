@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
-import { themeKey, themes } from "@/components/shell/themes";
+import { buildAppearanceHydrationScript } from "@/components/shell/appearance-preferences";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -27,14 +27,9 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: `
-          try {
-            const theme = localStorage.getItem(${JSON.stringify(themeKey)});
-            if (${JSON.stringify(themes)}.includes(theme)) {
-              document.documentElement.dataset.theme = theme;
-            }
-          } catch {}
-        ` }} />
+        <script
+          dangerouslySetInnerHTML={{ __html: buildAppearanceHydrationScript() }}
+        />
       </head>
       <body className="bg-canvas font-sans text-ink-primary antialiased">
         {children}

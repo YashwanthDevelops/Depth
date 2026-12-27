@@ -30,6 +30,7 @@ import {
   QuestionDependencyCue,
 } from "@/components/curriculum/curriculum-badges";
 import { Button } from "@/components/ui/button";
+import { DensityToggle } from "./density-toggle";
 import { SkeletonBlock, TodayPanelSkeleton } from "./skeletons";
 
 interface TodayPanelProps {
@@ -313,16 +314,19 @@ export function TodayPanel({
             data-testid="today-queue-group"
             className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[6px] border border-border bg-surface"
           >
-            <div className="flex h-7 shrink-0 items-center justify-between gap-2 border-b border-border px-3.5">
-              <h3 className="text-[11px] font-[450] tracking-tight text-ink-secondary">
-                Up next
-              </h3>
-              <span
-                data-testid="today-queue-summary"
-                className="font-mono text-[11px] tabular-nums text-ink-secondary"
-              >
-                {queue.remainingCount} remaining
-              </span>
+            <div className="flex min-h-7 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3.5 py-1">
+              <div className="flex items-center gap-2">
+                <h3 className="text-[11px] font-[450] tracking-tight text-ink-secondary">
+                  Up next
+                </h3>
+                <span
+                  data-testid="today-queue-summary"
+                  className="font-mono text-[11px] tabular-nums text-ink-secondary"
+                >
+                  {queue.remainingCount} remaining
+                </span>
+              </div>
+              <DensityToggle testIdPrefix="today-density" />
             </div>
 
             <div
@@ -354,15 +358,15 @@ export function TodayPanel({
                             scrollTop: queueScrollRef.current?.scrollTop ?? 0,
                           })
                         }
-                        className="group flex h-9 w-full cursor-pointer items-center gap-2 px-3.5 text-left transition-[background-color] duration-[180ms] ease-out hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink-primary"
+                        className="group flex min-h-[var(--density-row-min-h)] w-full cursor-pointer items-center gap-2 px-3.5 py-[var(--density-row-py)] text-left transition-[background-color] duration-[180ms] ease-out hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink-primary"
                       >
-                        <span className="w-7 shrink-0 text-right font-mono text-[11px] tabular-nums text-ink-secondary">
+                        <span className="w-7 shrink-0 text-right font-mono text-[length:var(--type-row-meta-size)] tabular-nums text-ink-secondary">
                           #{item.question.practiceNumber}
                         </span>
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-[450] tracking-[-0.01em] text-ink-primary group-hover:underline">
+                        <span className="density-row-title min-w-0 flex-1 text-[length:var(--type-row-title-size)] font-[450] leading-snug tracking-[-0.01em] text-ink-primary group-hover:underline">
                           {item.question.title}
                         </span>
-                        <span className="max-w-[72px] shrink-0 truncate text-[11px] text-ink-secondary">
+                        <span className="max-w-[72px] shrink-0 truncate text-[length:var(--type-row-meta-size)] text-ink-secondary">
                           {item.question.topicTitle}
                         </span>
                         <DifficultyBadge
