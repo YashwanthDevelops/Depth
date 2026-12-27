@@ -1,88 +1,107 @@
 # Depth
 
-Depth is a personal desktop DSA roadmap and practice companion. It helps you decide what to practice next, open problems directly on LeetCode, and track progress on your current pass separately from prior solves.
+**Redesign documentation** · [Product requirements](PRD.md) · [Design](DESIGN.md) · [Selected variants](design/SELECTIONS.md) · [Prototype gallery](design/index.html) · [Delivery plan](REDESIGN-ROADMAP.md)
 
-## Features
+A desktop study workspace for LeetCode. Pick the next problem, track how independently you solved it, and see what to revisit before your interview.
 
-- **Dark desktop shell & focus mode** — Refined dark palette (`#0B0D10` canvas, `#13161B` surfaces, `#E6EAF0` / `#929CAB` typography, `#7FA2D6` muted blue accent, `#67B58B` subdued green progress) with Geist Sans and Geist Mono, a 52px header with clickable parent breadcrumbs, a collapsible 56px/208px navigation rail with remembered preference, a `Ctrl+K` / `/` command palette and search, and a `F` focus mode that hides sidebars while preserving keyboard access.
-- **Interactive dependency roadmap (`Dependency` view)** — React Flow + ELK.js graph of all **25 topics** across **6 regions** with 28 rounded orthogonal prerequisite connectors, simplified `200×100` topic cards (`Next` label, selection outline, and keyboard focus ring visually distinct), progress-colored connections, and hover/keyboard prerequisite tracing.
-- **Curated study sequence (`Study path` view)** — Accessible view switcher following contiguous practice order (`#1–#288`) across 26 serpentine steps, including the delayed return to `Strings` at `#101` (`LC 1044`) after `Binary search`.
-- **Compact single-branch topic expansion** — Expand one topic at a time into compact subtopic cards showing names, attempted fractions, thin progress bars, and `Next` where relevant (fitting all **7 Dynamic Programming groups** without overlap). Opening another topic or selecting an expanded parent folds the previous branch, keeps `Today` visible, fades unrelated borders and edges while retaining readable labels and direct prerequisites, and preserves zoom and parent position—panning only to reveal clipped content.
-- **Semantic zoom & viewport persistence** — Accessible pan, zoom, fit, and center controls (`Arrow` keys, `+`/`-`, `0`, `C`, `Escape`) with full `prefers-reduced-motion` support. Overview scale shows titles and progress rings; detail scale reveals progress bars, fractions, and percentages. Autosaves active view, expanded branch, and viewport per mode in IndexedDB.
-- **Today queue, subtopic drawer & attempt persistence** — Start directly from `Today`, open any subtopic's questions in the right drawer, launch LeetCode in a new tab (`noopener, noreferrer`), and record manual outcomes (`Could not solve`, `Solved with help`, `Independent with difficulty`, `Confident and optimal`). Autosaves locally in IndexedDB with separate **Coverage**, **Independent**, and uncredited **30 prior solves** counts.
-- **Complete practice curriculum (`All Problems`)** — Browse all **25 topics**, **46 subtopics**, and **288 unique practice questions** in **Original sequence (`#1–#288`)** or **By topic** views behind a practice-only allowlist.
+**288 practice problems** across **25 topics** and **46 subtopics**. Run Depth locally without an account. Solve on LeetCode and record the outcome in Depth.
 
-## Solve a session
+[Quick start](#quick-start) · [First session](#your-first-session) · [Backups and sync](#backups-and-sync) · [Development](#development) · [Release status](RELEASE.md)
 
-Choose **Start session** in Today. Pick a duration and timer, then use **Quick Start** for the current queue. Choose **Custom** to select specific questions. Opening a LeetCode link directly starts a single-question session when none is active.
+## Quick start
 
-Timing begins with **Open on LeetCode** or **Start timer**. Use Space to pause or resume and N to focus the quick note. The floating companion shares the session controls. Choose **Separate window** if the browser does not support Document Picture-in-Picture.
+Use Node.js 24 with npm and a desktop browser.
 
-After an interruption, choose **Resume session**. Use **Adjust time** to correct the current question before recording an outcome. Pauses and breaks stay out of active time. End the session to see the summary, or revisit it through **History** in Today. Sessions and settings are local to this browser.
-
-## Tech Stack
-
-- **Framework:** Next.js 16 (App Router) & React 19
-- **Language:** TypeScript
-- **Styling & UI:** Tailwind CSS v4, shadcn/ui primitives, Lucide icons, Geist & Geist Mono, Motion
-- **Graph & Layout:** React Flow (`@xyflow/react`) & ELK.js (`elkjs`)
-- **Testing:** Vitest (unit) & Playwright (end-to-end)
-
-## Getting Started
-
-```bash
-npm install
+```sh
+git clone https://github.com/YashwanthDevelops/Depth.git
+cd Depth
+npm ci
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in a desktop browser.
+Open [localhost:3000](http://localhost:3000). The [practice curriculum](src/lib/curriculum/practice-curriculum.json) ships with the app. Local development needs no environment variables, database setup, or private research files.
 
-> **Curriculum source:** Depth ships with the checked-in, practice-only curriculum at [`src/lib/curriculum/practice-curriculum.json`](src/lib/curriculum/practice-curriculum.json). No private research files are required to install, test, or build the app.
+## Your first session
 
-## Verification
+1. Open **Today** and choose **Start session**. Pick a duration and timer. **Quick Start** uses the current queue. **Custom** lets you choose the problems.
+2. Select **Open on LeetCode** to start timing. Keep the floating companion beside the problem, or choose **Separate window** if your browser lacks picture-in-picture support.
+3. Record how the solve went, from **Could not solve** to **Confident and optimal**. Use **Adjust time** to correct an interruption. Pauses and breaks do not count toward active time.
+4. End the session and check the summary. Return to **Today → History** for past sessions or **Revision** for problems due for review.
 
-```bash
-npm test            # Unit tests (Vitest)
-npm run typecheck   # Static typecheck (tsc --noEmit)
-npm run build       # Production build (Next.js)
-npm run test:e2e    # End-to-end browser verification (Playwright)
+**Coverage** counts problems you've attempted, even if you couldn't solve them. **Independent** counts problems you've fully solved at least once without help. If you've attempted ten problems and solved six on your own, the other four are good candidates for revision.
+
+## Find your next problem
+
+| When you want to… | Open | What to do |
+| --- | --- | --- |
+| Understand prerequisites | **Roadmap** | Trace a topic in **Dependency**, or switch to **Study path** for the recommended order. Expand a topic to browse subtopics. |
+| Practice a specific set | **All Problems** or **Collections** | Browse by topic or sequence, then group problems for a focused session. |
+| Adapt the curriculum | **Curriculum** | Reorder topics, edit prerequisites, or add your own problems. |
+| Plan around a deadline | **Planner** | Set up a study cycle and compare the forecast with your available time. |
+| Revisit a weak spot | **Revision** or **Mistake Journal** | Work through due reviews and look back at mistakes from earlier attempts. |
+| Save a technique | **Knowledge Base** | Keep notes, diagrams, Java templates, and flashcards near your practice history. |
+| Check progress | **Analytics** or **Mocks** | Review practice trends or try a timed mock. Local mocks use fictional prompts. |
+
+### Keyboard shortcuts
+
+| Where | Keys | Action |
+| --- | --- | --- |
+| Workspace | `Ctrl+K` or `Cmd+K` | Open the command palette |
+| Workspace | `/` | Search from the command palette |
+| Workspace | `F` | Toggle focus mode |
+| Roadmap | Arrow keys, `+` and `-` | Pan and zoom |
+| Roadmap | `0` or `C` | Fit the graph or center the current topic |
+| Solve session | `Space` or `N` | Pause or resume the timer, or focus the quick note |
+
+## Backups and sync
+
+**Local by default.** Depth saves study data in IndexedDB for the current browser profile and origin. Switching browsers, ports, or hostnames can make the workspace look empty. Return to the original address and profile before trying a restore.
+
+**Before clearing site data or moving devices**, open **Data & Backups**. Export a JSON backup or choose **Export complete bundle** for a ZIP with attachments. Keep the download private. **Restore Backup** validates the file and previews what it will replace before you confirm.
+
+**Optional private sync.** The [cloud setup guide](CLOUD.md) covers the single-owner Supabase workspace, Google sign-in, migration, and recovery. Leave all four cloud settings unset for local mode. Partial configuration blocks access. Signing out leaves local study data on the device, so use a trusted browser profile.
+
+<details>
+<summary>Provision private mocks</summary>
+
+Apply the [Supabase migrations](supabase/migrations) in order. In a private checkout containing the research source, use Node.js 24 or newer to run `node scripts/validate-mocks.mjs`. With no arguments it reports counts only.
+
+To provision the bank, pass a new file path outside the checkout as the sole argument. Store the validated JSON in the server-only `DEPTH_MOCK_BANK` secret. Never commit it or expose it through public environment variables. Keep its order stable during a cycle.
+
+Sync the active plan before starting a scheduled mock. The original server deadline continues to run through interruptions. The start record stores timing and anonymous slot identifiers.
+
+</details>
+
+## Development
+
+Depth uses Next.js 16 App Router, React 19, TypeScript, and Tailwind CSS 4. React Flow renders the roadmap and ELK computes the dependency layout. CodeMirror powers the Java editor and Mermaid renders diagrams.
+
+| If you're changing… | Start here |
+| --- | --- |
+| Routes, authentication, or API handlers | [App Router](src/app) and [request proxy](src/proxy.ts) |
+| Navigation and workspace state | [DepthShell](src/components/shell/depth-shell.tsx) |
+| Graph layout and interaction | [Layout logic](src/lib/roadmap) and [roadmap components](src/components/roadmap) |
+| Problem order and customizations | [Curriculum](src/lib/curriculum) |
+| Review dates, attempts, or forecasts | [Learning rules](src/lib/learning) and [planner](src/lib/planner) |
+| Persistence, backups, or sync | [Storage](src/lib/storage) and [database migrations](supabase/migrations) |
+
+### Verification
+
+```sh
+npm test                         # Vitest unit and integration tests
+npm run typecheck                # TypeScript
+npm run build                    # Production build
+npx playwright install chromium  # First browser test run
+npm run test:e2e                 # Playwright against a production build
 ```
 
-## Project Structure
+Keep ports **3150–3152** free for Playwright. It starts isolated local services for both local and cloud scenarios. Run the build and browser suite sequentially because both write to `.next`.
 
-```text
-src/
-├── app/                         # Next.js App Router layout, styles, and entry page
-├── components/
-│   ├── curriculum/              # Practice curriculum browser, sequence table, topic list, badges
-│   ├── roadmap/                 # React Flow canvas, topic/subtopic nodes, camera controls, edges
-│   ├── session/                 # Full Today, solve controls, companion and history
-│   ├── shell/                   # Desktop shell, Today panel, topic details, subtopic drawer, command palette
-│   └── ui/                      # Shared UI primitives
-└── lib/
-    ├── curriculum/              # Practice-only allowlist, parser, loader, dependency graph, study path
-    ├── learning/                # Attempt outcomes and coverage/independent progress calculations
-    ├── roadmap/                 # ELK.js & serpentine layouts, single-branch expansion, semantic zoom math
-    ├── shell/                   # Breadcrumbs, command palette, context panel, focus mode, Today queue
-    └── storage/                 # DepthRepository interface, IndexedDB persistence, viewport & preferences hooks
-tests/
-├── unit/                        # Vitest unit tests
-└── e2e/                         # Playwright end-to-end specs
+For a focused change, run a single [unit test](tests/unit) or [browser spec](tests/e2e).
+
+```sh
+npx vitest run tests/unit/spaced-repetition.test.ts
+npm run test:e2e -- spaced-repetition-revision.spec.ts
 ```
 
-## Private mock setup
-
-Apply the Supabase migrations in order. With Node 24 or newer, run
-`node scripts/validate-mocks.mjs` in a private checkout containing the research
-source. This reports counts only. Supply a new file path outside the checkout
-as the sole argument to write the validated JSON for secret provisioning.
-Set the server-only `DEPTH_MOCK_BANK` secret to that JSON and keep its order
-stable during a cycle. Never commit the file or expose it through public
-environment variables. Sync the active plan before starting a scheduled mock.
-Private sittings run continuously against the original server deadline. The
-database start record contains timing and anonymous slot identifiers only. Local
-practice mode continues to use fictional prompts.
-
-## Tracking
-
-Active work and milestones are tracked in [Depth GitHub Issues](https://github.com/YashwanthDevelops/Depth/issues).
+See [GitHub Issues](https://github.com/YashwanthDevelops/Depth/issues) for current work and the [release checklist](RELEASE.md) for private deployment status.

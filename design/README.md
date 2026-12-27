@@ -1,5 +1,7 @@
 # Depth prototype archive
 
+**[Read the selections for all 94 studies](SELECTIONS.md)** before using an example. The gallery shows the decision above each original preview. The initial tab can differ from the selected direction.
+
 **Use these studies as references. Do not reproduce them pixel for pixel or ship their code.** Start with the user goal and the current issue acceptance criteria. Apply the latest approved design and learning rules. Improve hierarchy, spacing, responsive behavior and accessibility where the studies fall short. Explain meaningful departures in review.
 
 ## How to explore
