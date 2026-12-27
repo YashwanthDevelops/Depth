@@ -12,12 +12,13 @@ import {
   writeAppearancePreferences,
   type AppearancePreferences,
   type Density,
+  type MotionPreference,
   type Theme,
   type Typography,
   type Visualization,
 } from "./appearance-preferences";
 
-const APPEARANCE_CHANGE_EVENT = "depth:appearance-change";
+export const APPEARANCE_CHANGE_EVENT = "depth:appearance-change";
 const APPEARANCE_STORAGE_KEYS = new Set<string>(Object.values(appearanceKeys));
 
 function emitAppearanceChange(next: AppearancePreferences) {
@@ -92,6 +93,10 @@ export function useAppearancePreferences() {
     (visualization: Visualization) => update({ visualization }),
     [update],
   );
+  const setMotion = useCallback(
+    (motion: MotionPreference) => update({ motion }),
+    [update],
+  );
 
   const resetAppearance = useCallback(() => {
     const defaults = { ...DEFAULT_APPEARANCE_PREFERENCES };
@@ -108,6 +113,7 @@ export function useAppearancePreferences() {
     setDensity,
     setTypography,
     setVisualization,
+    setMotion,
     resetAppearance,
   };
 }

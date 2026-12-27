@@ -5,11 +5,13 @@ import { useRef } from "react";
 
 import {
   densities,
+  motions,
   themes,
   typographies,
   visualizations,
 } from "./appearance-preferences";
 import { useAppearancePreferences } from "./use-appearance-preferences";
+import { useOsPrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 
 const RADIO_LABEL_CLASS =
   "flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-border px-3 text-sm hover:bg-surface-elevated has-checked:border-accent has-checked:bg-accent/10 has-focus-visible:outline-2 has-focus-visible:outline-offset-2";
@@ -23,8 +25,10 @@ export function Appearance() {
     setDensity,
     setTypography,
     setVisualization,
+    setMotion,
     resetAppearance,
   } = useAppearancePreferences();
+  const osPrefersReducedMotion = useOsPrefersReducedMotion();
 
   return (
     <>
@@ -126,6 +130,27 @@ export function Appearance() {
               {option}
             </label>
           ))}
+        </fieldset>
+
+        <fieldset className="mt-3 grid grid-cols-3 gap-2">
+          <legend className="mb-1.5 text-sm text-ink-secondary">Motion</legend>
+          {motions.map((option) => (
+            <label key={option} className={RADIO_LABEL_CLASS}>
+              <input
+                type="radio"
+                name="motion"
+                checked={preferences.motion === option}
+                className="accent-accent"
+                onChange={() => setMotion(option)}
+              />
+              {option}
+            </label>
+          ))}
+          {osPrefersReducedMotion ? (
+            <p className="col-span-3 text-xs text-ink-secondary">
+              Device reduced-motion setting is active, so travel and stroke animations stay off.
+            </p>
+          ) : null}
         </fieldset>
 
         <p id="reset-reason" className="mt-3 text-xs text-ink-secondary">

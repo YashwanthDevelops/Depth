@@ -154,12 +154,12 @@ body {
 
 @media (prefers-reduced-motion: no-preference) {
   @starting-style {
-    .roadmap-coverage-enter {
+    :root:not([data-motion="Reduced"]) .roadmap-coverage-enter {
       stroke-dashoffset: 100;
     }
   }
 
-  .react-flow__node [data-completion-pulse="true"]::after {
+  :root:not([data-motion="Reduced"]) .react-flow__node [data-completion-pulse="true"]::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -167,6 +167,14 @@ body {
     pointer-events: none;
     animation: roadmap-complete 240ms ease-out;
   }
+}
+
+:root[data-motion="Reduced"] *,
+:root[data-motion="Reduced"] *::before,
+:root[data-motion="Reduced"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -6,8 +6,10 @@ import {
   DEFAULT_APPEARANCE_PREFERENCES,
   densities,
   isDefaultAppearance,
+  motions,
   readAppearancePreferences,
   resetAppearanceStorage,
+  resolveEffectiveMotion,
   themes,
   typographies,
   visualizations,
@@ -38,11 +40,13 @@ describe("appearance preferences", () => {
     expect(densities).toEqual(["Compact", "Comfortable"]);
     expect(typographies).toEqual(["Standard", "Large"]);
     expect(visualizations).toEqual(["Standard", "High Contrast"]);
+    expect(motions).toEqual(["System", "Reduced", "Full"]);
     expect(DEFAULT_APPEARANCE_PREFERENCES).toEqual({
       theme: "Dark",
       density: "Compact",
       typography: "Standard",
       visualization: "Standard",
+      motion: "System",
     });
     expect(isDefaultAppearance(DEFAULT_APPEARANCE_PREFERENCES)).toBe(true);
     expect(
@@ -62,12 +66,14 @@ describe("appearance preferences", () => {
       [appearanceKeys.density]: "Comfortable",
       [appearanceKeys.typography]: "Large",
       [appearanceKeys.visualization]: "High Contrast",
+      [appearanceKeys.motion]: "Reduced",
     });
     expect(readAppearancePreferences(valid)).toEqual({
       theme: "Light",
       density: "Comfortable",
       typography: "Large",
       visualization: "High Contrast",
+      motion: "Reduced",
     });
 
     const malformed = createMemoryStorage({
@@ -75,6 +81,7 @@ describe("appearance preferences", () => {
       [appearanceKeys.density]: "Tiny",
       [appearanceKeys.typography]: "Huge",
       [appearanceKeys.visualization]: "Rainbow",
+      [appearanceKeys.motion]: "Hyper",
     });
     expect(readAppearancePreferences(malformed)).toEqual(DEFAULT_APPEARANCE_PREFERENCES);
   });
@@ -89,6 +96,7 @@ describe("appearance preferences", () => {
       density: "Comfortable",
       typography: "Large",
       visualization: "High Contrast",
+      motion: "Full",
     });
 
     expect(storage.snapshot()).toEqual({
@@ -97,6 +105,7 @@ describe("appearance preferences", () => {
       [appearanceKeys.density]: "Comfortable",
       [appearanceKeys.typography]: "Large",
       [appearanceKeys.visualization]: "High Contrast",
+      [appearanceKeys.motion]: "Full",
     });
 
     // Returning a single field to default removes only that key
@@ -105,6 +114,7 @@ describe("appearance preferences", () => {
       density: "Comfortable",
       typography: "Standard",
       visualization: "High Contrast",
+      motion: "System",
     });
 
     expect(storage.snapshot()).toEqual({
@@ -129,6 +139,7 @@ describe("appearance preferences", () => {
       density: "Comfortable",
       typography: "Large",
       visualization: "High Contrast",
+      motion: "Reduced",
     });
 
     expect(dataset).toEqual({
@@ -136,6 +147,7 @@ describe("appearance preferences", () => {
       density: "Comfortable",
       typography: "Large",
       visualization: "High Contrast",
+      motion: "Reduced",
     });
 
     applyAppearanceToDocument(root, DEFAULT_APPEARANCE_PREFERENCES);
@@ -144,6 +156,7 @@ describe("appearance preferences", () => {
       density: "Compact",
       typography: "Standard",
       visualization: "Standard",
+      motion: "System",
     });
   });
 
@@ -154,6 +167,7 @@ describe("appearance preferences", () => {
       [appearanceKeys.density]: "Comfortable",
       [appearanceKeys.typography]: "Large",
       [appearanceKeys.visualization]: "High Contrast",
+      [appearanceKeys.motion]: "Reduced",
     });
     const dataset: Record<string, string> = {};
     const fakeDocument = { documentElement: { dataset } };
@@ -166,6 +180,16 @@ describe("appearance preferences", () => {
       density: "Comfortable",
       typography: "Large",
       visualization: "High Contrast",
+      motion: "Reduced",
     });
+  });
+
+  it("resolves effective motion with OS reduced-motion precedence", () => {
+    expect(resolveEffectiveMotion("System", false)).toBe("full");
+    expect(resolveEffectiveMotion("System", true)).toBe("reduced");
+    expect(resolveEffectiveMotion("Reduced", false)).toBe("reduced");
+    expect(resolveEffectiveMotion("Reduced", true)).toBe("reduced");
+    expect(resolveEffectiveMotion("Full", false)).toBe("full");
+    expect(resolveEffectiveMotion("Full", true)).toBe("reduced");
   });
 });

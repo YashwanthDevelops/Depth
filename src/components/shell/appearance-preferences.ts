@@ -2,17 +2,21 @@ export const themes = ["Dark", "Light", "System", "Pure Black"] as const;
 export const densities = ["Compact", "Comfortable"] as const;
 export const typographies = ["Standard", "Large"] as const;
 export const visualizations = ["Standard", "High Contrast"] as const;
+export const motions = ["System", "Reduced", "Full"] as const;
 
 export type Theme = (typeof themes)[number];
 export type Density = (typeof densities)[number];
 export type Typography = (typeof typographies)[number];
 export type Visualization = (typeof visualizations)[number];
+export type MotionPreference = (typeof motions)[number];
+export type EffectiveMotion = "reduced" | "full";
 
 export interface AppearancePreferences {
   theme: Theme;
   density: Density;
   typography: Typography;
   visualization: Visualization;
+  motion: MotionPreference;
 }
 
 export const appearanceKeys = {
@@ -20,6 +24,7 @@ export const appearanceKeys = {
   density: "depth.density",
   typography: "depth.typography",
   visualization: "depth.visualization",
+  motion: "depth.motion",
 } as const;
 
 export const themeKey = appearanceKeys.theme;
@@ -29,6 +34,7 @@ export const DEFAULT_APPEARANCE_PREFERENCES: AppearancePreferences = {
   density: "Compact",
   typography: "Standard",
   visualization: "Standard",
+  motion: "System",
 };
 
 export interface AppearanceStoragePort {
@@ -48,12 +54,23 @@ function resolveChoice<T extends string>(
   return fallback;
 }
 
+export function resolveEffectiveMotion(
+  motion: MotionPreference,
+  osPrefersReduced: boolean,
+): EffectiveMotion {
+  if (motion === "Reduced" || osPrefersReduced) {
+    return "reduced";
+  }
+  return "full";
+}
+
 export function isDefaultAppearance(prefs: AppearancePreferences): boolean {
   return (
     prefs.theme === DEFAULT_APPEARANCE_PREFERENCES.theme &&
     prefs.density === DEFAULT_APPEARANCE_PREFERENCES.density &&
     prefs.typography === DEFAULT_APPEARANCE_PREFERENCES.typography &&
-    prefs.visualization === DEFAULT_APPEARANCE_PREFERENCES.visualization
+    prefs.visualization === DEFAULT_APPEARANCE_PREFERENCES.visualization &&
+    prefs.motion === DEFAULT_APPEARANCE_PREFERENCES.motion
   );
 }
 
@@ -85,6 +102,11 @@ export function readAppearancePreferences(
         visualizations,
         DEFAULT_APPEARANCE_PREFERENCES.visualization,
       ),
+      motion: resolveChoice(
+        storage.getItem(appearanceKeys.motion),
+        motions,
+        DEFAULT_APPEARANCE_PREFERENCES.motion,
+      ),
     };
   } catch {
     return { ...DEFAULT_APPEARANCE_PREFERENCES };
@@ -111,6 +133,11 @@ export function readAppearanceFromDataset(
       visualizations,
       DEFAULT_APPEARANCE_PREFERENCES.visualization,
     ),
+    motion: resolveChoice(
+      dataset.motion,
+      motions,
+      DEFAULT_APPEARANCE_PREFERENCES.motion,
+    ),
   };
 }
 
@@ -133,6 +160,11 @@ export function writeAppearancePreferences(
       appearanceKeys.visualization,
       prefs.visualization,
       DEFAULT_APPEARANCE_PREFERENCES.visualization,
+    ],
+    [
+      appearanceKeys.motion,
+      prefs.motion,
+      DEFAULT_APPEARANCE_PREFERENCES.motion,
     ],
   ];
   try {
@@ -171,6 +203,7 @@ export function applyAppearanceToDocument(
   root.dataset.density = prefs.density;
   root.dataset.typography = prefs.typography;
   root.dataset.visualization = prefs.visualization;
+  root.dataset.motion = prefs.motion;
 }
 
 export function buildAppearanceHydrationScript(): string {
@@ -179,6 +212,7 @@ export function buildAppearanceHydrationScript(): string {
     ["density", appearanceKeys.density, densities],
     ["typography", appearanceKeys.typography, typographies],
     ["visualization", appearanceKeys.visualization, visualizations],
+    ["motion", appearanceKeys.motion, motions],
   ] as const;
 
   return `try{var d=document.documentElement.dataset;${entries

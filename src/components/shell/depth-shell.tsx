@@ -14,7 +14,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -64,7 +64,7 @@ import {
   type AttemptRecord,
   type RevisionMode,
 } from "@/lib/learning/attempts";
-import { deriveLearningState } from "@/lib/learning/spaced-repetition";
+import { deriveLearningStateForDay } from "@/lib/learning/spaced-repetition";
 import { deriveRevisionWorkspace } from "@/lib/learning/revision-queue";
 import { useLearningStatePersistence } from "@/lib/storage/use-learning-state";
 import { useKnowledge } from "@/lib/storage/use-knowledge";
@@ -89,7 +89,7 @@ import {
   type ForecastSessionLike,
 } from "@/lib/planner/forecast";
 import { mockActivity, studyMinutes, weeklyActivity } from "@/lib/planner/weekly";
-import { studyDayKey } from "@/lib/learning/study-day";
+import { studyDayBounds, studyDayKey } from "@/lib/learning/study-day";
 import { usePlanner } from "@/lib/storage/use-planner";
 import {
   normalizeExpandedTopicIds,
@@ -325,6 +325,16 @@ export function DepthShell({
   const rightPanelCollapsedRef = useRef(rightPanelCollapsed);
   const commandPaletteOpenRef = useRef(commandPalette.open);
   const paletteReturnFocusRef = useRef<HTMLElement | null>(null);
+  const focusRestorationRafRef = useRef<number | null>(null);
+
+  const cancelPendingFocusRestoration = useCallback(() => {
+    if (focusRestorationRafRef.current !== null) {
+      cancelAnimationFrame(focusRestorationRafRef.current);
+      focusRestorationRafRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => cancelPendingFocusRestoration(), [cancelPendingFocusRestoration]);
 
   const attemptPersistence = useAttemptProgressPersistence();
   const learningPersistence = useLearningStatePersistence();
@@ -346,15 +356,15 @@ export function DepthShell({
       window.removeEventListener("focus", refresh);
     };
   }, []);
-  const day = useMemo(
-    () => midnight(nowMs, learningPersistence.settings.studyDay),
-    [nowMs, learningPersistence.settings.studyDay],
-  );
 
   const sessions = useMemo(() => (active ? [...history, active] : history), [history, active]);
   const todayStudyDayKey = useMemo(
     () => studyDayKey(nowMs, learningPersistence.settings.studyDay),
     [nowMs, learningPersistence.settings.studyDay],
+  );
+  const dayStartMs = useMemo(
+    () => studyDayBounds(todayStudyDayKey, learningPersistence.settings.studyDay).startMs,
+    [todayStudyDayKey, learningPersistence.settings.studyDay],
   );
   const planner = usePlanner({
     todayKey: todayStudyDayKey,
@@ -418,14 +428,14 @@ export function DepthShell({
   );
   const learningState = useMemo(
     () =>
-      deriveLearningState(
+      deriveLearningStateForDay(
         curriculum,
         canonicalAttempts,
         learningPersistence.overrides,
         effectiveLearningSettings,
-        nowMs,
+        todayStudyDayKey,
       ),
-    [curriculum, canonicalAttempts, learningPersistence.overrides, effectiveLearningSettings, nowMs],
+    [curriculum, canonicalAttempts, learningPersistence.overrides, effectiveLearningSettings, todayStudyDayKey],
   );
   const todayForecast = useMemo(() => {
     if (!planner.state.activeCycle) return null;
@@ -518,11 +528,11 @@ export function DepthShell({
   }, [active]);
   const { ready, unfinished, todayQueue } = useMemo(() => {
     const remaining = [...questions.keys()].filter(id => !curriculumProgress.byQuestion.get(id)?.covered);
-    const work = dayQueue(remaining, sessions, day, canonicalAttempts);
+    const work = dayQueue(remaining, sessions, dayStartMs, canonicalAttempts);
     const available = new Set(work.ready);
     const held = new Set(remaining.filter(id => !available.has(id)));
     return { ...work, todayQueue: deriveTodayPracticeQueue(studyPath, curriculumProgress, TODAY_PANEL_QUEUE_LIMIT, held) };
-  }, [questions, studyPath, curriculumProgress, sessions, day]);
+  }, [questions, studyPath, curriculumProgress, sessions, dayStartMs, canonicalAttempts]);
 
   const handleUpdateAttempt = useCallback(
     (attemptId: string, patch: Partial<AttemptRecord>) => {
@@ -751,6 +761,7 @@ export function DepthShell({
 
   const scheduleFocusRestoration = useCallback(
     (target: FocusReturnTarget | null, nextPanel: ContextPanel) => {
+      cancelPendingFocusRestoration();
       if (!target) {
         return;
       }
@@ -769,7 +780,8 @@ export function DepthShell({
         return;
       }
 
-      requestAnimationFrame(() => {
+      focusRestorationRafRef.current = requestAnimationFrame(() => {
+        focusRestorationRafRef.current = null;
         if (target.kind === "roadmap-node") {
           const escapedNodeId = CSS.escape(target.nodeId);
           if (focusElementBySelector(`.react-flow__node[data-id="${escapedNodeId}"]`)) {
@@ -826,17 +838,18 @@ export function DepthShell({
         }
       });
     },
-    [],
+    [cancelPendingFocusRestoration],
   );
 
   const handleSelectTopic = useCallback(
     (topicId: string, returnFocusTo?: FocusReturnTarget) => {
+      cancelPendingFocusRestoration();
       setPendingTopicPanelFocusTarget(null);
       setPendingTodayFocusTarget(null);
       commitRightPanelCollapsed(false);
       commitPanelState(openTopicPanel(panelStateRef.current, topicId, returnFocusTo));
     },
-    [commitPanelState, commitRightPanelCollapsed],
+    [cancelPendingFocusRestoration, commitPanelState, commitRightPanelCollapsed],
   );
 
   const handleSelectSubtopic = useCallback(
@@ -847,6 +860,7 @@ export function DepthShell({
       focusQuestionId?: string,
       focusQuestionSource?: FocusQuestionSource,
     ) => {
+      cancelPendingFocusRestoration();
       setPendingTopicPanelFocusTarget(null);
       setPendingTodayFocusTarget(null);
       if (focusQuestionId) {
@@ -967,10 +981,11 @@ export function DepthShell({
   }, [commitPanelState, scheduleFocusRestoration]);
 
   const handleClearSelection = useCallback(() => {
+    cancelPendingFocusRestoration();
     setPendingTopicPanelFocusTarget(null);
     setPendingTodayFocusTarget(null);
     commitPanelState(clearContextPanel());
-  }, [commitPanelState]);
+  }, [cancelPendingFocusRestoration, commitPanelState]);
 
   const handleAdvanceToTodayItem = useCallback(
     (item: TodayQueueItem) => {
@@ -1275,7 +1290,7 @@ export function DepthShell({
 
   const panelTransition = prefersReducedMotion
     ? { duration: 0 }
-    : { duration: 0.2, ease: "easeOut" as const };
+    : { duration: 0.2, ease: [0.2, 0.8, 0.2, 1] as const };
   const storageNotice = useMemo(
     () =>
       deriveStorageNotice({
@@ -1491,13 +1506,13 @@ export function DepthShell({
             aria-label="Search practice questions or open command palette"
             aria-keyshortcuts="Control+K /"
             onClick={() => openCommandPalette("search")}
-            className="flex h-9 w-56 cursor-pointer items-center justify-between rounded-control border border-border bg-surface px-3 text-xs text-ink-secondary transition-[background-color,border-color,color,transform] duration-[180ms] ease-out hover:border-[#364152] hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-control border border-border bg-surface text-xs text-ink-secondary transition-[background-color,border-color,color,transform] duration-[180ms] ease-out hover:border-[#3A3D47] hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary md:w-56 md:justify-between md:px-3"
           >
             <span className="inline-flex items-center gap-2">
               <Search className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Search</span>
+              <span className="hidden md:inline">Search</span>
             </span>
-            <span className="inline-flex items-center gap-1">
+            <span className="hidden items-center gap-1 md:inline-flex">
               <kbd className="rounded-[4px] border border-border bg-sidebar px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
                 Ctrl K
               </kbd>
@@ -1516,7 +1531,7 @@ export function DepthShell({
             aria-keyshortcuts="F"
             title={focusMode.active ? "Exit focus mode (Esc)" : "Focus mode (F)"}
             onClick={handleToggleFocus}
-            className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-control border border-border bg-surface px-3 text-xs font-medium text-ink-secondary transition-[background-color,border-color,color,transform] duration-[180ms] ease-out hover:border-[#364152] hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary aria-pressed:border-accent aria-pressed:bg-accent/15 aria-pressed:text-ink-primary"
+            className="hidden h-9 cursor-pointer items-center gap-2 rounded-control border border-border bg-surface px-3 text-xs font-medium text-ink-secondary transition-[background-color,border-color,color,transform] duration-[180ms] ease-out hover:border-[#3A3D47] hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary aria-pressed:border-accent aria-pressed:bg-accent/15 aria-pressed:text-ink-primary md:inline-flex"
           >
             <Focus className="size-4" aria-hidden="true" />
             {focusMode.active ? "Exit focus" : "Focus"}
@@ -1531,7 +1546,7 @@ export function DepthShell({
           data-collapsed={railCollapsed ? "true" : "false"}
           aria-label="Primary navigation"
           className={cn(
-            "relative z-30 flex shrink-0 flex-col border-r border-border bg-sidebar py-2 transition-[width] duration-200 ease-out motion-reduce:transition-none",
+            "relative z-30 hidden shrink-0 flex-col border-r border-border bg-sidebar py-2 transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex",
             railCollapsed ? "w-14" : "w-52",
           )}
         >
@@ -2078,129 +2093,113 @@ export function DepthShell({
               </div>
             </div>
           ) : (
-            <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={selectedSubtopicDrawer || selectedTopic ? "inspector" : "today"}
+              data-motion-effective={prefersReducedMotion ? "reduced" : "full"}
+              initial={
+                selectedSubtopicDrawer || selectedTopic
+                  ? { opacity: 0, x: prefersReducedMotion ? 0 : 12 }
+                  : { opacity: prefersReducedMotion ? 1 : 0 }
+              }
+              animate={{ opacity: 1, x: 0 }}
+              transition={panelTransition}
+              className="h-full"
+            >
               {selectedSubtopicDrawer ? (
-                <motion.div
-                  key={`subtopic-${selectedSubtopicDrawer.subtopic.id}`}
-                  initial={{ opacity: 0, x: prefersReducedMotion ? 0 : 12 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: prefersReducedMotion ? 0 : 12 }}
-                  transition={panelTransition}
-                  className="h-full"
-                >
-                  <SubtopicQuestionDrawer
-                    drawerData={selectedSubtopicDrawer}
-                    topicById={topicById}
-                    subtopicProgress={
-                      curriculumProgress.bySubtopic.get(
-                        selectedSubtopicDrawer.subtopic.id,
-                      ) ??
-                      createEmptyProgressCounts(
-                        selectedSubtopicDrawer.subtopic.questions.length,
-                        selectedSubtopicDrawer.priorReviewCount,
-                      )
-                    }
-                    questionProgressById={curriculumProgress.byQuestion}
-                    feedbackByQuestion={attemptPersistence.feedbackByQuestion}
-                    activeQuestionId={selectedQuestionId}
-                    activeQuestionSource={selectedQuestionSource}
-                    activeQuestionRequestId={questionFocusRequestId}
-                    nextTodayItem={todayQueue.next}
-                    isCommandPaletteOpen={commandPalette.open}
-                    isFocusModeActive={focusMode.active}
-                    returnLabel={subtopicReturnLabel}
-                    onPractice={practice}
-                    onOpenDetail={(qId) => {
-                      setDetailReturnView(activeView);
-                      setDetailQuestionId(qId);
-                      setActiveView("problem-detail");
-                    }}
-                    onRecordAttempt={(question, outcome) => {
-                      if (active?.queue[0] === question.id) controller.send({ type: "record", outcome });
-                      else attemptPersistence.recordAttempt(question, outcome);
-                    }}
-                    onRetryAttempt={attemptPersistence.retryAttempt}
-                    onUndoAttempt={attemptPersistence.undoAttempt}
-                    onAdvanceToTodayItem={handleAdvanceToTodayItem}
-                    onCollapsePanel={() => commitRightPanelCollapsed(true)}
-                    onClose={handleCloseContextPanel}
-                  />
-                </motion.div>
+                <SubtopicQuestionDrawer
+                  drawerData={selectedSubtopicDrawer}
+                  topicById={topicById}
+                  subtopicProgress={
+                    curriculumProgress.bySubtopic.get(
+                      selectedSubtopicDrawer.subtopic.id,
+                    ) ??
+                    createEmptyProgressCounts(
+                      selectedSubtopicDrawer.subtopic.questions.length,
+                      selectedSubtopicDrawer.priorReviewCount,
+                    )
+                  }
+                  questionProgressById={curriculumProgress.byQuestion}
+                  feedbackByQuestion={attemptPersistence.feedbackByQuestion}
+                  activeQuestionId={selectedQuestionId}
+                  activeQuestionSource={selectedQuestionSource}
+                  activeQuestionRequestId={questionFocusRequestId}
+                  nextTodayItem={todayQueue.next}
+                  isCommandPaletteOpen={commandPalette.open}
+                  isFocusModeActive={focusMode.active}
+                  returnLabel={subtopicReturnLabel}
+                  onPractice={practice}
+                  onOpenDetail={(qId) => {
+                    setDetailReturnView(activeView);
+                    setDetailQuestionId(qId);
+                    setActiveView("problem-detail");
+                  }}
+                  onRecordAttempt={(question, outcome) => {
+                    if (active?.queue[0] === question.id) controller.send({ type: "record", outcome });
+                    else attemptPersistence.recordAttempt(question, outcome);
+                  }}
+                  onRetryAttempt={attemptPersistence.retryAttempt}
+                  onUndoAttempt={attemptPersistence.undoAttempt}
+                  onAdvanceToTodayItem={handleAdvanceToTodayItem}
+                  onCollapsePanel={() => commitRightPanelCollapsed(true)}
+                  onClose={handleCloseContextPanel}
+                />
               ) : selectedTopic ? (
-                <motion.div
-                  key={`topic-${selectedTopic.id}`}
-                  initial={{ opacity: 0, x: prefersReducedMotion ? 0 : 12 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: prefersReducedMotion ? 0 : 12 }}
-                  transition={panelTransition}
-                  className="h-full"
-                >
-                  <TopicDetailPanel
-                    topic={selectedTopic}
-                    prerequisiteTopics={selectedPrerequisiteTopics}
-                    topicById={topicById}
-                    progress={curriculumProgress}
-                    pendingFocusTarget={pendingTopicPanelFocusTarget}
-                    onFocusTargetRestored={handleFocusSubtopicTriggerRestored}
-                    onSelectSubtopic={handleSelectSubtopic}
-                    onCollapsePanel={() => commitRightPanelCollapsed(true)}
-                    onClose={handleCloseContextPanel}
-                  />
-                </motion.div>
+                <TopicDetailPanel
+                  topic={selectedTopic}
+                  prerequisiteTopics={selectedPrerequisiteTopics}
+                  topicById={topicById}
+                  progress={curriculumProgress}
+                  pendingFocusTarget={pendingTopicPanelFocusTarget}
+                  onFocusTargetRestored={handleFocusSubtopicTriggerRestored}
+                  onSelectSubtopic={handleSelectSubtopic}
+                  onCollapsePanel={() => commitRightPanelCollapsed(true)}
+                  onClose={handleCloseContextPanel}
+                />
               ) : (
-                <motion.div
-                  key="today"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={panelTransition}
-                  className="h-full"
-                >
-                  <TodayPanel
-                    sessionControls={<TodayControls model={workspace} />}
-                    plannerSection={
-                      planner.hydrated ? (
-                        planner.state.activeCycle && todayPlannerSummary ? (
-                          <TodayPlannerPreview
-                            streak={activity?.streak ?? 0}
-                            cycle={planner.state.activeCycle}
-                            daySummary={todayPlannerSummary}
-                            forecast={todayForecast}
-                            onOpenPlanner={() => setActiveView("planner")}
-                            onToggleExtraWork={planner.toggleExtraWork}
-                          />
-                        ) : !planner.state.onboardingDismissed ? (
-                          <OnboardingCard
-                            todayKey={todayStudyDayKey}
-                            preferences={planner.state.preferences}
-                            studyPath={studyPath}
-                            hasLegacyAttempts={canonicalAttempts.length > 0}
-                            onBeginPreparation={planner.beginPreparation}
-                            onDismiss={planner.dismissOnboarding}
-                          />
-                        ) : null
+                <TodayPanel
+                  sessionControls={<TodayControls model={workspace} />}
+                  plannerSection={
+                    planner.hydrated ? (
+                      planner.state.activeCycle && todayPlannerSummary ? (
+                        <TodayPlannerPreview
+                          streak={activity?.streak ?? 0}
+                          cycle={planner.state.activeCycle}
+                          daySummary={todayPlannerSummary}
+                          forecast={todayForecast}
+                          onOpenPlanner={() => setActiveView("planner")}
+                          onToggleExtraWork={planner.toggleExtraWork}
+                        />
+                      ) : !planner.state.onboardingDismissed ? (
+                        <OnboardingCard
+                          todayKey={todayStudyDayKey}
+                          preferences={planner.state.preferences}
+                          studyPath={studyPath}
+                          hasLegacyAttempts={canonicalAttempts.length > 0}
+                          onBeginPreparation={planner.beginPreparation}
+                          onDismiss={planner.dismissOnboarding}
+                        />
                       ) : null
-                    }
-                    queue={todayQueue}
-                    topicById={topicById}
-                    isLoading={!attemptPersistence.attemptsHydrated}
-                    pendingFocusTarget={pendingTodayFocusTarget}
-                    isCommandPaletteOpen={commandPalette.open}
-                    isFocusModeActive={focusMode.active}
-                    onFocusTargetRestored={handleTodayFocusTargetRestored}
-                    onOpenQueueItem={handleOpenTodayQueueItem}
-                    onOpenAllProblems={() => {
-                      setFocusMode(INITIAL_FOCUS_MODE_STATE);
-                      setActiveView("problems");
-                    }}
-                    onOpenRoadmap={() => {
-                      setActiveView("roadmap");
-                    }}
-                    onCollapsePanel={() => commitRightPanelCollapsed(true)}
-                  />
-                </motion.div>
+                    ) : null
+                  }
+                  queue={todayQueue}
+                  topicById={topicById}
+                  isLoading={!attemptPersistence.attemptsHydrated}
+                  pendingFocusTarget={pendingTodayFocusTarget}
+                  isCommandPaletteOpen={commandPalette.open}
+                  isFocusModeActive={focusMode.active}
+                  onFocusTargetRestored={handleTodayFocusTargetRestored}
+                  onOpenQueueItem={handleOpenTodayQueueItem}
+                  onOpenAllProblems={() => {
+                    setFocusMode(INITIAL_FOCUS_MODE_STATE);
+                    setActiveView("problems");
+                  }}
+                  onOpenRoadmap={() => {
+                    setActiveView("roadmap");
+                  }}
+                  onCollapsePanel={() => commitRightPanelCollapsed(true)}
+                />
               )}
-            </AnimatePresence>
+            </motion.div>
           )}
         </aside>
       </div>

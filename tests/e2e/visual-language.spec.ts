@@ -278,7 +278,9 @@ for (const width of [1920, 390]) {
       ["Dark", "rgb(16, 17, 21)"],
       ["System", "rgb(246, 247, 249)"],
     ]) {
-      const choice = page.getByRole("radio", { name, exact: true });
+      const choice = page
+        .getByRole("group", { name: "Theme" })
+        .getByRole("radio", { name, exact: true });
       await choice.check();
       await expect(page.locator("body")).toHaveCSS("background-color", color);
       await page.reload();
