@@ -112,6 +112,7 @@ export function StudyStepNode({
         data-region={step.topic.region}
         data-zoom-scale={zoomScale}
         data-visual-status={visualState.status}
+        data-due-count={data.counts?.dueCount ?? 0}
         data-completion-pulse={data.pulseComplete ? "true" : undefined}
         style={{ width: STUDY_STEP_NODE_WIDTH, minHeight: STUDY_STEP_NODE_HEIGHT }}
         className={cn(

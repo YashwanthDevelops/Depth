@@ -14,11 +14,10 @@ import {
   type RoadmapViewMode,
 } from "@/lib/roadmap/layout";
 
-export const MIN_ROADMAP_ZOOM = 0.15;
+export const MIN_ROADMAP_ZOOM = 0.05;
 export const MAX_ROADMAP_ZOOM = 1.6;
 export const INITIAL_OVERVIEW_ZOOM = 0.35;
 export const SEMANTIC_ZOOM_DETAIL_THRESHOLD = 0.65;
-export const INITIAL_FOCUS_MIN_ZOOM = 0.72;
 export const DETAIL_FOCUS_ZOOM = 0.95;
 export const ZOOM_STEP_FACTOR = 1.25;
 export const KEYBOARD_PAN_STEP_PX = 160;
@@ -283,6 +282,19 @@ export interface InitialCameraFramingReadyInput {
   nodesInitialized: boolean;
 }
 
+export type InitialViewportAction =
+  | { kind: "restore"; viewport: CanvasViewport }
+  | { kind: "fit-curriculum" };
+
+export function resolveInitialViewportAction(
+  savedViewport: CanvasViewport | undefined,
+): InitialViewportAction {
+  if (savedViewport) {
+    return { kind: "restore", viewport: savedViewport };
+  }
+  return { kind: "fit-curriculum" };
+}
+
 export function isInitialCameraFramingReady(
   input: InitialCameraFramingReadyInput,
 ): boolean {
@@ -375,106 +387,6 @@ export function computeCenteredNodeViewport(
     x: Number((input.canvasSize.width / 2 - centerX * input.zoom).toFixed(2)),
     y: Number((input.canvasSize.height / 2 - centerY * input.zoom).toFixed(2)),
     zoom: input.zoom,
-  };
-}
-
-export interface InitialFocusViewportInput {
-  nodes: readonly RoadmapFlowNode[];
-  edges: readonly RoadmapFlowEdge[];
-  target: CurrentTopicTarget | null;
-  viewMode: RoadmapViewMode;
-  canvasSize: { width: number; height: number };
-}
-
-export function computeInitialFocusViewport(
-  input: InitialFocusViewportInput,
-): CanvasViewport | null {
-  const { nodes, edges, target, viewMode, canvasSize } = input;
-  if (!target || canvasSize.width <= 0 || canvasSize.height <= 0) {
-    return null;
-  }
-
-  const neighborIds = new Set<string>();
-  for (const edge of edges) {
-    const edgeKind = edge.data?.edgeKind ?? "prerequisite";
-    if (edgeKind === "subtopic-branch" || edgeKind === "internal-study-path") {
-      continue;
-    }
-    if (edge.source === target.id) {
-      neighborIds.add(edge.target);
-    } else if (edge.target === target.id) {
-      neighborIds.add(edge.source);
-    }
-  }
-
-  const defaultWidth =
-    viewMode === "dependency" ? TOPIC_NODE_WIDTH : STUDY_STEP_NODE_WIDTH;
-  const defaultHeight =
-    viewMode === "dependency" ? TOPIC_NODE_HEIGHT : STUDY_STEP_NODE_HEIGHT;
-
-  let minX = target.x;
-  let minY = target.y;
-  let maxX = target.x + target.width;
-  let maxY = target.y + target.height;
-
-  for (const node of nodes) {
-    if (!neighborIds.has(node.id)) {
-      continue;
-    }
-    const width = node.initialWidth ?? defaultWidth;
-    const height = node.initialHeight ?? defaultHeight;
-    minX = Math.min(minX, node.position.x);
-    minY = Math.min(minY, node.position.y);
-    maxX = Math.max(maxX, node.position.x + width);
-    maxY = Math.max(maxY, node.position.y + height);
-  }
-
-  const padLeft = Math.min(56, canvasSize.width * 0.1);
-  const padRight = Math.min(56, canvasSize.width * 0.1);
-  const padTop = Math.min(68, canvasSize.height * 0.12);
-  const padBottom = Math.min(88, canvasSize.height * 0.16);
-
-  const usableWidth = Math.max(1, canvasSize.width - padLeft - padRight);
-  const usableHeight = Math.max(1, canvasSize.height - padTop - padBottom);
-
-  const boundsWidth = Math.max(1, maxX - minX);
-  const boundsHeight = Math.max(1, maxY - minY);
-  const fitZoom = Math.min(usableWidth / boundsWidth, usableHeight / boundsHeight);
-  const zoom = Math.min(
-    DETAIL_FOCUS_ZOOM,
-    Math.max(INITIAL_FOCUS_MIN_ZOOM, Number(fitZoom.toFixed(4))),
-  );
-
-  const boundsCenterX = (minX + maxX) / 2;
-  const boundsCenterY = (minY + maxY) / 2;
-  const usableCenterX = padLeft + usableWidth / 2;
-  const usableCenterY = padTop + usableHeight / 2;
-
-  let x = usableCenterX - boundsCenterX * zoom;
-  let y = usableCenterY - boundsCenterY * zoom;
-
-  // Ensure the recommended target card itself stays comfortably inside the canvas.
-  const targetLeft = target.x * zoom + x;
-  const targetRight = (target.x + target.width) * zoom + x;
-  const targetTop = target.y * zoom + y;
-  const targetBottom = (target.y + target.height) * zoom + y;
-
-  if (targetLeft < padLeft) {
-    x += padLeft - targetLeft;
-  } else if (targetRight > canvasSize.width - padRight) {
-    x -= targetRight - (canvasSize.width - padRight);
-  }
-
-  if (targetTop < padTop) {
-    y += padTop - targetTop;
-  } else if (targetBottom > canvasSize.height - padBottom) {
-    y -= targetBottom - (canvasSize.height - padBottom);
-  }
-
-  return {
-    x: Number(x.toFixed(2)),
-    y: Number(y.toFixed(2)),
-    zoom,
   };
 }
 

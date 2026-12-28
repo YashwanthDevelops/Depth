@@ -99,7 +99,7 @@ async function expectNoVerticalOverflow(page: Page, testIds: readonly string[]):
 }
 
 test.describe("Canvas navigation with semantic zoom", () => {
-  test("frames recommendation and neighbors on first visit, suppresses and restores children across overview/detail zoom, remembers minimap visibility, and restores view and viewport on reload", async ({
+  test("fits the full tree on first visit, suppresses and restores children across overview/detail zoom, remembers minimap visibility, and restores view and viewport on reload", async ({
     page,
   }) => {
     const runtimeErrors: string[] = [];
@@ -152,7 +152,9 @@ test.describe("Canvas navigation with semantic zoom", () => {
     await expect(page.getByTestId("toolbar-tooltip-locate")).toBeVisible();
     await expect(page.getByTestId("toolbar-tooltip-locate")).toContainText("Locate Arrays (C)");
 
-    // 1. First visit frames the recommendation (Arrays) and adjacent neighbors at readable detail scale
+    await expect(canvas).toHaveAttribute("data-zoom-scale", "overview");
+    await expect(canvas.getByTestId("topic-overview-progress-topic-1")).toBeVisible();
+    await locateBtn.click();
     await expect(canvas).toHaveAttribute("data-zoom-scale", "detail");
     await expect(zoomIndicator).toContainText("Detail");
 
@@ -267,7 +269,7 @@ test.describe("Canvas navigation with semantic zoom", () => {
       .getByRole("tab", { name: "Study path" })
       .click();
     await expect(canvas).toHaveAttribute("data-view-mode", "study-path");
-    await expect(canvas).toHaveAttribute("data-zoom-scale", "detail");
+    await expect(canvas).toHaveAttribute("data-zoom-scale", "overview");
     await waitForViewportStable(page);
 
     await fitViewBtn.click();
@@ -330,8 +332,7 @@ test.describe("Canvas navigation with semantic zoom", () => {
       "transition-duration",
       "0s",
     );
-    // First visit starts at detail scale framing Arrays and its neighbors
-    await expect(canvas).toHaveAttribute("data-zoom-scale", "detail");
+    await expect(canvas).toHaveAttribute("data-zoom-scale", "overview");
 
     // Keyboard '0' fits the full roadmap to overview scale
     await page.keyboard.press("0");
@@ -399,3 +400,26 @@ test.describe("Canvas navigation with semantic zoom", () => {
     expect(runtimeErrors).toEqual([]);
   });
 });
+
+for (const width of [390, 1440]) {
+  test(`first entry fits every topic at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/");
+    if (width === 390) {
+      await page.getByTestId("mobile-nav-trigger").click();
+      await page.getByTestId("mobile-nav-drawer").getByRole("button", { name: "Roadmap" }).click();
+    }
+    await waitForViewportStable(page);
+    const canvas = page.getByTestId("roadmap-canvas");
+    await expect(canvas.getByTestId("progress-ring")).toHaveCount(25);
+    const clipped = await canvas.evaluate((root) => {
+      const bounds = root.getBoundingClientRect();
+      return Array.from(root.querySelectorAll('[data-testid^="topic-node-"]')).filter((node) => {
+        const card = node.getBoundingClientRect();
+        return card.left < bounds.left || card.right > bounds.right ||
+          card.top < bounds.top || card.bottom > bounds.bottom;
+      }).length;
+    });
+    expect(clipped).toBe(0);
+  });
+}

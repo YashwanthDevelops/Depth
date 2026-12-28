@@ -290,6 +290,8 @@ test.describe("Reduce crowding during topic expansion (#21)", () => {
     await studyPathTab.click();
     await expect(canvas).toHaveAttribute("data-view-mode", "study-path");
     await waitForReflowToSettle(page);
+    await expect(canvas).toHaveAttribute("data-zoom-scale", "overview");
+    await canvas.getByTestId("roadmap-center-current").click();
     await expect(canvas.locator('[data-parent-node-id="study-step-26"]')).toHaveCount(7);
 
     // Distinct accessible labels on Strings initial visit (Step 02) vs return visit (Step 09)
@@ -334,7 +336,9 @@ test.describe("Reduce crowding during topic expansion (#21)", () => {
     const canvas = page.getByTestId("roadmap-canvas");
     await expect(canvas).toHaveAttribute("data-viewport-hydrated", "true");
 
-    // 1. At fitted overview zoom, Arrays (3 compact subtopics) fits cleanly inside the canvas:
+    await canvas.getByTestId("roadmap-center-current").click();
+    await expect(canvas).toHaveAttribute("data-zoom-scale", "detail");
+    // 1. At detail zoom, Arrays (3 compact subtopics) fits cleanly inside the canvas:
     // expanding and folding must preserve both zoom and parent screen position.
     const arraysCard = canvas.getByTestId("topic-node-topic-1");
     const viewportBeforeArrays = await readViewport(page);

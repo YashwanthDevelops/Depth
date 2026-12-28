@@ -113,6 +113,7 @@ export function SubtopicNode({ data, selected }: NodeProps<SubtopicFlowNode>) {
         data-trace-state={traceState}
         data-zoom-scale={zoomScale}
         data-visual-status={visualState.status}
+        data-due-count={data.counts?.dueCount ?? 0}
         data-completion-pulse={data.pulseComplete ? "true" : undefined}
         style={{ width: SUBTOPIC_NODE_WIDTH, height: SUBTOPIC_NODE_HEIGHT }}
         className={cn(

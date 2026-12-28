@@ -29,7 +29,6 @@ import {
   areViewportsEqual,
   BUTTON_PAN_STEP_PX,
   computeCenteredNodeViewport,
-  computeInitialFocusViewport,
   computePannedViewport,
   computeSteppedZoom,
   DETAIL_FOCUS_ZOOM,
@@ -37,6 +36,7 @@ import {
   isInitialCameraFramingReady,
   KEYBOARD_PAN_STEP_PX,
   resolveBranchCameraStep,
+  resolveInitialViewportAction,
   type CanvasViewport,
   type CurrentTopicTarget,
   type PanDirection,
@@ -232,22 +232,8 @@ export function RoadmapCameraController({
     );
   }, [commitAfterCameraMove, currentTopicTarget, prefersReducedMotion, setCenter, viewMode]);
 
-  const computeFocusViewport = useCallback((): CanvasViewport | null => {
-    const canvasRect = canvasRef.current?.getBoundingClientRect();
-    return computeInitialFocusViewport({
-      nodes: activeLayout.nodes,
-      edges: activeLayout.edges,
-      target: currentTopicTarget,
-      viewMode,
-      canvasSize: {
-        width: canvasRect?.width ?? 0,
-        height: canvasRect?.height ?? 0,
-      },
-    });
-  }, [activeLayout.edges, activeLayout.nodes, canvasRef, currentTopicTarget, viewMode]);
-
   // Initial viewport setup: restore persisted IndexedDB viewport if present,
-  // otherwise frame the recommended topic and its direct neighbors at readable detail scale.
+  // otherwise fit the whole curriculum on first entry.
   useEffect(() => {
     const savedViewport = savedViewportState?.viewports[viewMode];
     if (
@@ -269,15 +255,11 @@ export function RoadmapCameraController({
       didApplyInitialViewportRef.current = true;
       previousViewModeRef.current = viewMode;
 
-      let applyPromise: Promise<boolean>;
-      if (savedViewport) {
-        applyPromise = setViewport(savedViewport, { duration: 0 });
-      } else {
-        const initialFocusViewport = computeFocusViewport();
-        applyPromise = initialFocusViewport
-          ? setViewport(initialFocusViewport, { duration: 0 })
+      const action = resolveInitialViewportAction(savedViewport);
+      const applyPromise =
+        action.kind === "restore"
+          ? setViewport(action.viewport, { duration: 0 })
           : fitView({ ...DEFAULT_FIT_VIEW_OPTIONS, duration: 0 });
-      }
 
       void applyPromise.then(() => {
         canPersistViewportRef.current = true;
@@ -289,7 +271,6 @@ export function RoadmapCameraController({
   }, [
     attemptsHydrated,
     canPersistViewportRef,
-    computeFocusViewport,
     fitView,
     nodesInitialized,
     onInitialViewportReady,
@@ -300,7 +281,7 @@ export function RoadmapCameraController({
   ]);
 
   // View-mode switch: restore that view's saved viewport if available, otherwise
-  // frame the recommendation and neighbors in that view.
+  // fit the whole curriculum in that view.
   useEffect(() => {
     if (!didApplyInitialViewportRef.current) {
       return;
@@ -313,35 +294,25 @@ export function RoadmapCameraController({
 
     const frameId = requestAnimationFrame(() => {
       const duration = prefersReducedMotion ? 0 : 180;
-      const savedForMode = savedViewportState?.viewports[viewMode];
-      if (savedForMode) {
+      const action = resolveInitialViewportAction(savedViewportState?.viewports[viewMode]);
+      if (action.kind === "restore") {
         commitAfterCameraMove(
           viewMode,
-          setViewport(savedForMode, { duration }),
-          savedForMode,
+          setViewport(action.viewport, { duration }),
+          action.viewport,
         );
         return;
       }
 
-      const focusViewport = computeFocusViewport();
-      if (focusViewport) {
-        commitAfterCameraMove(
-          viewMode,
-          setViewport(focusViewport, { duration }),
-          focusViewport,
-        );
-      } else {
-        commitAfterCameraMove(
-          viewMode,
-          fitView({ ...DEFAULT_FIT_VIEW_OPTIONS, duration }),
-        );
-      }
+      commitAfterCameraMove(
+        viewMode,
+        fitView({ ...DEFAULT_FIT_VIEW_OPTIONS, duration }),
+      );
     });
 
     return () => cancelAnimationFrame(frameId);
   }, [
     commitAfterCameraMove,
-    computeFocusViewport,
     fitView,
     prefersReducedMotion,
     savedViewportState,

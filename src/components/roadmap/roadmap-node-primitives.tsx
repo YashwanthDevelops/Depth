@@ -380,13 +380,15 @@ export function RoadmapProgressRing({
   animateEntry?: boolean;
 }) {
   const dimensions = RING_DIMENSIONS[size];
-  const strokeDashoffset = 100 * (1 - visualState.coverageRatio);
+  const coverageDashoffset = 100 * (1 - visualState.coverageRatio);
+  const masteryDashoffset = 100 * (1 - visualState.independentRatio);
   const trackStroke = visualState.status === "recommended" ? "#384354" : "#262D38";
   const iconSizeClass = size === "mini" ? "h-3.5 w-3.5" : "h-4 w-4";
 
   return (
     <div
       data-testid="progress-ring"
+      data-visual-status={visualState.status}
       role="img"
       className={cn(
         "relative flex shrink-0 items-center justify-center",
@@ -409,28 +411,53 @@ export function RoadmapProgressRing({
         />
         {completedCount > 0 && (
           <circle
+            data-testid="progress-ring-coverage-arc"
             cx={dimensions.center}
             cy={dimensions.center}
             r={dimensions.radius}
             fill="none"
-            stroke="#67B58B"
+            stroke="#7FA2D6"
             strokeWidth={dimensions.strokeWidth}
             strokeLinecap="round"
             pathLength={100}
             strokeDasharray={100}
-            strokeDashoffset={strokeDashoffset}
+            strokeDashoffset={coverageDashoffset}
             className={cn(
               "roadmap-coverage transition-[stroke-dashoffset] duration-200 motion-reduce:transition-none",
               animateEntry && "roadmap-coverage-enter",
             )}
           />
         )}
+        {visualState.independentRatio > 0 && (
+          <circle
+            data-testid="progress-ring-mastery-arc"
+            cx={dimensions.center}
+            cy={dimensions.center}
+            r={dimensions.radius - 3.5}
+            fill="none"
+            stroke="#67B58B"
+            strokeWidth={dimensions.strokeWidth}
+            strokeLinecap="round"
+            pathLength={100}
+            strokeDasharray={100}
+            strokeDashoffset={masteryDashoffset}
+            className="transition-[stroke-dashoffset] duration-200 motion-reduce:transition-none"
+          />
+        )}
       </svg>
 
       {visualState.status === "mastered" ? (
-        <Award className={cn("absolute text-success", iconSizeClass)} aria-hidden="true" />
+        <Award
+          data-testid="progress-ring-mastered-icon"
+          className={cn("absolute text-success", iconSizeClass)}
+          aria-hidden="true"
+        />
       ) : visualState.status === "covered" ? (
-        <Check className={cn("absolute text-success", iconSizeClass)} aria-hidden="true" />
+        <Check
+          data-testid="progress-ring-covered-icon"
+          className={cn("absolute text-accent", iconSizeClass)}
+          aria-hidden="true"
+        />
       ) : showCount ? (
         <span className="absolute font-mono text-[11px] text-ink-primary">
           {completedCount}/{totalCount}
@@ -553,7 +580,10 @@ export function RoadmapProgressBars({
   const isTopic = variant === "topic";
   const isSubtopic = variant === "subtopic";
   const isSlim = isTopic || isSubtopic;
-  const isCompleted = visualState.status === "covered" || visualState.status === "mastered";
+  const mastered = visualState.status === "mastered";
+  const covered = visualState.status === "covered";
+  const completionColor = mastered ? "text-success" : covered ? "text-accent" : "text-ink-secondary";
+  const CompletionIcon = mastered ? Award : Check;
 
   return (
     <div data-testid={testId} className={isTopic ? "space-y-1.5" : "space-y-1"}>
@@ -565,10 +595,12 @@ export function RoadmapProgressBars({
           <span
             className={cn(
               "inline-flex items-center gap-1",
-              isCompleted ? "text-success" : "text-ink-secondary",
+              completionColor,
             )}
           >
-            {isCompleted && <Check className="h-3 w-3 shrink-0" aria-hidden="true" />}
+            {(mastered || covered) && (
+              <CompletionIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+            )}
             <span>{formatCoveragePercent(attemptedCount, totalCount)}%</span>
           </span>
         </div>
@@ -578,10 +610,12 @@ export function RoadmapProgressBars({
             data-testid={fractionTestId}
             className={cn(
               "inline-flex items-center gap-1",
-              isCompleted ? "text-success" : "text-ink-secondary",
+              completionColor,
             )}
           >
-            {isCompleted && <Check className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />}
+            {(mastered || covered) && (
+              <CompletionIcon className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+            )}
             <span>
               {attemptedCount}/{totalCount}
             </span>
@@ -612,11 +646,11 @@ export function RoadmapProgressBars({
         <div
           className={cn(
             "absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-200 ease-out motion-reduce:transition-none",
-            isSlim && isCompleted ? "bg-success" : "bg-accent",
+            isSlim && mastered ? "bg-success" : "bg-accent",
           )}
           style={{ width: `${coveragePct}%` }}
         />
-        {(!isSlim || !isCompleted) && independentCount > 0 && (
+        {(!isSlim || !mastered) && independentCount > 0 && (
           <div
             className="absolute inset-y-0 left-0 rounded-full bg-success transition-[width] duration-200 ease-out motion-reduce:transition-none"
             style={{ width: `${independentPct}%` }}

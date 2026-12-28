@@ -60,9 +60,11 @@ test.describe("Depth launch and Arrays topic interaction", () => {
     await page.getByRole("button", { name: "Collapse navigation rail" }).click();
     await expect(page.getByRole("button", { name: "Expand navigation rail" })).toBeVisible();
 
-    // Verify real Arrays node opens at readable detail scale, switches to labeled progress ring on Fit, and returns on Locate
+    // Locate opens the overview card at detail scale. Fit returns to the ring.
     const arraysNode = page.getByTestId("topic-node-topic-1");
     await expect(arraysNode).toBeVisible();
+    await expect(arraysNode).toHaveAttribute("data-zoom-scale", "overview");
+    await page.getByTestId("roadmap-center-current").click();
     await expect(arraysNode).toHaveAttribute("data-zoom-scale", "detail");
     await expect(arraysNode.getByTestId("topic-next-badge-topic-1")).toHaveText("Next");
     await expect(arraysNode).toContainText("Arrays");

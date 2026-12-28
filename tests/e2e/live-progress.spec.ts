@@ -69,6 +69,10 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await page.getByRole("tab", { name: "Dependency" }).click();
     const stringsTopic = canvas.getByTestId("topic-node-topic-2");
     await expect(stringsTopic).toHaveAttribute("data-visual-status", "active");
+    const ring = stringsTopic.getByTestId("progress-ring");
+    await expect(ring.getByTestId("progress-ring-coverage-arc")).toBeVisible();
+    await expect(ring.getByTestId("progress-ring-mastery-arc")).toBeVisible();
+    await canvas.getByTestId("roadmap-center-current").click();
     await expect(stringsTopic.getByRole("progressbar")).toHaveAccessibleName(
       "Progress: 1 of 15 covered, 1 of 15 independent",
     );
@@ -152,6 +156,8 @@ test("expanded branches share unique progress and advance the recommendation acr
 
   // Switch to Study path and verify shared counts and recommendation
   await page.getByRole("tab", { name: "Study path" }).click();
+  await expect(canvas).toHaveAttribute("data-zoom-scale", "overview");
+  await canvas.getByTestId("roadmap-center-current").click();
   const step1 = canvas.getByTestId("study-step-node-1");
   const step2 = canvas.getByTestId("study-step-node-2");
   await expect(step1).toHaveAttribute("data-visual-status", "covered");
