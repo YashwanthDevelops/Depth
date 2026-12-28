@@ -1,14 +1,20 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
+  BookOpen,
   CalendarCheck,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
+  Clock,
   GitBranch,
   List,
   PanelRightClose,
+  Play,
+  RotateCcw,
+  Sparkles,
 } from "lucide-react";
 import { getQuestionRecommendation } from "@/lib/curriculum/roadmap-graph";
 import type { TopicDetail } from "@/lib/curriculum/types";
@@ -18,6 +24,10 @@ import {
   type TodayPracticeQueue,
   type TodayQueueItem,
 } from "@/lib/shell/today-queue";
+import type {
+  TodayDayStatus,
+  TodayWorkspaceModel,
+} from "@/lib/shell/today-workspace";
 import {
   isEditableTargetElement,
   isNativeInteractiveControl,
@@ -37,12 +47,17 @@ interface TodayPanelProps {
   sessionControls: React.ReactNode;
   plannerSection?: React.ReactNode;
   queue: TodayPracticeQueue;
+  workspaceModel?: TodayWorkspaceModel;
   topicById: ReadonlyMap<string, TopicDetail>;
   isLoading?: boolean;
   pendingFocusTarget?: TodayFocusReturnTarget | null;
   isCommandPaletteOpen?: boolean;
   isFocusModeActive?: boolean;
   onFocusTargetRestored?: () => void;
+  onStartSession?: () => void;
+  onOpenRevision?: () => void;
+  onOpenKnowledge?: () => void;
+  onOpenPlanner?: () => void;
   onOpenQueueItem: (
     item: TodayQueueItem,
     returnFocusTo: TodayFocusReturnTarget,
@@ -50,6 +65,37 @@ interface TodayPanelProps {
   onOpenAllProblems: () => void;
   onOpenRoadmap: () => void;
   onCollapsePanel: () => void;
+}
+
+const DAY_STATUS_LABELS: Record<TodayDayStatus, string> = {
+  resumed: "In progress",
+  overdue: "Overdue",
+  "caught-up": "Caught up",
+  "no-start-date": "Flexible",
+  active: "On track",
+};
+
+const DAY_STATUS_STYLES: Record<TodayDayStatus, string> = {
+  resumed: "border-accent/45 bg-accent/10 text-accent",
+  overdue: "border-warning/45 bg-warning/10 text-warning",
+  "caught-up": "border-success/45 bg-success/10 text-success",
+  "no-start-date": "border-border bg-surface-subtle text-ink-secondary",
+  active: "border-border bg-surface-subtle text-ink-secondary",
+};
+
+function formatOutcomeLabel(outcome: string): string {
+  switch (outcome) {
+    case "confident_and_optimal":
+      return "Optimal";
+    case "independent_with_difficulty":
+      return "Independent";
+    case "solved_with_help":
+      return "With help";
+    case "could_not_solve":
+      return "Retry";
+    default:
+      return outcome.replace(/_/g, " ");
+  }
 }
 
 function findPrimaryTodayAction(panel: HTMLElement): HTMLElement | null {
@@ -67,12 +113,17 @@ export function TodayPanel({
   sessionControls,
   plannerSection,
   queue,
+  workspaceModel,
   topicById,
   isLoading = false,
   pendingFocusTarget,
   isCommandPaletteOpen = false,
   isFocusModeActive = false,
   onFocusTargetRestored,
+  onStartSession,
+  onOpenRevision,
+  onOpenKnowledge,
+  onOpenPlanner,
   onOpenQueueItem,
   onOpenAllProblems,
   onOpenRoadmap,
@@ -80,6 +131,7 @@ export function TodayPanel({
 }: TodayPanelProps) {
   const panelRef = useRef<HTMLElement | null>(null);
   const queueScrollRef = useRef<HTMLDivElement | null>(null);
+  const [journalExpanded, setJournalExpanded] = useState(false);
   const upcomingItems = queue.items.slice(1);
 
   useEffect(() => {
@@ -232,6 +284,69 @@ export function TodayPanel({
         </div>
       </div>
 
+      {workspaceModel && !isLoading && (
+        <div
+          data-testid="today-queue-header"
+          data-day-status={workspaceModel.dayStatus}
+          className="border-b border-border bg-surface px-3.5 py-2 text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span
+                data-testid="today-day-status"
+                className={`rounded-[4px] border px-1.5 py-0.5 text-[10px] font-medium ${DAY_STATUS_STYLES[workspaceModel.dayStatus]}`}
+              >
+                {DAY_STATUS_LABELS[workspaceModel.dayStatus]}
+              </span>
+              <span
+                data-testid="today-remaining-time"
+                className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-ink-secondary"
+              >
+                <Clock className="h-3 w-3" aria-hidden="true" />
+                {workspaceModel.timeSummary.remainingMinutes > 0
+                  ? `${workspaceModel.timeSummary.remainingMinutes}m left`
+                  : "0m left"}
+              </span>
+            </div>
+
+            {onStartSession && (
+              <Button
+                size="sm"
+                data-testid="today-start-session"
+                onClick={onStartSession}
+                className="h-7 px-2.5 text-[11px]"
+              >
+                <Play className="h-3 w-3" aria-hidden="true" />
+                <span>
+                  {workspaceModel.hasActiveSession
+                    ? "Resume session"
+                    : "Start session"}
+                </span>
+              </Button>
+            )}
+          </div>
+
+          {!workspaceModel.timeSummary.hasStartDate && (
+            <div
+              data-testid="today-no-start-date-note"
+              className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-ink-secondary"
+            >
+              <span>No start date set · using estimated durations</span>
+              {onOpenPlanner && (
+                <button
+                  type="button"
+                  onClick={onOpenPlanner}
+                  className="shrink-0 font-medium text-ink-primary underline hover:opacity-80"
+                >
+                  Set date
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
       {plannerSection && (
         <div className="border-b border-border px-3.5 py-2.5">{plannerSection}</div>
       )}
@@ -239,7 +354,61 @@ export function TodayPanel({
       {isLoading ? (
         <TodayPanelSkeleton />
       ) : queue.next ? (
-        <div className="flex min-h-0 flex-1 flex-col gap-1.5 p-2.5">
+        <div className="flex flex-col gap-1.5 p-2.5">
+          {workspaceModel && workspaceModel.dueReviews.length > 0 && (
+            <div
+              data-testid="today-due-reviews-group"
+              className="shrink-0 rounded-[6px] border border-border bg-surface px-3 py-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[11px]">
+                  <RotateCcw
+                    className="h-3.5 w-3.5 text-status-due"
+                    aria-hidden="true"
+                  />
+                  <span className="font-[450] text-ink-primary">
+                    Due reviews
+                  </span>
+                  <span className="font-mono tabular-nums text-ink-secondary">
+                    {workspaceModel.dueReviews.length} ·{" "}
+                    {workspaceModel.timeSummary.reviewMinutes}m
+                  </span>
+                  {workspaceModel.overdueCount > 0 && (
+                    <span className="rounded-[4px] border border-warning/40 bg-warning/10 px-1 py-0.5 text-[10px] font-medium text-warning">
+                      {workspaceModel.overdueCount} overdue
+                    </span>
+                  )}
+                </div>
+                {onOpenRevision && (
+                  <button
+                    type="button"
+                    data-testid="today-reviews-open-revision"
+                    onClick={onOpenRevision}
+                    className="text-[11px] font-medium text-ink-primary underline hover:opacity-80"
+                  >
+                    Review
+                  </button>
+                )}
+              </div>
+              <ul className="mt-1.5 space-y-1">
+                {workspaceModel.dueReviews.slice(0, 2).map((review) => (
+                  <li
+                    key={review.question.id}
+                    className="flex items-center justify-between gap-2 text-[11px] text-ink-secondary"
+                  >
+                    <span className="min-w-0 truncate text-ink-primary">
+                      {review.question.title}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] tabular-nums">
+                      {review.isOverdue
+                        ? `${review.overdueDays}d late`
+                        : `${review.estimatedMinutes}m`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div
             data-testid="today-recommended-card"
             data-question-id={queue.next.question.id}
@@ -312,7 +481,7 @@ export function TodayPanel({
 
           <div
             data-testid="today-queue-group"
-            className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[6px] border border-border bg-surface"
+            className="flex flex-col overflow-hidden rounded-[6px] border border-border bg-surface"
           >
             <div className="flex min-h-7 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3.5 py-1">
               <div className="flex items-center gap-2">
@@ -332,7 +501,7 @@ export function TodayPanel({
             <div
               ref={queueScrollRef}
               data-testid="today-queue-scroll"
-              className="min-h-0 flex-1 overflow-y-auto"
+              className="max-h-[240px] overflow-y-auto"
             >
               {upcomingItems.length > 0 ? (
                 <ol
@@ -392,6 +561,123 @@ export function TodayPanel({
             </div>
           </div>
 
+          {workspaceModel && (
+            <div className="shrink-0 space-y-1.5">
+              <div
+                data-testid="today-reflection-group"
+                className="flex items-center justify-between gap-2 rounded-[6px] border border-border bg-surface px-3 py-2 text-[11px]"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <Sparkles
+                      className="h-3.5 w-3.5 shrink-0 text-ink-secondary"
+                      aria-hidden="true"
+                    />
+                    <span className="font-[450] text-ink-primary">
+                      Reflection
+                    </span>
+                    {workspaceModel.reflection.estimatedMinutes > 0 && (
+                      <span className="font-mono text-[10px] tabular-nums text-ink-secondary">
+                        {workspaceModel.reflection.estimatedMinutes}m
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 truncate text-[11px] text-ink-secondary">
+                    {workspaceModel.reflection.prompt}
+                  </p>
+                </div>
+                {onOpenKnowledge && (
+                  <button
+                    type="button"
+                    data-testid="today-open-reflection"
+                    onClick={onOpenKnowledge}
+                    className="shrink-0 text-[11px] font-medium text-ink-primary underline hover:opacity-80"
+                  >
+                    Reflect
+                  </button>
+                )}
+              </div>
+
+              <div
+                data-testid="today-study-journal"
+                className="rounded-[6px] border border-border bg-surface"
+              >
+                <button
+                  type="button"
+                  data-testid="today-journal-toggle"
+                  aria-expanded={journalExpanded}
+                  onClick={() => setJournalExpanded((prev) => !prev)}
+                  className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-[11px] transition-[background-color] duration-[120ms] hover:bg-surface-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink-primary"
+                >
+                  <span className="inline-flex items-center gap-1.5 font-[450] text-ink-primary">
+                    <BookOpen
+                      className="h-3.5 w-3.5 text-ink-secondary"
+                      aria-hidden="true"
+                    />
+                    <span>Study journal</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[10px] tabular-nums text-ink-secondary">
+                    <span>
+                      {workspaceModel.journalEntries.length}{" "}
+                      {workspaceModel.journalEntries.length === 1
+                        ? "entry"
+                        : "entries"}
+                    </span>
+                    {journalExpanded ? (
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                  </span>
+                </button>
+
+                {journalExpanded && (
+                  <div className="border-t border-border px-3 py-2">
+                    {workspaceModel.journalEntries.length > 0 ? (
+                      <ol
+                        data-testid="today-journal-list"
+                        aria-label="Today's study journal"
+                        className="max-h-40 space-y-2 overflow-y-auto"
+                      >
+                        {workspaceModel.journalEntries.map((entry) => (
+                          <li
+                            key={entry.id}
+                            className="border-l-2 border-border pl-2 text-[11px]"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="min-w-0 truncate font-[450] text-ink-primary">
+                                {entry.title}
+                              </span>
+                              <span className="shrink-0 font-mono text-[10px] tabular-nums text-ink-secondary">
+                                {formatOutcomeLabel(entry.outcome)}
+                                {entry.durationMinutes
+                                  ? ` · ${entry.durationMinutes}m`
+                                  : ""}
+                              </span>
+                            </div>
+                            {entry.noteSnippet && (
+                              <p className="mt-0.5 truncate text-[10px] text-ink-secondary">
+                                {entry.noteSnippet}
+                              </p>
+                            )}
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <p
+                        data-testid="today-journal-empty"
+                        className="text-[11px] text-ink-secondary"
+                      >
+                        No entries yet today. Completed attempts and notes appear
+                        here.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           <button
             type="button"
             data-testid="today-all-problems-link"
@@ -448,6 +734,7 @@ export function TodayPanel({
           </div>
         </div>
       )}
+      </div>
     </section>
   );
 }

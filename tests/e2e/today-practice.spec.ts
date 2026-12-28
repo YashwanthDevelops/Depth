@@ -361,4 +361,30 @@ test.describe("Start practice from the Today panel", () => {
     expect(/blind assessments/i.test(visibleBodyText)).toBe(false);
     expect(runtimeErrors).toEqual([]);
   });
+
+  test("surfaces remaining time adjacent to Start session, handles learner without a start date, and toggles the study journal", async ({
+    page,
+  }) => {
+    const runtimeErrors = attachRuntimeErrorListeners(page);
+    await page.goto("/");
+
+    const shell = page.getByTestId("depth-shell");
+    const todayPanel = page.getByTestId("today-panel");
+    await expect(shell).toHaveAttribute("data-attempts-hydrated", "true");
+    await expect(todayPanel).toBeVisible();
+
+    const header = todayPanel.getByTestId("today-queue-header");
+    await expect(header).toHaveAttribute("data-day-status", "no-start-date");
+    await expect(header.getByTestId("today-remaining-time")).toContainText("m left");
+    await expect(header.getByTestId("today-start-session")).toContainText("Start session");
+    await expect(header.getByTestId("today-no-start-date-note")).toBeVisible();
+
+    await expect(todayPanel.getByTestId("today-reflection-group")).toBeVisible();
+    const journal = todayPanel.getByTestId("today-study-journal");
+    await expect(journal).toBeVisible();
+    await journal.getByTestId("today-journal-toggle").click();
+    await expect(journal.getByTestId("today-journal-empty")).toBeVisible();
+
+    expect(runtimeErrors).toEqual([]);
+  });
 });
