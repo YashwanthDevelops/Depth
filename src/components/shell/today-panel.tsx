@@ -319,7 +319,7 @@ export function TodayPanel({
                 <Play className="h-3 w-3" aria-hidden="true" />
                 <span>
                   {workspaceModel.hasActiveSession
-                    ? "Resume session"
+                    ? "Full Today"
                     : "Start session"}
                 </span>
               </Button>
