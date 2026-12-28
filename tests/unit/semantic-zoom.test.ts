@@ -283,7 +283,7 @@ describe("semantic zoom scale and navigation math", () => {
     expect([...resolveEffectiveExpandedTopicIds(expanded, "detail")]).toEqual(["topic-25"]);
   });
 
-  it("gates initial camera framing on both viewport and attempt hydration", () => {
+  it("gates initial camera framing on viewport, attempt hydration, and non-zero pane size", () => {
     // Viewport hydrated before attempts finish loading -> must wait so we don't lock onto topic-1
     expect(
       isInitialCameraFramingReady({
@@ -291,6 +291,8 @@ describe("semantic zoom scale and navigation math", () => {
         attemptsHydrated: false,
         hasSavedViewport: false,
         nodesInitialized: true,
+        canvasWidth: 334,
+        canvasHeight: 792,
       }),
     ).toBe(false);
 
@@ -301,6 +303,8 @@ describe("semantic zoom scale and navigation math", () => {
         attemptsHydrated: false,
         hasSavedViewport: true,
         nodesInitialized: true,
+        canvasWidth: 334,
+        canvasHeight: 792,
       }),
     ).toBe(false);
 
@@ -311,6 +315,8 @@ describe("semantic zoom scale and navigation math", () => {
         attemptsHydrated: true,
         hasSavedViewport: false,
         nodesInitialized: true,
+        canvasWidth: 334,
+        canvasHeight: 792,
       }),
     ).toBe(false);
 
@@ -321,26 +327,54 @@ describe("semantic zoom scale and navigation math", () => {
         attemptsHydrated: true,
         hasSavedViewport: false,
         nodesInitialized: false,
+        canvasWidth: 334,
+        canvasHeight: 792,
       }),
     ).toBe(false);
 
-    // First visit ready once viewport, attempts, and nodes are all ready
+    // Zero pane dimensions must never trigger fitView (clamps to minZoom and clips cards)
     expect(
       isInitialCameraFramingReady({
         viewportHydrated: true,
         attemptsHydrated: true,
         hasSavedViewport: false,
         nodesInitialized: true,
+        canvasWidth: 0,
+        canvasHeight: 792,
+      }),
+    ).toBe(false);
+    expect(
+      isInitialCameraFramingReady({
+        viewportHydrated: true,
+        attemptsHydrated: true,
+        hasSavedViewport: true,
+        nodesInitialized: true,
+        canvasWidth: 334,
+        canvasHeight: 0,
+      }),
+    ).toBe(false);
+
+    // First visit ready once viewport, attempts, pane size, and nodes are all ready
+    expect(
+      isInitialCameraFramingReady({
+        viewportHydrated: true,
+        attemptsHydrated: true,
+        hasSavedViewport: false,
+        nodesInitialized: true,
+        canvasWidth: 334,
+        canvasHeight: 792,
       }),
     ).toBe(true);
 
-    // Saved viewport ready once both hydrated even before nodesInitialized
+    // Saved viewport ready once both hydrated and pane size non-zero even before nodesInitialized
     expect(
       isInitialCameraFramingReady({
         viewportHydrated: true,
         attemptsHydrated: true,
         hasSavedViewport: true,
         nodesInitialized: false,
+        canvasWidth: 334,
+        canvasHeight: 792,
       }),
     ).toBe(true);
   });

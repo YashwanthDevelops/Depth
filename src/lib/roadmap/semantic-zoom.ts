@@ -280,6 +280,8 @@ export interface InitialCameraFramingReadyInput {
   attemptsHydrated: boolean;
   hasSavedViewport: boolean;
   nodesInitialized: boolean;
+  canvasWidth: number;
+  canvasHeight: number;
 }
 
 export type InitialViewportAction =
@@ -299,6 +301,9 @@ export function isInitialCameraFramingReady(
   input: InitialCameraFramingReadyInput,
 ): boolean {
   if (!input.viewportHydrated || !input.attemptsHydrated) {
+    return false;
+  }
+  if (input.canvasWidth <= 0 || input.canvasHeight <= 0) {
     return false;
   }
   if (!input.hasSavedViewport && !input.nodesInitialized) {
