@@ -619,7 +619,18 @@ export function deriveLearningState(
   settings: LearningSettings,
   nowMs: number,
 ): DerivedLearningState {
-  const todayKey = studyDayKey(nowMs, settings.studyDay);
+  return deriveLearningStateForDay(
+    curriculum, attempts, overrides, settings, studyDayKey(nowMs, settings.studyDay),
+  );
+}
+
+export function deriveLearningStateForDay(
+  curriculum: PracticeCurriculum,
+  attempts: readonly AttemptRecord[],
+  overrides: readonly QuestionOverride[],
+  settings: LearningSettings,
+  todayKey: string,
+): DerivedLearningState {
   const effectiveAttempts = sanitizeAttemptRecords(attempts).filter((a) => !a.deletedAt);
 
   const attemptsByQuestion = new Map<string, AttemptRecord[]>();
