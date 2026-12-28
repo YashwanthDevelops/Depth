@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   Archive,
   Check,
@@ -56,6 +56,12 @@ import { useStudyLibrary } from "@/lib/storage/use-study-library";
 import type { AttemptRecord } from "@/lib/learning/attempts";
 import { findPatternsForTarget } from "@/lib/knowledge/patterns";
 import { Button } from "@/components/ui/button";
+import { FormField, FormStatus, Input } from "@/components/ui/form-controls";
+import {
+  createInitialSubmissionState,
+  submissionReducer,
+  validateQuickCapture,
+} from "@/lib/forms/submission";
 import { cn } from "@/lib/utils";
 import { RichMarkdownEditor } from "./rich-markdown-editor";
 import { TemplatesWorkspace } from "./templates-workspace";
@@ -132,6 +138,13 @@ export function KnowledgeWorkspace({
   const [navFilter, setNavFilter] = useState<NavFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [quickCapture, setQuickCapture] = useState("");
+  const [quickCaptureState, dispatchQuickCapture] = useReducer(
+    submissionReducer,
+    undefined,
+    createInitialSubmissionState,
+  );
+  const quickCapturePendingRef = useRef(false);
+  const quickCaptureInputRef = useRef<HTMLInputElement | null>(null);
   const [newFolderName, setNewFolderName] = useState("");
   const [showPrefs, setShowPrefs] = useState(false);
   const [distractionFree, setDistractionFree] = useState(editorPreferences.distractionFree);
@@ -351,14 +364,47 @@ export function KnowledgeWorkspace({
       lastLoadedIdRef.current = res.note.id;
       lastLoadedRevRef.current = res.note.revision;
     }
+    return res;
+  };
+
+  const submitQuickCapture = async () => {
+    if (quickCapturePendingRef.current) return;
+    const validationError = validateQuickCapture(quickCapture);
+    if (validationError) {
+      dispatchQuickCapture({ type: "validation_error", error: validationError });
+      quickCaptureInputRef.current?.focus();
+      return;
+    }
+    quickCapturePendingRef.current = true;
+    dispatchQuickCapture({ type: "submit_start" });
+    try {
+      const text = quickCapture.trim();
+      const res = await handleCreateNote(text.slice(0, 60), text);
+      if (res.saved) {
+        setQuickCapture("");
+        dispatchQuickCapture({
+          type: "submit_success",
+          message: "Note saved to your library.",
+        });
+      } else {
+        dispatchQuickCapture({
+          type: "submit_error",
+          error: "Could not save note. Your text is preserved—retry when ready.",
+        });
+      }
+    } catch {
+      dispatchQuickCapture({
+        type: "submit_error",
+        error: "Could not save note. Your text is preserved—retry when ready.",
+      });
+    } finally {
+      quickCapturePendingRef.current = false;
+    }
   };
 
   const handleQuickCapture = async (e: React.FormEvent) => {
     e.preventDefault();
-    const text = quickCapture.trim();
-    if (!text) return;
-    await handleCreateNote(text.slice(0, 60), text);
-    setQuickCapture("");
+    await submitQuickCapture();
   };
 
   const handleCreateFolder = async (e: React.FormEvent) => {
@@ -555,31 +601,72 @@ export function KnowledgeWorkspace({
             </div>
 
             {/* Quick capture */}
-            <form onSubmit={(e) => void handleQuickCapture(e)} className="flex gap-1.5">
-              <input
-                aria-label="Quick capture note"
-                data-testid="quick-capture-input"
-                value={quickCapture}
-                onChange={(e) => setQuickCapture(e.target.value)}
-                placeholder="Quick capture…"
-                className="h-7 min-w-0 flex-1 rounded-control border border-border bg-surface px-2 text-xs text-ink-primary placeholder:text-ink-secondary/60 focus:outline-none"
+            <form
+              onSubmit={(e) => void handleQuickCapture(e)}
+              noValidate
+              data-testid="quick-capture-form"
+              className="space-y-1.5"
+            >
+              <FormField
+                id="knowledge-quick-capture"
+                label="Quick capture note"
+                error={quickCaptureState.canRetry ? null : quickCaptureState.error}
+              >
+                {(fieldProps) => (
+                  <div className="flex gap-1.5">
+                    <Input
+                      {...fieldProps}
+                      ref={quickCaptureInputRef}
+                      data-testid="quick-capture-input"
+                      variant="outlined"
+                      controlSize="sm"
+                      value={quickCapture}
+                      disabled={quickCaptureState.status === "pending"}
+                      onChange={(e) => {
+                        setQuickCapture(e.target.value);
+                        dispatchQuickCapture({ type: "input_change" });
+                      }}
+                      placeholder="Quick capture…"
+                      className="flex-1"
+                    />
+                    <Button
+                      size="sm"
+                      variant="default"
+                      type="submit"
+                      data-testid="quick-capture-submit"
+                      disabled={quickCaptureState.status === "pending"}
+                      aria-busy={quickCaptureState.status === "pending"}
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      {quickCaptureState.status === "pending" ? "Saving…" : "Save"}
+                    </Button>
+                  </div>
+                )}
+              </FormField>
+              <FormStatus
+                state={quickCaptureState}
+                pendingLabel="Saving note…"
+                onRetry={() => void submitQuickCapture()}
+                testIdPrefix="quick-capture"
               />
-              <Button size="sm" variant="ghost" type="submit" aria-label="Capture note">
-                <Plus className="h-3.5 w-3.5" />
-              </Button>
             </form>
 
             {/* Search */}
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-secondary" />
-              <input
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-secondary"
+                aria-hidden="true"
+              />
+              <Input
                 type="search"
+                variant="filled"
+                controlSize="sm"
                 aria-label="Search knowledge base"
                 data-testid="knowledge-search-input"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search titles, prose, tags, code…"
-                className="h-8 w-full rounded-control border border-border bg-surface pl-7 pr-2 text-xs text-ink-primary placeholder:text-ink-secondary/60 focus:outline-none"
+                className="pl-8"
               />
             </div>
 

@@ -3,14 +3,14 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-control text-sm font-medium transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary disabled:pointer-events-none disabled:opacity-45",
+  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-control text-sm font-medium transition-[background-color,border-color,color,transform,box-shadow] duration-[110ms] ease-out active:scale-[0.985] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary disabled:pointer-events-none disabled:opacity-45",
   {
     variants: {
       variant: {
         default:
           "bg-primary text-canvas hover:bg-primary-hover active:bg-primary-active",
         secondary:
-          "border border-border bg-surface text-ink-primary hover:border-[#3A3D47] hover:bg-surface-elevated active:bg-surface",
+          "border border-border bg-surface text-ink-primary shadow-[0_1px_0_rgba(255,255,255,0.04)_inset,0_1px_2px_rgba(0,0,0,0.16)] hover:border-[#3A3D47] hover:bg-surface-elevated active:bg-surface active:shadow-none",
         ghost:
           "text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary active:bg-surface",
       },
