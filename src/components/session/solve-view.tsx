@@ -8,6 +8,7 @@ import {
   ATTEMPT_OUTCOMES,
   REVISION_MODES,
   getAttemptOutcomeMeta,
+  type AttemptOutcome,
   type RevisionMode,
 } from "@/lib/learning/attempts";
 import {
@@ -56,6 +57,24 @@ function isBlindQuestion(session: SolveSession, questionId: string): boolean {
   }
   return true;
 }
+
+const outcomeAccentClass: Record<AttemptOutcome, string> = {
+  confident_and_optimal:
+    "border-status-optimal/35 hover:border-status-optimal hover:bg-status-optimal/10",
+  independent_with_difficulty:
+    "border-status-independent/35 hover:border-status-independent hover:bg-status-independent/10",
+  solved_with_help:
+    "border-status-assisted/35 hover:border-status-assisted hover:bg-status-assisted/10",
+  could_not_solve:
+    "border-status-unsolved/35 hover:border-status-unsolved hover:bg-status-unsolved/10",
+};
+
+const outcomeDotClass: Record<AttemptOutcome, string> = {
+  confident_and_optimal: "bg-status-optimal",
+  independent_with_difficulty: "bg-status-independent",
+  solved_with_help: "bg-status-assisted",
+  could_not_solve: "bg-status-unsolved",
+};
 
 export function SolveWork({
   model,
@@ -106,6 +125,8 @@ export function SolveWork({
   const isFutureDue = Boolean(
     qLearning?.dueDate && qLearning.dueDate > model.learning.todayKey,
   );
+  const totalInSession = s.attempts.length + s.queue.length;
+  const currentIndex = s.attempts.length + 1;
 
   useEffect(() => {
     const doc = note.current?.ownerDocument;
@@ -139,60 +160,72 @@ export function SolveWork({
   return (
     <fieldset
       disabled={!!error}
-      className="session-card min-w-0 space-y-4"
+      className="session-card min-w-0 space-y-5"
       tabIndex={-1}
       data-testid="solve-work"
       data-blind={blindActive ? "true" : "false"}
+      data-focus={focus ? "true" : "false"}
     >
-      <div className="session-row">
-        <span className="font-mono" data-testid="solve-question-meta">
-          LC {question.leetcodeId}
-          {!hideDifficulty && ` · ${question.difficulty}`}
-          {!hidePattern && ` · #${question.practiceNumber}`}
-        </span>
-        {blindActive && (
-          <span
-            data-testid="blind-mode-badge"
-            className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-xs"
-          >
-            <EyeOff size={12} /> Blind
+      <div className="space-y-1.5">
+        <div className="session-row text-xs text-ink-secondary">
+          <span className="font-mono tabular-nums" data-testid="solve-question-meta">
+            LC {question.leetcodeId}
+            {!hideDifficulty && ` · ${question.difficulty}`}
+            {!hidePattern && ` · #${question.practiceNumber}`}
           </span>
-        )}
-        <Button
-          size="sm"
-          variant="ghost"
-          data-testid="toggle-blind-mode"
-          onClick={() => send({ type: "blind", enabled: !s.blind })}
-        >
-          {s.blind ? (
-            <>
-              <Eye size={13} /> Switch to guided
-            </>
-          ) : (
-            <>
-              <EyeOff size={13} /> Switch to blind
-            </>
+          {blindActive && (
+            <span
+              data-testid="blind-mode-badge"
+              className="inline-flex items-center gap-1 rounded-control border border-border bg-canvas px-1.5 py-0.5 text-[11px] font-medium text-ink-primary"
+            >
+              <EyeOff size={12} /> Blind
+            </span>
           )}
-        </Button>
-        {!focus && (
-          <span className="ml-auto">
-            {clock(time.active)} active / {minutes ? minutes + " min" : "Open"}
-          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            data-testid="toggle-blind-mode"
+            onClick={() => send({ type: "blind", enabled: !s.blind })}
+          >
+            {s.blind ? (
+              <>
+                <Eye size={13} /> Switch to guided
+              </>
+            ) : (
+              <>
+                <EyeOff size={13} /> Switch to blind
+              </>
+            )}
+          </Button>
+          {!focus && (
+            <span
+              data-testid="solve-session-totals"
+              className="ml-auto inline-flex items-center gap-2 font-mono text-xs tabular-nums text-ink-secondary"
+            >
+              <span>
+                {currentIndex}/{totalInSession}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {clock(time.active)} active / {minutes ? minutes + " min" : "Open"}
+              </span>
+            </span>
+          )}
+        </div>
+
+        <h1 className="tracking-[-0.02em]">{question.title}</h1>
+
+        {!hidePattern ? (
+          <p className="text-xs text-ink-secondary" data-testid="solve-pattern-info">
+            {question.topicTitle} · {question.subtopicTitle}
+            {qLearning ? ` · ${MASTERY_LABELS[qLearning.masteryState]}` : ""}
+          </p>
+        ) : (
+          <p className="text-xs text-ink-secondary" data-testid="solve-pattern-hidden">
+            Pattern, topic, difficulty and prior history are concealed in blind revision.
+          </p>
         )}
       </div>
-
-      <h1>{question.title}</h1>
-
-      {!hidePattern ? (
-        <p className="text-xs text-ink-secondary" data-testid="solve-pattern-info">
-          {question.topicTitle} · {question.subtopicTitle}
-          {qLearning ? ` · ${MASTERY_LABELS[qLearning.masteryState]}` : ""}
-        </p>
-      ) : (
-        <p className="text-xs text-ink-secondary" data-testid="solve-pattern-hidden">
-          Pattern, topic, difficulty and prior history are concealed in blind revision.
-        </p>
-      )}
 
       {/* Explicit blind reveal controls */}
       {blindActive && (
@@ -270,59 +303,75 @@ export function SolveWork({
         </div>
       )}
 
-      <div className="session-row">
-        <a
-          href={question.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={() => {
-            if (!open || onBreak) send({ type: "start" });
-          }}
-          className="inline-flex items-center gap-2 rounded-control bg-accent px-4 py-2 font-medium text-canvas"
-        >
-          Open on LeetCode <ExternalLink size={15} />
-        </a>
-        <Button variant="secondary" onClick={toggle} aria-keyshortcuts="Space">
-          {open && !onBreak ? <Pause size={15} /> : <Play size={15} />}
-          {onBreak ? "End break" : open ? "Pause" : time.current ? "Resume timer" : "Start timer"}
-        </Button>
-        {!onBreak && (
-          <Button variant="ghost" size="sm" onClick={() => send({ type: "break" })}>
-            Take break
-          </Button>
-        )}
-      </div>
+      {/* Timer & external launch strip */}
+      <div className="space-y-3 rounded-control border border-border bg-canvas p-4">
+        <div className="session-row">
+          <strong className="font-mono text-3xl tabular-nums tracking-tight" data-testid="problem-time">
+            {onBreak
+              ? clock(10 * minute - Math.max(0, now - open.start))
+              : timed
+                ? clock(
+                    mode === "Countdown" && !hideDifficulty
+                      ? alerts.target - time.current
+                      : time.current,
+                  )
+                : "Untimed"}
+          </strong>
+          <span className="inline-flex items-center gap-1.5 text-xs text-ink-secondary">
+            <span
+              aria-hidden="true"
+              className={`h-2 w-2 rounded-full ${
+                onBreak
+                  ? "bg-status-due"
+                  : open
+                    ? "bg-status-optimal"
+                    : "bg-ink-muted"
+              }`}
+            />
+            <span>
+              {onBreak ? "Break" : open ? "Working" : "Paused"}
+              {!onBreak && mode === "Elapsed" && !hideDifficulty && " · Target " + clock(alerts.target)}
+            </span>
+          </span>
+          {!onBreak && (
+            <select
+              className="ml-auto"
+              aria-label="Activity"
+              value={s.activity}
+              onChange={(e) =>
+                send({ type: "activity", kind: e.target.value as SolveSession["activity"] })
+              }
+            >
+              {activities.map((kind) => (
+                <option key={kind}>{kind}</option>
+              ))}
+            </select>
+          )}
+        </div>
 
-      <div className="session-row rounded-control bg-canvas p-4">
-        <strong className="font-mono text-3xl tabular-nums" data-testid="problem-time">
-          {onBreak
-            ? clock(10 * minute - Math.max(0, now - open.start))
-            : timed
-              ? clock(
-                  mode === "Countdown" && !hideDifficulty
-                    ? alerts.target - time.current
-                    : time.current,
-                )
-              : "Untimed"}
-        </strong>
-        <span>
-          {onBreak ? "Break" : open ? "Working" : "Paused"}
-          {!onBreak && mode === "Elapsed" && !hideDifficulty && " · Target " + clock(alerts.target)}
-        </span>
-        {!onBreak && (
-          <select
-            className="ml-auto"
-            aria-label="Activity"
-            value={s.activity}
-            onChange={(e) =>
-              send({ type: "activity", kind: e.target.value as SolveSession["activity"] })
-            }
+        <div className="session-row pt-1">
+          <a
+            href={question.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="solve-open-leetcode"
+            onClick={() => {
+              if (!open || onBreak) send({ type: "start" });
+            }}
+            className="inline-flex items-center gap-2 rounded-control bg-accent px-4 py-2 text-xs font-medium text-canvas transition-opacity hover:opacity-90"
           >
-            {activities.map((kind) => (
-              <option key={kind}>{kind}</option>
-            ))}
-          </select>
-        )}
+            Open on LeetCode <ExternalLink size={14} />
+          </a>
+          <Button variant="secondary" onClick={toggle} aria-keyshortcuts="Space">
+            {open && !onBreak ? <Pause size={14} /> : <Play size={14} />}
+            {onBreak ? "End break" : open ? "Pause" : time.current ? "Resume timer" : "Start timer"}
+          </Button>
+          {!onBreak && (
+            <Button variant="ghost" size="sm" onClick={() => send({ type: "break" })}>
+              Take break
+            </Button>
+          )}
+        </div>
       </div>
 
       {alerts.expired && (
@@ -538,26 +587,32 @@ export function SolveWork({
           />
         </label>
       </details>
-      <div className="grid gap-2 border-t border-border pt-4 sm:grid-cols-2">
-        {ATTEMPT_OUTCOMES.map((outcome) => (
-          <Button
-            key={outcome.id}
-            variant="secondary"
-            className="h-auto min-h-10 whitespace-normal text-xs"
-            onClick={() => send({ type: "record", outcome: outcome.id })}
-          >
-            {outcome.label}
-          </Button>
-        ))}
+      <div className="space-y-3 border-t border-border pt-4">
+        <div className="grid gap-2 sm:grid-cols-2" data-testid="solve-outcomes-grid">
+          {ATTEMPT_OUTCOMES.map((outcome) => (
+            <Button
+              key={outcome.id}
+              variant="secondary"
+              className={`h-auto min-h-10 justify-start gap-2.5 whitespace-normal px-3 py-2 text-left text-xs ${outcomeAccentClass[outcome.id] ?? ""}`}
+              onClick={() => send({ type: "record", outcome: outcome.id })}
+            >
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 shrink-0 rounded-full ${outcomeDotClass[outcome.id] ?? "bg-ink-muted"}`}
+              />
+              <span>{outcome.label}</span>
+            </Button>
+          ))}
+        </div>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => send({ type: "record", outcome: "could_not_solve", gaveUp: true })}
+        >
+          Give up without viewing solution
+        </Button>
       </div>
-      <Button
-        size="sm"
-        variant="ghost"
-        onClick={() => send({ type: "record", outcome: "could_not_solve", gaveUp: true })}
-      >
-        Give up without viewing solution
-      </Button>
-      <div className="session-row">
+      <div className="session-row border-t border-border pt-3">
         <select
           aria-label="Skip destination"
           value={destination}
@@ -588,6 +643,8 @@ export function SolveView({
   const lastRecorded = session.attempts.at(-1);
   const lastState = lastRecorded ? model.learning.byQuestion.get(lastRecorded.questionId) : undefined;
   const lastQuestion = lastRecorded ? model.questions.get(lastRecorded.questionId) : undefined;
+  const currentId = session.queue[0];
+  const remainingIds = session.queue.slice(1);
 
   return (
     <>
@@ -603,18 +660,20 @@ export function SolveView({
           {companionError && <span role="alert">{companionError}</span>}
         </div>
       )}
-      <div className="mx-auto max-w-3xl space-y-3">
-        {lastRecorded && lastState && lastQuestion && (
+      <div className="mx-auto max-w-3xl space-y-3" data-testid="solve-view" data-focus-mode={focus ? "true" : "false"}>
+        {!focus && lastRecorded && lastState && lastQuestion && (
           <div
             role="status"
             data-testid="solve-mastery-feedback"
-            className="session-card text-xs space-y-1"
+            className="session-card space-y-1 text-xs"
           >
             <div className="session-row">
               <strong>{lastQuestion.title}</strong>
-              <span>{MASTERY_LABELS[lastState.masteryState]}</span>
+              <span className="rounded-control border border-border bg-canvas px-1.5 py-0.5 text-[11px]">
+                {MASTERY_LABELS[lastState.masteryState]}
+              </span>
               {lastState.dueDate && (
-                <span className="font-mono">
+                <span className="font-mono text-ink-secondary">
                   Next review {lastState.dueDate} ({lastState.intervalDays}d)
                 </span>
               )}
@@ -623,26 +682,52 @@ export function SolveView({
           </div>
         )}
         {!focus && (
-          <details className="session-card">
-            <summary>Session queue · {session.queue.length} left</summary>
-            <div className="max-h-60 overflow-auto">
-              {session.queue.map((id, i) => {
-                const concealUpcoming = i > 0 && isBlindQuestion(session, id);
-                return (
-                  <button
-                    key={id}
-                    className="session-item"
-                    aria-current={i === 0}
-                    disabled={!i || session.finish}
-                    onClick={() => model.controller.send({ type: "switch", id })}
-                  >
-                    {concealUpcoming
-                      ? `Hidden revision item #${i + 1}`
-                      : model.questions.get(id)?.title}{" "}
-                    {i === 0 && <span>Current</span>}
-                  </button>
-                );
-              })}
+          <details className="session-card" data-testid="solve-session-queue">
+            <summary className="text-xs font-medium text-ink-primary">
+              Session queue · {session.queue.length} left
+              {session.attempts.length > 0 && ` · ${session.attempts.length} recorded`}
+            </summary>
+            <div className="mt-3 max-h-60 space-y-2 overflow-auto">
+              {currentId && (
+                <div className="space-y-1">
+                  <div className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+                    Current
+                  </div>
+                  <p className="session-item" aria-current="true">
+                    {model.questions.get(currentId)?.title}
+                  </p>
+                </div>
+              )}
+              {remainingIds.length > 0 && (
+                <div className="space-y-1">
+                  <div className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+                    Remaining · {remainingIds.length}
+                  </div>
+                  {remainingIds.map((id, idx) => {
+                    const concealUpcoming = isBlindQuestion(session, id);
+                    return (
+                      <button
+                        key={id}
+                        className="session-item"
+                        aria-current={false}
+                        disabled={session.finish}
+                        onClick={() => model.controller.send({ type: "switch", id })}
+                      >
+                        <span>
+                          {concealUpcoming
+                            ? `Hidden revision item #${idx + 2}`
+                            : model.questions.get(id)?.title}
+                        </span>
+                        {!concealUpcoming && (
+                          <span className="font-mono text-xs text-ink-secondary">
+                            {model.questions.get(id)?.difficulty}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </details>
         )}
