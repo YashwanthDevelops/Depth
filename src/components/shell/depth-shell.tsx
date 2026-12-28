@@ -110,6 +110,7 @@ import {
   type CommandPaletteMode,
 } from "@/lib/shell/command-palette";
 import { isEditableTargetElement } from "@/lib/shell/practice-shortcuts";
+import { handleModalFocusTrapKeyDown } from "@/lib/shell/focus-trap";
 import {
   clearContextPanel,
   closeTopContextPanel,
@@ -285,6 +286,20 @@ export function DepthShell({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const mobileNavTriggerRef = useRef<HTMLButtonElement | null>(null);
   const mobileNavCloseRef = useRef<HTMLButtonElement | null>(null);
+  const mobileNavDrawerRef = useRef<HTMLDivElement | null>(null);
+  const mobileInspectorSheetRef = useRef<HTMLDivElement | null>(null);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mediaQuery = window.matchMedia("(max-width: 767px)");
+    const updateViewport = () => setIsMobileViewport(mediaQuery.matches);
+    updateViewport();
+    mediaQuery.addEventListener("change", updateViewport);
+    return () => mediaQuery.removeEventListener("change", updateViewport);
+  }, []);
   const [roadmapViewMode, setRoadmapViewMode] = useState<RoadmapViewMode>(DEFAULT_ROADMAP_VIEW);
   const {
     railCollapsed,
@@ -345,6 +360,23 @@ export function DepthShell({
 
   const attemptPersistence = useAttemptProgressPersistence();
   const learningPersistence = useLearningStatePersistence();
+  const [lastRevisionRefreshAt, setLastRevisionRefreshAt] = useState<string | null>(null);
+  useEffect(() => {
+    if (
+      attemptPersistence.attemptsHydrated &&
+      learningPersistence.hydrated &&
+      attemptPersistence.storageStatus !== "read-failed" &&
+      !learningPersistence.error
+    ) {
+      setLastRevisionRefreshAt(new Date().toISOString());
+    }
+  }, [
+    attemptPersistence.attemptsHydrated,
+    attemptPersistence.storageStatus,
+    attemptPersistence.attempts.length,
+    learningPersistence.hydrated,
+    learningPersistence.error,
+  ]);
   const problemsViewPersistence = useProblemsViewPersistence(curriculum.topics);
   const knowledge = useKnowledge();
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
@@ -984,8 +1016,16 @@ export function DepthShell({
   const handleCloseContextPanel = useCallback(() => {
     const { nextState, restoredFocus } = closeTopContextPanel(panelStateRef.current);
     commitPanelState(nextState);
+    if (
+      nextState.current.kind === "today" &&
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(max-width: 767px)").matches
+    ) {
+      commitRightPanelCollapsed(true);
+    }
     scheduleFocusRestoration(restoredFocus, nextState.current);
-  }, [commitPanelState, scheduleFocusRestoration]);
+  }, [commitPanelState, commitRightPanelCollapsed, scheduleFocusRestoration]);
 
   const handleClearSelection = useCallback(() => {
     cancelPendingFocusRestoration();
@@ -1262,6 +1302,7 @@ export function DepthShell({
       if (document.querySelector("dialog[open]")) return;
       if (
         mobileNavOpen &&
+        !commandPaletteOpenRef.current &&
         event.key === "Escape" &&
         !event.ctrlKey &&
         !event.metaKey &&
@@ -1380,6 +1421,12 @@ export function DepthShell({
     }
   };
   const recoveryAction = storageNotice?.action ?? null;
+
+  const isMobileInspectorOpen =
+    isMobileViewport &&
+    !focusMode.active &&
+    !rightPanelCollapsed &&
+    Boolean(selectedSubtopicDrawer || selectedTopic);
 
   if (activeMockSession) {
     return (
@@ -1726,7 +1773,12 @@ export function DepthShell({
           </nav>
         </aside>
 
-        <main className={cn("relative min-w-0 flex-1", !rightPanelCollapsed && "max-md:hidden")}>
+        <main
+          className={cn(
+            "relative min-w-0 flex-1",
+            !rightPanelCollapsed && !isMobileInspectorOpen && "max-md:hidden",
+          )}
+        >
           <motion.div
             key={activeView}
             data-testid="workspace-content-transition"
@@ -1949,16 +2001,50 @@ export function DepthShell({
               settings={effectiveLearningSettings}
               attempts={canonicalAttempts}
               isLoading={!attemptPersistence.attemptsHydrated || !learningPersistence.hydrated}
+              loadFailed={
+                attemptPersistence.storageStatus === "read-failed" ||
+                (Boolean(learningPersistence.error) &&
+                  learningPersistence.error!.toLowerCase().includes("load"))
+              }
+              saveFailed={
+                attemptPersistence.storageStatus === "write-failed" ||
+                (Boolean(learningPersistence.error) &&
+                  learningPersistence.error!.toLowerCase().includes("save"))
+              }
+              isOffline={!offlineStatus.online}
+              hasSavedCopy={
+                attemptPersistence.attemptsHydrated &&
+                attemptPersistence.storageStatus !== "read-failed"
+              }
+              lastRefreshedAt={lastRevisionRefreshAt}
               error={
                 learningPersistence.error ??
-                (attemptPersistence.storageStatus === "write-failed"
-                  ? "Some attempt edits or deletions are unsaved. Retry to persist."
-                  : null)
+                (attemptPersistence.storageStatus === "read-failed"
+                  ? "Could not load your saved attempt history."
+                  : attemptPersistence.storageStatus === "write-failed"
+                    ? "Some attempt edits or deletions are unsaved. Retry to persist."
+                    : null)
               }
               onRetry={() => {
                 if (learningPersistence.error) learningPersistence.retry();
+                if (attemptPersistence.storageStatus === "read-failed") {
+                  attemptPersistence.retryLoad();
+                }
                 if (attemptPersistence.storageStatus === "write-failed") {
                   attemptPersistence.retryAllFailed();
+                }
+              }}
+              onReconnect={() => {
+                attemptPersistence.retryLoad();
+                learningPersistence.retry();
+                if (typeof navigator !== "undefined" && navigator.onLine) {
+                  setLastRevisionRefreshAt(new Date().toISOString());
+                }
+              }}
+              onReturnToToday={() => {
+                setActiveView("roadmap");
+                if (rightPanelCollapsed) {
+                  setRightPanelCollapsed(false);
                 }
               }}
               onSaveSettings={learningPersistence.saveSettings}
@@ -2106,7 +2192,7 @@ export function DepthShell({
             onPointerCancel={handleRightPanelResizePointerEnd}
             onKeyDown={handleRightPanelResizeKeyDown}
             onDoubleClick={handleRightPanelResizeDoubleClick}
-            className="group relative z-30 -ml-1 flex w-2 shrink-0 cursor-col-resize touch-none select-none items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ink-primary"
+            className="group relative z-30 -ml-1 hidden w-2 shrink-0 cursor-col-resize touch-none select-none items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ink-primary md:flex"
           >
             <span
               aria-hidden="true"
@@ -2130,7 +2216,8 @@ export function DepthShell({
           style={{ width: rightPanelCollapsed ? 56 : rightPanelWidth }}
           className={cn(
             "shrink-0 overflow-hidden border-l border-border bg-sidebar",
-            !rightPanelCollapsed && "max-md:w-full! max-md:border-l-0",
+            !rightPanelCollapsed && !isMobileInspectorOpen && "max-md:w-full! max-md:border-l-0",
+            isMobileInspectorOpen && "max-md:hidden",
             !isResizingRightPanel &&
               "transition-[width] duration-200 ease-out motion-reduce:transition-none",
           )}
@@ -2184,7 +2271,7 @@ export function DepthShell({
                 </button>
               </div>
             </div>
-          ) : (
+          ) : isMobileInspectorOpen ? null : (
             <motion.div
               key={selectedSubtopicDrawer || selectedTopic ? "inspector" : "today"}
               data-motion-effective={prefersReducedMotion ? "reduced" : "full"}
@@ -2296,6 +2383,97 @@ export function DepthShell({
         </aside>
       </div>
 
+      {isMobileInspectorOpen && (
+        <div
+          data-testid="mobile-inspector-backdrop"
+          className="fixed inset-0 z-40 flex items-end bg-canvas/70 backdrop-blur-[2px] md:hidden"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              handleCloseContextPanel();
+            }
+          }}
+        >
+          <motion.div
+            ref={mobileInspectorSheetRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={
+              selectedSubtopicDrawer
+                ? `${selectedSubtopicDrawer.subtopic.title} question drawer`
+                : selectedTopic
+                  ? `${selectedTopic.title} curriculum details`
+                  : "Record inspector"
+            }
+            data-testid="mobile-inspector-sheet"
+            data-motion-effective={prefersReducedMotion ? "reduced" : "full"}
+            initial={{ opacity: prefersReducedMotion ? 1 : 0, y: prefersReducedMotion ? 0 : 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={panelTransition}
+            onKeyDown={(event) =>
+              handleModalFocusTrapKeyDown(event, mobileInspectorSheetRef.current)
+            }
+            className="flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl border-t border-border bg-sidebar shadow-[0_-16px_40px_rgba(0,0,0,0.5)]"
+          >
+            <div className="flex shrink-0 justify-center pt-2 pb-1" aria-hidden="true">
+              <span className="h-1 w-10 rounded-full bg-border" />
+            </div>
+            <div className="min-h-0 flex-1 overflow-hidden">
+              {selectedSubtopicDrawer ? (
+                <SubtopicQuestionDrawer
+                  drawerData={selectedSubtopicDrawer}
+                  topicById={topicById}
+                  subtopicProgress={
+                    curriculumProgress.bySubtopic.get(
+                      selectedSubtopicDrawer.subtopic.id,
+                    ) ??
+                    createEmptyProgressCounts(
+                      selectedSubtopicDrawer.subtopic.questions.length,
+                      selectedSubtopicDrawer.priorReviewCount,
+                    )
+                  }
+                  questionProgressById={curriculumProgress.byQuestion}
+                  feedbackByQuestion={attemptPersistence.feedbackByQuestion}
+                  activeQuestionId={selectedQuestionId}
+                  activeQuestionSource={selectedQuestionSource}
+                  activeQuestionRequestId={questionFocusRequestId}
+                  nextTodayItem={todayQueue.next}
+                  isCommandPaletteOpen={commandPalette.open}
+                  isFocusModeActive={focusMode.active}
+                  returnLabel={subtopicReturnLabel}
+                  onPractice={practice}
+                  onOpenDetail={(qId) => {
+                    setDetailReturnView(activeView);
+                    setDetailQuestionId(qId);
+                    setActiveView("problem-detail");
+                  }}
+                  onRecordAttempt={(question, outcome) => {
+                    if (active?.queue[0] === question.id) controller.send({ type: "record", outcome });
+                    else attemptPersistence.recordAttempt(question, outcome);
+                  }}
+                  onRetryAttempt={attemptPersistence.retryAttempt}
+                  onUndoAttempt={attemptPersistence.undoAttempt}
+                  onAdvanceToTodayItem={handleAdvanceToTodayItem}
+                  onCollapsePanel={() => commitRightPanelCollapsed(true)}
+                  onClose={handleCloseContextPanel}
+                />
+              ) : selectedTopic ? (
+                <TopicDetailPanel
+                  topic={selectedTopic}
+                  prerequisiteTopics={selectedPrerequisiteTopics}
+                  topicById={topicById}
+                  progress={curriculumProgress}
+                  pendingFocusTarget={pendingTopicPanelFocusTarget}
+                  onFocusTargetRestored={handleFocusSubtopicTriggerRestored}
+                  onSelectSubtopic={handleSelectSubtopic}
+                  onCollapsePanel={() => commitRightPanelCollapsed(true)}
+                  onClose={handleCloseContextPanel}
+                />
+              ) : null}
+            </div>
+          </motion.div>
+        </div>
+      )}
+
       {mobileNavOpen && (
         <div
           className="fixed inset-0 z-50 flex bg-canvas/75 backdrop-blur-[2px] md:hidden"
@@ -2306,11 +2484,15 @@ export function DepthShell({
           }}
         >
           <div
+            ref={mobileNavDrawerRef}
             id="mobile-nav-drawer"
             role="dialog"
             aria-modal="true"
             aria-label="Navigation menu"
             data-testid="mobile-nav-drawer"
+            onKeyDown={(event) =>
+              handleModalFocusTrapKeyDown(event, mobileNavDrawerRef.current)
+            }
             className="flex h-full w-72 max-w-[85vw] flex-col border-r border-border bg-sidebar p-3 shadow-xl"
           >
             <div className="mb-3 flex items-center justify-between border-b border-border pb-2">
