@@ -170,14 +170,23 @@ export function PracticeCurriculumView({
   );
 
   const { filteredTopics, filteredProgress } = useMemo(() => {
-    if (!hasActiveProblemsFilters(filters)) {
+    if (
+      !hasActiveProblemsFilters(filters) &&
+      sort.field === "sequence" &&
+      sort.direction === "asc"
+    ) {
       return {
         filteredTopics: curriculum.topics,
         filteredProgress: progress,
       };
     }
 
-    const matchingIds = new Set(filteredQuestions.map((q) => q.id));
+    const grouped = new Map<string, PracticeQuestion[]>();
+    for (const question of filteredQuestions) {
+      const group = grouped.get(question.subtopicId);
+      if (group) group.push(question);
+      else grouped.set(question.subtopicId, [question]);
+    }
     const byTopic = new Map<string, ProgressCounts>();
     const bySubtopic = new Map<string, ProgressCounts>();
     let overallTotal = 0;
@@ -195,9 +204,7 @@ export function PracticeCurriculumView({
       const matchingSubtopics: SubtopicDetail[] = [];
 
       for (const subtopic of topic.subtopics) {
-        const matchingQuestions = subtopic.questions.filter((q) =>
-          matchingIds.has(q.id),
-        );
+        const matchingQuestions = grouped.get(subtopic.id) ?? [];
         if (matchingQuestions.length === 0) {
           continue;
         }
@@ -276,7 +283,7 @@ export function PracticeCurriculumView({
         byQuestion: progress.byQuestion,
       },
     };
-  }, [curriculum.topics, filteredQuestions, filters, progress]);
+  }, [curriculum.topics, filteredQuestions, filters, progress, sort]);
 
   const activeChips = useMemo(
     () => deriveActiveFilterChips(filters, topicById, subtopicById),
@@ -455,40 +462,71 @@ export function PracticeCurriculumView({
         </div>
 
         <div className="mt-3 flex flex-col gap-2.5">
-          <div className="relative">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-secondary"
-            />
-            <input
-              type="search"
-              aria-label="Search problems"
-              data-testid="problems-search-input"
-              value={filters.query ?? ""}
-              onChange={(event) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  query: event.target.value,
-                }))
-              }
-              placeholder="Title, LC number, #sequence or topic"
-              className="h-8 min-w-0 w-full rounded-control border border-border bg-surface pl-8 pr-8 text-xs text-ink-primary placeholder:text-ink-secondary/75 transition-colors duration-[110ms] ease-out hover:border-[#364152] focus:border-ink-primary/50 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary motion-reduce:transition-none"
-            />
-            {(filters.query?.length ?? 0) > 0 && (
-              <button
-                type="button"
-                data-testid="problems-search-clear"
-                aria-label="Clear search"
-                onClick={() =>
+          <div className="flex gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-secondary"
+              />
+              <input
+                type="search"
+                aria-label="Search problems"
+                data-testid="problems-search-input"
+                value={filters.query ?? ""}
+                onChange={(event) =>
                   setFilters((prev) => ({
                     ...prev,
-                    query: "",
+                    query: event.target.value,
                   }))
                 }
-                className="absolute right-1.5 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-control text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
-              >
-                <X className="h-3 w-3" aria-hidden="true" />
-              </button>
+                placeholder="Title, LC number, #sequence or topic"
+                className="h-8 min-w-0 w-full rounded-control border border-border bg-surface pl-8 pr-8 text-xs text-ink-primary placeholder:text-ink-secondary/75 transition-colors duration-[110ms] ease-out hover:border-[#364152] focus:border-ink-primary/50 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary motion-reduce:transition-none"
+              />
+              {(filters.query?.length ?? 0) > 0 && (
+                <button
+                  type="button"
+                  data-testid="problems-search-clear"
+                  aria-label="Clear search"
+                  onClick={() =>
+                    setFilters((prev) => ({
+                      ...prev,
+                      query: "",
+                    }))
+                  }
+                  className="absolute right-1.5 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-control text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            {browseMode === "topics" && (
+              <div className="flex shrink-0 items-center gap-1.5">
+                <select
+                  className={cn(SELECT_CLASS, "w-32 sm:w-36")}
+                  aria-label="Sort within subtopics"
+                  value={sort.field === "topic" ? "sequence" : sort.field}
+                  onChange={(event) =>
+                    handleSortChange(event.target.value as ProblemsSortField)
+                  }
+                >
+                  <option value="sequence">Sequence</option>
+                  <option value="title">Title</option>
+                  <option value="difficulty">Difficulty</option>
+                  <option value="status">Status</option>
+                </select>
+                <button
+                  type="button"
+                  data-testid="problems-grouped-sort-direction"
+                  className="h-8 w-8 shrink-0 cursor-pointer rounded-control border border-border bg-surface font-mono text-xs text-ink-primary transition-colors duration-[110ms] hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary motion-reduce:transition-none"
+                  aria-label={sort.direction === "asc" ? "Sort descending" : "Sort ascending"}
+                  onClick={() =>
+                    handleSortChange(sort.field === "topic" ? "sequence" : sort.field)
+                  }
+                >
+                  {sort.direction === "asc" ? "\u2191" : "\u2193"}
+                </button>
+              </div>
             )}
           </div>
 

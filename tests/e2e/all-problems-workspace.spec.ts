@@ -233,7 +233,7 @@ test("grouped search recovers and returns keyboard focus across the full list", 
   await expect(page.getByTestId("problems-match-count")).toContainText("Showing 1 of 288");
   await search.fill("no-such-practice-problem");
   await page.getByTestId("empty-remove-chip-query").click();
-  const triggers = page.locator('[data-testid^="topic-question-row-"] button').filter({ hasText: /./ });
+  const triggers = page.locator("[data-problems-row-trigger]");
   await rows.press("End");
   await expect(triggers.last()).toBeFocused();
   await page.keyboard.press("ArrowUp");
@@ -255,7 +255,13 @@ test("grouped results fit desktop and mobile with filters visible", async ({ pag
   await expect(list.getByTestId("topic-question-row-lc-485")).toBeVisible();
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    if (width === 390) {
+      await page.getByTestId("mobile-nav-trigger").click();
+      await page.getByTestId("mobile-nav-drawer").getByRole("button", { name: "All Problems" }).click();
+      await page.getByRole("tab", { name: "By topic" }).click();
+    }
     await expect(page.getByTestId("problems-search-input")).toBeInViewport();
+    await expect(page.getByTestId("filter-previous-experience")).toBeInViewport();
     await expect(list.getByTestId("topic-question-row-lc-485")).toBeInViewport();
     expect(await list.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({
@@ -265,4 +271,45 @@ test("grouped results fit desktop and mobile with filters visible", async ({ pag
       maskColor: "#78869a",
     });
   }
+});
+
+test("sorts within subtopics before and after search and persists grouped sort and query", async ({ page }) => {
+  await openAllProblemsWorkspace(page);
+  await page.getByRole("tab", { name: "By topic" }).click();
+  const group = page.getByTestId("curriculum-subtopic-topic-1-running-state");
+  const titles = group.locator("[data-problems-row-trigger]");
+  const sort = page.getByLabel("Sort within subtopics");
+  const directionButton = page.getByTestId("problems-grouped-sort-direction");
+
+  await expect(directionButton).toHaveText("\u2191");
+  await sort.selectOption("title");
+  const sorted = await titles.allTextContents();
+  expect(sorted.length).toBeGreaterThan(1);
+  expect(sorted).toEqual([...sorted].sort((a, b) => a.localeCompare(b)));
+
+  const search = page.getByRole("searchbox", { name: "Search problems" });
+  await search.fill("Running state");
+  await directionButton.click();
+  await expect(directionButton).toHaveAttribute("aria-label", "Sort ascending");
+  await expect(directionButton).toHaveText("\u2193");
+  await expect(titles).toHaveText([...sorted].reverse());
+
+  await page.reload();
+  await page
+    .getByRole("navigation", { name: "Primary navigation" })
+    .getByRole("button", { name: "All Problems" })
+    .click();
+  await expect(page.getByTestId("practice-curriculum-view")).toHaveAttribute(
+    "data-problems-hydrated",
+    "true",
+  );
+  await page.getByRole("tab", { name: "By topic" }).click();
+  await expect(page.getByTestId("problems-search-input")).toHaveValue("Running state");
+  await expect(page.getByLabel("Sort within subtopics")).toHaveValue("title");
+  await expect(page.getByTestId("problems-grouped-sort-direction")).toHaveText("\u2193");
+  await expect(
+    page
+      .getByTestId("curriculum-subtopic-topic-1-running-state")
+      .locator("[data-problems-row-trigger]"),
+  ).toHaveText([...sorted].reverse());
 });

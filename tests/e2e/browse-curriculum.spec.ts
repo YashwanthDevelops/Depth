@@ -126,7 +126,7 @@ test.describe("Complete practice curriculum browsing", () => {
     await expect(dpCard).toContainText("42 problems · 7 subtopics");
 
     // Clicking a topic opens its detail panel with readable prerequisites and item 101 cue
-    await stringsCard.getByRole("button", { name: "Strings" }).click();
+    await stringsCard.getByRole("button", { name: "Strings", exact: true }).click();
     const detailPanel = page.getByTestId("topic-detail-panel");
     await expect(detailPanel).toBeVisible();
     await expect(detailPanel).toContainText("Topic 02");
