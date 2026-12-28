@@ -45,7 +45,12 @@ import {
   deriveMockReviewState,
   type MockReviewItem,
 } from "@/lib/mocks/mock-assessment";
+import {
+  deriveWorkspaceQueueState,
+  formatQueueCount,
+} from "@/lib/learning/workspace-queue-state";
 import { isValidTimeZone } from "@/lib/learning/study-day";
+import { RevisionQueueSkeleton } from "@/components/shell/skeletons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -75,8 +80,15 @@ export interface RevisionWorkspaceProps {
   settings: LearningSettings;
   attempts: readonly AttemptRecord[];
   isLoading: boolean;
+  loadFailed?: boolean;
+  saveFailed?: boolean;
+  isOffline?: boolean;
+  hasSavedCopy?: boolean;
+  lastRefreshedAt?: string | null;
   error: string | null;
   onRetry: () => void;
+  onReconnect?: () => void;
+  onReturnToToday?: () => void;
   onSaveSettings: (next: LearningSettings) => void;
   onSaveOverride: (override: QuestionOverride) => void;
   onClearOverride: (questionId: string) => void;
@@ -99,8 +111,15 @@ export function RevisionWorkspace({
   settings,
   attempts,
   isLoading,
+  loadFailed = false,
+  saveFailed = false,
+  isOffline = false,
+  hasSavedCopy = !isLoading && !loadFailed,
+  lastRefreshedAt = null,
   error,
   onRetry,
+  onReconnect,
+  onReturnToToday,
   onSaveSettings,
   onSaveOverride,
   onClearOverride,
@@ -201,9 +220,72 @@ export function RevisionWorkspace({
   const activeQueueIds =
     selectedIds.length > 0 ? selectedIds : workspace.items.map((item) => item.question.id);
 
+  const activeAttemptsCount = useMemo(
+    () => attempts.filter((a) => !a.deletedAt).length,
+    [attempts],
+  );
+
+  const hasActiveFilters =
+    topicId !== "all" ||
+    difficulty !== "all" ||
+    masteryFilter !== "all" ||
+    search.trim().length > 0;
+
+  const queueState = useMemo(
+    () =>
+      deriveWorkspaceQueueState({
+        isLoading,
+        loadFailed,
+        saveFailed,
+        isOffline,
+        hasSavedCopy,
+        lastRefreshedAt,
+        visibleCount: workspace.items.length,
+        totalAttempts: activeAttemptsCount,
+        totalScheduled:
+          workspace.counts.overdue +
+          workspace.counts.due +
+          workspace.counts.upcoming,
+        hasActiveFilters,
+      }),
+    [
+      isLoading,
+      loadFailed,
+      saveFailed,
+      isOffline,
+      hasSavedCopy,
+      lastRefreshedAt,
+      workspace.items.length,
+      activeAttemptsCount,
+      workspace.counts.all,
+      hasActiveFilters,
+    ],
+  );
+
+  const nextScheduledDueDate = useMemo(() => {
+    let earliest: string | null = null;
+    for (const item of learning.byQuestion.values()) {
+      if (item.dueDate && item.dueDate > learning.todayKey) {
+        if (!earliest || item.dueDate < earliest) {
+          earliest = item.dueDate;
+        }
+      }
+    }
+    return earliest;
+  }, [learning.byQuestion, learning.todayKey]);
+
+  const clearFilters = () => {
+    setTopicId("all");
+    setDifficulty("all");
+    setMasteryFilter("all");
+    setSearch("");
+  };
+
   return (
     <section
       data-testid="revision-workspace"
+      data-queue-state={queueState.kind}
+      data-counts-known={String(queueState.countsKnown)}
       aria-label="Revision workspace"
       className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-canvas"
     >
@@ -222,10 +304,16 @@ export function RevisionWorkspace({
                 {String(settings.studyDay.boundaryMinute).padStart(2, "0")}
               </span>
             </div>
-            <p className="mt-1 text-xs text-ink-secondary">
-              Coverage {progress.overall.coveredCount}/{progress.overall.totalCount} · Independent{" "}
-              {progress.overall.independentCount} · Mastered {learning.overall.masteredCount} ·
-              Weakened {learning.overall.weakenedCount} · Due {learning.overall.dueCount}
+            <p
+              data-testid="revision-summary-counts"
+              className="mt-1 text-xs text-ink-secondary"
+            >
+              Coverage {formatQueueCount(progress.overall.coveredCount, queueState.kind)}/
+              {progress.overall.totalCount} · Independent{" "}
+              {formatQueueCount(progress.overall.independentCount, queueState.kind)} · Mastered{" "}
+              {formatQueueCount(learning.overall.masteredCount, queueState.kind)} · Weakened{" "}
+              {formatQueueCount(learning.overall.weakenedCount, queueState.kind)} · Due{" "}
+              {formatQueueCount(learning.overall.dueCount, queueState.kind)}
             </p>
           </div>
 
@@ -233,7 +321,7 @@ export function RevisionWorkspace({
             <Button
               size="sm"
               data-testid="revision-start-blind"
-              disabled={activeQueueIds.length === 0}
+              disabled={!queueState.countsKnown || activeQueueIds.length === 0}
               onClick={() =>
                 onStartRevisionSession(activeQueueIds, {
                   blind: true,
@@ -243,16 +331,18 @@ export function RevisionWorkspace({
             >
               <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
-                {selectedIds.length > 0
-                  ? `Blind custom (${selectedIds.length})`
-                  : `Blind revision (${activeQueueIds.length})`}
+                {!queueState.countsKnown
+                  ? "Blind revision"
+                  : selectedIds.length > 0
+                    ? `Blind custom (${selectedIds.length})`
+                    : `Blind revision (${activeQueueIds.length})`}
               </span>
             </Button>
             <Button
               size="sm"
               variant="secondary"
               data-testid="revision-start-guided"
-              disabled={activeQueueIds.length === 0}
+              disabled={!queueState.countsKnown || activeQueueIds.length === 0}
               onClick={() =>
                 onStartRevisionSession(activeQueueIds, {
                   blind: false,
@@ -276,7 +366,55 @@ export function RevisionWorkspace({
           </div>
         </div>
 
-        {error && (
+        {queueState.showStaleBanner && (
+          <div
+            data-testid="revision-stale-banner"
+            className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-control border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-ink-primary"
+          >
+            <div>
+              <strong className="font-semibold">Viewing a saved copy</strong>
+              <span className="ml-2 text-ink-secondary">
+                {queueState.lastRefreshedLabel
+                  ? `Last updated at ${queueState.lastRefreshedLabel}. `
+                  : ""}
+                Due counts may have changed while offline.
+              </span>
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              data-testid="revision-reconnect"
+              onClick={onReconnect ?? onRetry}
+            >
+              Reconnect
+            </Button>
+          </div>
+        )}
+
+        {queueState.showSaveFailedBanner && (
+          <div
+            role="alert"
+            data-testid="revision-failed-save"
+            className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-control border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-ink-primary"
+          >
+            <div>
+              <strong className="font-semibold">Couldn&apos;t save your latest changes</strong>
+              <span className="ml-2 text-ink-secondary">
+                {error ?? "Your updates are kept in this session. Retry to persist."}
+              </span>
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              data-testid="revision-retry-save"
+              onClick={onRetry}
+            >
+              Retry save
+            </Button>
+          </div>
+        )}
+
+        {error && !queueState.showSaveFailedBanner && queueState.kind !== "failed-no-cache" && (
           <div
             role="alert"
             className="mt-3 flex items-center justify-between gap-2 rounded-control border border-border bg-surface px-3 py-2 text-xs text-ink-primary"
@@ -517,7 +655,7 @@ export function RevisionWorkspace({
                 >
                   <span>{tab.label}</span>
                   <span className="font-mono text-[11px] opacity-80">
-                    {workspace.counts[tab.id]}
+                    {formatQueueCount(workspace.counts[tab.id], queueState.kind)}
                   </span>
                 </button>
               );
@@ -527,7 +665,7 @@ export function RevisionWorkspace({
           <div className="flex items-center gap-3 font-mono text-xs text-ink-secondary">
             <span className="inline-flex items-center gap-1">
               <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
-              Est. {workspace.totalEstimatedMinutes} min
+              Est. {formatQueueCount(workspace.totalEstimatedMinutes, queueState.kind)} min
             </span>
             {selectedIds.length > 0 && (
               <button
@@ -833,23 +971,105 @@ export function RevisionWorkspace({
         )}
 
         {/* Main Revision List */}
-        {isLoading ? (
-          <p role="status" className="text-xs text-ink-secondary">
-            Loading revision schedule…
-          </p>
-        ) : workspace.items.length === 0 ? (
+        {queueState.kind === "loading" ? (
+          <RevisionQueueSkeleton />
+        ) : queueState.kind === "failed-no-cache" ? (
           <div
-            data-testid="revision-empty-state"
-            className="rounded-card border border-border bg-surface p-6 text-center space-y-2"
+            role="alert"
+            data-testid="revision-failed-no-cache"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-red-500/40 bg-red-500/10 p-4 text-xs text-ink-primary"
           >
-            <CalendarClock className="mx-auto h-5 w-5 text-ink-secondary" aria-hidden="true" />
-            <p className="text-sm font-medium text-ink-primary">
-              No items in {VIEW_TABS.find((t) => t.id === view)?.label}
-            </p>
-            <p className="text-xs text-ink-secondary">
-              Switch to All or Upcoming, or record a practice attempt to schedule reviews.
-            </p>
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-ink-primary">
+                Couldn&apos;t load your reviews
+              </p>
+              <p className="text-ink-secondary">
+                We can&apos;t confirm what&apos;s due without a saved copy. Your schedule hasn&apos;t changed.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              data-testid="revision-retry-load"
+              onClick={onRetry}
+            >
+              Retry
+            </Button>
           </div>
+        ) : workspace.items.length === 0 ? (
+          queueState.emptyKind === "filtered-empty" ? (
+            <div
+              data-testid="revision-empty-filtered"
+              className="rounded-card border border-border bg-surface p-6 text-center space-y-2.5"
+            >
+              <SlidersHorizontal className="mx-auto h-5 w-5 text-ink-secondary" aria-hidden="true" />
+              <p className="text-sm font-medium text-ink-primary">
+                No reviews match these filters
+              </p>
+              <p className="text-xs text-ink-secondary">
+                Try clearing your search or filter selections to see scheduled reviews.
+              </p>
+              <div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  data-testid="revision-clear-filters"
+                  onClick={clearFilters}
+                >
+                  Clear filters
+                </Button>
+              </div>
+            </div>
+          ) : queueState.emptyKind === "first-use" ? (
+            <div
+              data-testid="revision-empty-first-use"
+              className="rounded-card border border-border bg-surface p-6 text-center space-y-2.5"
+            >
+              <CalendarClock className="mx-auto h-5 w-5 text-ink-secondary" aria-hidden="true" />
+              <p className="text-sm font-medium text-ink-primary">
+                No reviews scheduled yet
+              </p>
+              <p className="text-xs text-ink-secondary">
+                Record your first practice attempt to start building your spaced-repetition queue.
+              </p>
+              {onReturnToToday && (
+                <div>
+                  <Button
+                    size="sm"
+                    data-testid="revision-return-today"
+                    onClick={onReturnToToday}
+                  >
+                    Go to Today
+                  </Button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div
+              data-testid="revision-empty-caught-up"
+              className="rounded-card border border-border bg-surface p-6 text-center space-y-2.5"
+            >
+              <Check className="mx-auto h-5 w-5 text-emerald-400" aria-hidden="true" />
+              <p className="text-sm font-medium text-ink-primary">All caught up</p>
+              <p className="text-xs text-ink-secondary">
+                No reviews are due in {VIEW_TABS.find((t) => t.id === view)?.label}.
+                {nextScheduledDueDate
+                  ? ` Your next review is scheduled for ${nextScheduledDueDate}.`
+                  : " Switch to Upcoming or All to inspect your schedule."}
+              </p>
+              {onReturnToToday && (
+                <div>
+                  <Button
+                    size="sm"
+                    data-testid="revision-return-today"
+                    onClick={onReturnToToday}
+                  >
+                    Return to Today
+                  </Button>
+                </div>
+              )}
+            </div>
+          )
         ) : (
           <div className="space-y-1.5" data-testid="revision-list">
             {workspace.items.map(({ question, state, estimatedMinutes, agingBoost }) => {

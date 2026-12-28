@@ -170,6 +170,43 @@ export function ProblemsTableSkeleton({
   );
 }
 
+export function RevisionQueueSkeleton({
+  announce = true,
+}: {
+  announce?: boolean;
+}) {
+  return (
+    <div
+      {...getLiveRegionProps(announce, "Loading revision queue")}
+      data-testid="revision-loading-skeleton"
+      className="overflow-hidden rounded-card border border-border bg-surface"
+    >
+      <div className="flex h-9 items-center justify-between border-b border-border bg-sidebar px-3.5 text-xs text-ink-secondary">
+        <span>Loading reviews…</span>
+        <SkeletonBlock className="h-3 w-16" />
+      </div>
+      <div className="divide-y divide-border/70">
+        {[24, 32, 28, 36, 26, 30, 22].map((widthPct, index) => (
+          <div
+            key={index}
+            className="flex h-11 items-center justify-between gap-4 px-3.5"
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <SkeletonBlock className="h-3.5 w-3.5 shrink-0" />
+              <div
+                aria-hidden="true"
+                style={{ width: `${widthPct}%` }}
+                className="h-3.5 animate-pulse rounded-control bg-surface-elevated motion-reduce:animate-none"
+              />
+            </div>
+            <SkeletonBlock className="h-3.5 w-16 shrink-0" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function DesktopShellSkeleton() {
   return (
     <div
