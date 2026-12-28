@@ -1,11 +1,11 @@
 "use client";
 
+import { buildTopicMatrixModel, sortTopicMatrixRows, type TopicMatrixSortKey } from "@/lib/analytics/topic-matrix";
 import { WeeklyReport, type WeeklyProps } from "./weekly-report";
 import { useMemo, useState } from "react";
 import {
   AlertCircle,
   BarChart3,
-  CheckCircle2,
   Clock,
   HelpCircle,
   RotateCcw,
@@ -443,6 +443,9 @@ export function AnalyticsWorkspace({
     ],
   );
 
+  const [sort, setSort] = useState<TopicMatrixSortKey>("curriculum");
+  const matrix = useMemo(() => buildTopicMatrixModel(snapshot), [snapshot]);
+  const rows = sortTopicMatrixRows(matrix.rows, sort);
   if (isLoading) {
     return (
       <div
@@ -568,79 +571,29 @@ export function AnalyticsWorkspace({
           aria-label="Progress summary"
           className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
         >
-          <div
-            data-testid="analytics-kpi-coverage"
-            className="space-y-2 rounded-card border border-border bg-surface p-3.5"
-          >
-            <div className="flex items-center justify-between text-xs text-ink-secondary">
-              <span>Unique coverage</span>
-              <CheckCircle2 className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
-            </div>
-            <div className="flex items-baseline gap-2 font-mono">
-              <span className="text-2xl font-semibold text-ink-primary">
-                {formatPct(snapshot.overall.coveragePct)}
+          {matrix.overview.map((metric) => (
+            <button
+              key={metric.id}
+              type="button"
+              data-testid={`analytics-kpi-${metric.id}`}
+              aria-pressed={sort === metric.id}
+              onClick={() => setSort(sort === metric.id ? "curriculum" : metric.id)}
+              className="flex flex-col gap-2 rounded-card border border-border bg-surface p-3.5 text-left hover:bg-surface-elevated aria-pressed:border-ink-primary"
+            >
+              <span className="flex w-full justify-between text-xs text-ink-secondary">
+                {metric.label}
+                <span>{sort === metric.id ? "Ranked ↓" : "Rank topics"}</span>
               </span>
-              <span className="text-xs text-ink-muted">
-                {snapshot.overall.coveredCount}/{snapshot.overall.activeCount}
+              <span className="flex flex-wrap items-baseline gap-2 font-mono">
+                <strong className="text-2xl text-ink-primary">{formatPct(metric.percent)}</strong>
+                <span className="text-xs text-ink-secondary">{metric.numerator}/{metric.denominator} active questions</span>
               </span>
-            </div>
-            <ProgressMeter label="Unique coverage" valuePct={snapshot.overall.coveragePct} />
-            <p className="text-[11px] text-ink-muted">
-              Active questions attempted at least once in scope.
-            </p>
-          </div>
-
-          <div
-            data-testid="analytics-kpi-independent"
-            className="space-y-2 rounded-card border border-border bg-surface p-3.5"
-          >
-            <div className="flex items-center justify-between text-xs text-ink-secondary">
-              <span>Ever independent</span>
-              <CheckCircle2 className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
-            </div>
-            <div className="flex items-baseline gap-2 font-mono">
-              <span className="text-2xl font-semibold text-ink-primary">
-                {formatPct(snapshot.overall.independentPct)}
-              </span>
-              <span className="text-xs text-ink-muted">
-                {snapshot.overall.everIndependentCount}/{snapshot.overall.activeCount}
-              </span>
-            </div>
-            <ProgressMeter
-              label="Ever independent"
-              valuePct={snapshot.overall.independentPct}
-            />
-            <p className="text-[11px] text-ink-muted">
-              Full solves completed unaided at least once.
-            </p>
-          </div>
-
-          <div
-            data-testid="analytics-kpi-mastery"
-            className="space-y-2 rounded-card border border-border bg-surface p-3.5"
-          >
-            <div className="flex items-center justify-between text-xs text-ink-secondary">
-              <span>Current mastery</span>
-              <CheckCircle2 className="h-3.5 w-3.5 text-status-success" aria-hidden="true" />
-            </div>
-            <div className="flex items-baseline gap-2 font-mono">
-              <span className="text-2xl font-semibold text-status-success">
-                {formatPct(snapshot.overall.masteryPct)}
-              </span>
-              <span className="text-xs text-ink-muted">
-                {snapshot.overall.masteredCount}/{snapshot.overall.activeCount}
-              </span>
-            </div>
-            <ProgressMeter
-              label="Current mastery"
-              valuePct={snapshot.overall.masteryPct}
-              tone="success"
-            />
-            <p className="font-mono text-[11px] text-ink-muted">
-              {snapshot.overall.dueCount} due · {snapshot.overall.weakenedCount} weakened
-            </p>
-          </div>
-
+              <span className="text-xs text-ink-muted">{metric.description}</span>
+              {metric.id === "mastery" && (
+                <span className="text-xs text-ink-muted">{snapshot.overall.dueCount} due · {snapshot.overall.weakenedCount} weakened</span>
+              )}
+            </button>
+          ))}
           <div
             data-testid="analytics-kpi-retention"
             className="space-y-2 rounded-card border border-border bg-surface p-3.5"
@@ -668,6 +621,179 @@ export function AnalyticsWorkspace({
                 : `${snapshot.retention.lapsedCount} lapsed · ${snapshot.retention.nonFullSolveCount} recall/other excluded`}
             </p>
           </div>
+        </section>
+
+        {/* Topic Progress Table */}
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold text-ink-primary">Topic progress</h2>
+            <span className="text-[11px] text-ink-muted">
+              {snapshot.drillDown.topicTitle} scope · {snapshot.overall.activeCount} active
+              questions. Matrix shows {matrix.topicCount} topics ({matrix.totalActiveQuestions}{" "}
+              active total). Select a topic to filter.
+            </span>
+          </div>
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Compare topics"
+            className="max-h-[58vh] overflow-auto rounded-card border border-border bg-surface"
+          >
+            <table
+              aria-label="Topic progress"
+              className="w-full min-w-[760px] table-fixed border-collapse text-left text-xs"
+            >
+              <thead>
+                <tr className="border-b border-border font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                  <th
+                    scope="col"
+                    aria-sort={sort === "curriculum" ? "ascending" : undefined}
+                    className="sticky left-0 top-0 z-20 w-36 bg-surface-elevated px-3 py-2.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSort("curriculum")}
+                      className="font-medium text-ink-secondary hover:text-ink-primary"
+                    >
+                      Topic{" "}
+                      {sort === "curriculum" ? (
+                        <span aria-hidden="true">↑</span>
+                      ) : null}
+                    </button>
+                  </th>
+                  {matrix.overview.map(({ id, shortLabel }) => (
+                    <th
+                      key={id}
+                      scope="col"
+                      aria-sort={sort === id ? "descending" : undefined}
+                      className="sticky top-0 z-10 bg-surface-elevated px-3 py-2.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setSort(sort === id ? "curriculum" : id)}
+                        className="font-medium text-ink-secondary hover:text-ink-primary"
+                      >
+                        {shortLabel}{" "}
+                        {sort === id ? (
+                          <span aria-hidden="true">&darr;</span>
+                        ) : null}
+                      </button>
+                      <span className="mt-0.5 block text-[10px] font-normal normal-case tracking-normal text-ink-muted">
+                        count/active · %
+                      </span>
+                    </th>
+                  ))}
+                  <th
+                    scope="col"
+                    aria-sort={sort === "due" ? "descending" : undefined}
+                    className="sticky top-0 z-10 w-16 bg-surface-elevated px-3 py-2.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSort(sort === "due" ? "curriculum" : "due")}
+                      className="font-medium text-ink-secondary hover:text-ink-primary"
+                    >
+                      Due{" "}
+                      {sort === "due" ? (
+                        <span aria-hidden="true">&darr;</span>
+                      ) : null}
+                    </button>
+                  </th>
+                  <th
+                    scope="col"
+                    className="sticky top-0 z-10 w-24 bg-surface-elevated px-3 py-2.5 font-medium text-ink-secondary"
+                  >
+                    Weak events
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((topic) => {
+                  const selected = snapshot.topicScopeId === topic.topicId;
+                  return (
+                    <tr
+                      key={topic.topicId}
+                      data-testid={`analytics-topic-row-${topic.topicId}`}
+                      className={cn(
+                        "border-b border-border/60 last:border-b-0",
+                        selected ? "bg-surface-elevated" : "hover:bg-surface-elevated/60",
+                      )}
+                    >
+                      <th
+                        scope="row"
+                        className={cn(
+                          "sticky left-0 z-[1] px-3 py-2 font-normal",
+                          selected ? "bg-surface-elevated" : "bg-surface",
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTopicScopeId((prev) =>
+                              prev === topic.topicId ? "all" : topic.topicId,
+                            )
+                          }
+                          aria-pressed={selected}
+                          className="text-left font-medium text-ink-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                        >
+                          {topic.topicNumber}. {topic.title}
+                        </button>
+                        {topic.secondaryTaggedCount > 0 || topic.archivedCount > 0 ? (
+                          <div className="mt-0.5 font-mono text-[10px] text-ink-muted">
+                            {topic.archivedCount > 0
+                              ? `${topic.archivedCount} archived excluded`
+                              : ""}
+                            {topic.archivedCount > 0 && topic.secondaryTaggedCount > 0
+                              ? " · "
+                              : ""}
+                            {topic.secondaryTaggedCount > 0
+                              ? `${topic.secondaryTaggedCount} secondary tag${topic.secondaryTaggedCount === 1 ? "" : "s"}`
+                              : ""}
+                          </div>
+                        ) : null}
+                      </th>
+                      {matrix.overview.map(({ id }) => {
+                        const cell = topic.metrics[id];
+                        return (
+                          <td key={id} className={cn("px-3 py-2", sort === id && "bg-surface-elevated")}>
+                            <div className="flex justify-between font-mono tabular-nums">
+                              <span>{cell.numerator}/{cell.denominator}<span className="sr-only"> active questions</span></span>
+                              <span className="text-ink-secondary">{formatPct(cell.percent)}</span>
+                            </div>
+                            <div
+                              data-testid={`analytics-segments-${topic.topicId}-${id}`}
+                              aria-hidden="true"
+                              className="mt-1.5 flex h-1.5 gap-0.5"
+                            >
+                              {Array.from({ length: cell.segmentCount }, (_, index) => (
+                                <span key={index} className={cn("flex-1 rounded-sm", index < cell.filledSegments ? "bg-status-success" : "bg-border")} />
+                              ))}
+                            </div>
+                          </td>
+                        );
+                      })}
+                      <td className="px-3 py-2 font-mono text-ink-secondary">
+                        {topic.dueCount}
+                      </td>
+                      <td className="px-3 py-2 font-mono text-ink-secondary">
+                        {topic.weakEventCount}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p
+            data-testid="analytics-matrix-units"
+            className="font-mono text-[11px] text-ink-muted"
+          >
+            Units: count / active questions and % of active questions. Archived excluded from
+            denominators.{" "}
+            {matrix.denominatorsReconciled
+              ? "All denominators reconciled with active questions."
+              : "Scope denominators need reconciliation."}
+          </p>
         </section>
 
         <section aria-label="Readiness baseline" className="space-y-2">
@@ -895,97 +1021,6 @@ export function AnalyticsWorkspace({
             <span>Dry run: {snapshot.retention.byMode.dry_run}</span>
             <span>Reconstruction: {snapshot.retention.byMode.reconstruction}</span>
             <span>Notes review: {snapshot.retention.byMode.notes_review}</span>
-          </div>
-        </section>
-
-        {/* Topic Progress Table */}
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold text-ink-primary">Topic breakdown</h2>
-            <span className="text-[11px] text-ink-muted">
-              Select a topic to drill into supporting questions and effective attempts.
-            </span>
-          </div>
-          <div className="overflow-x-auto rounded-card border border-border bg-surface">
-            <table className="w-full min-w-[680px] border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-border font-mono text-[10px] uppercase tracking-wider text-ink-muted">
-                  <th className="px-3 py-2 font-medium">Topic</th>
-                  <th className="px-3 py-2 font-medium">Active</th>
-                  <th className="px-3 py-2 font-medium">Coverage</th>
-                  <th className="px-3 py-2 font-medium">Ever indep.</th>
-                  <th className="px-3 py-2 font-medium">Mastery</th>
-                  <th className="px-3 py-2 font-medium">Due</th>
-                  <th className="px-3 py-2 font-medium">Weak events</th>
-                </tr>
-              </thead>
-              <tbody>
-                {snapshot.byTopic.map((topic) => {
-                  const selected = snapshot.topicScopeId === topic.topicId;
-                  return (
-                    <tr
-                      key={topic.topicId}
-                      data-testid={`analytics-topic-row-${topic.topicId}`}
-                      className={cn(
-                        "border-b border-border/60 last:border-b-0",
-                        selected ? "bg-surface-elevated" : "hover:bg-surface-elevated/60",
-                      )}
-                    >
-                      <td className="px-3 py-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setTopicScopeId((prev) =>
-                              prev === topic.topicId ? "all" : topic.topicId,
-                            )
-                          }
-                          aria-pressed={selected}
-                          className="text-left font-medium text-ink-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-                        >
-                          {topic.topicNumber}. {topic.title}
-                        </button>
-                        {topic.secondaryTaggedCount > 0 || topic.archivedCount > 0 ? (
-                          <div className="mt-0.5 font-mono text-[10px] text-ink-muted">
-                            {topic.archivedCount > 0
-                              ? `${topic.archivedCount} archived excluded`
-                              : ""}
-                            {topic.archivedCount > 0 && topic.secondaryTaggedCount > 0
-                              ? " · "
-                              : ""}
-                            {topic.secondaryTaggedCount > 0
-                              ? `${topic.secondaryTaggedCount} secondary tag${topic.secondaryTaggedCount === 1 ? "" : "s"}`
-                              : ""}
-                          </div>
-                        ) : null}
-                      </td>
-                      <td className="px-3 py-2 font-mono text-ink-secondary">
-                        {topic.activeCount}
-                      </td>
-                      <td className="px-3 py-2 font-mono text-ink-primary">
-                        {topic.coveredCount}/{topic.activeCount}{" "}
-                        <span className="text-ink-muted">({formatPct(topic.coveragePct)})</span>
-                      </td>
-                      <td className="px-3 py-2 font-mono text-ink-primary">
-                        {topic.everIndependentCount}/{topic.activeCount}{" "}
-                        <span className="text-ink-muted">
-                          ({formatPct(topic.independentPct)})
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 font-mono text-status-success">
-                        {topic.masteredCount}/{topic.activeCount}{" "}
-                        <span className="text-ink-muted">({formatPct(topic.masteryPct)})</span>
-                      </td>
-                      <td className="px-3 py-2 font-mono text-ink-secondary">
-                        {topic.dueCount}
-                      </td>
-                      <td className="px-3 py-2 font-mono text-ink-secondary">
-                        {topic.weakEventCount}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
           </div>
         </section>
 

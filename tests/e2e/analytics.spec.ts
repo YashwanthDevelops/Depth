@@ -56,8 +56,58 @@ test("open Analytics from desktop shell, inspect empty states, filter topic, cor
   await expect(first).toContainText("0/1");
   await expect(readiness).toContainText("1 missing time");
 
-  // Filter to topic-1 via topic scope selector
-  await page.getByTestId("analytics-topic-select").selectOption("topic-1");
+  const matrix = page.getByRole("table", { name: "Topic progress" });
+  const compareRegion = page.getByRole("region", { name: "Compare topics" });
+  const arrays = matrix.getByTestId("analytics-topic-row-topic-1");
+  await expect(
+    arrays.getByTestId("analytics-segments-topic-1-coverage").locator("span"),
+  ).toHaveCount(10);
+  await expect(page.getByTestId("analytics-matrix-units")).toContainText(
+    "count / active questions",
+  );
+  await expect(page.getByTestId("analytics-matrix-units")).toContainText(
+    "All denominators reconciled",
+  );
+
+  await page.getByTestId("analytics-kpi-coverage").click();
+  await expect(page.getByTestId("analytics-kpi-coverage")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(matrix.getByRole("columnheader", { name: "Coverage" })).toHaveAttribute("aria-sort", "descending");
+  await expect(matrix.locator("tbody tr").first()).toHaveAttribute("data-testid", "analytics-topic-row-topic-1");
+  await expect(arrays.getByRole("cell").first()).toContainText("1/");
+  await expect(arrays.getByRole("cell").first()).toContainText("%");
+
+  await matrix.getByRole("button", { name: "Due", exact: true }).click();
+  await expect(matrix.getByRole("columnheader", { name: "Due" })).toHaveAttribute(
+    "aria-sort",
+    "descending",
+  );
+  await matrix.getByRole("button", { name: /^Topic/ }).click();
+  await expect(matrix.getByRole("columnheader", { name: /^Topic/ })).toHaveAttribute(
+    "aria-sort",
+    "ascending",
+  );
+  await expect(page.getByTestId("analytics-kpi-coverage")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(390);
+  await expect
+    .poll(() => compareRegion.evaluate((el) => el.scrollWidth > el.clientWidth))
+    .toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await arrays.getByRole("button").click();
+  await expect(page.getByTestId("analytics-topic-select")).toHaveValue("topic-1");
+  await expect(page.getByTestId("analytics-matrix-units")).toContainText(
+    "All denominators reconciled",
+  );
   await expect(page.getByTestId("analytics-drilldown")).toContainText(
     "Max Consecutive Ones",
   );
