@@ -36,7 +36,7 @@ export function Appearance() {
         type="button"
         aria-label="Appearance"
         aria-haspopup="dialog"
-        className="group relative shrink-0 rounded-control p-2 text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary focus-visible:outline-2"
+        className="group relative inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-control p-2 text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary focus-visible:outline-2 lg:min-h-9 lg:min-w-9"
         onClick={() => {
           dialog.current?.showModal();
           dialog.current

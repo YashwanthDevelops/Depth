@@ -112,6 +112,11 @@ import {
 import { isEditableTargetElement } from "@/lib/shell/practice-shortcuts";
 import { handleModalFocusTrapKeyDown } from "@/lib/shell/focus-trap";
 import {
+  resolveNavPresentation,
+  resolveViewportTier,
+  type ViewportTier,
+} from "@/lib/shell/responsive";
+import {
   clearContextPanel,
   closeTopContextPanel,
   getActiveQuestionId,
@@ -134,6 +139,7 @@ import {
   deriveTodayPracticeQueue,
   type TodayQueueItem,
 } from "@/lib/shell/today-queue";
+import { deriveTodayWorkspace } from "@/lib/shell/today-workspace";
 import {
   deriveStorageNotice,
   type StorageRecoveryActionKind,
@@ -288,17 +294,20 @@ export function DepthShell({
   const mobileNavCloseRef = useRef<HTMLButtonElement | null>(null);
   const mobileNavDrawerRef = useRef<HTMLDivElement | null>(null);
   const mobileInspectorSheetRef = useRef<HTMLDivElement | null>(null);
-  const [isMobileViewport, setIsMobileViewport] = useState(false);
+  const [viewportTier, setViewportTier] = useState<ViewportTier>("desktop");
+  const isMobileViewport = viewportTier === "mobile";
+  const navPresentation = resolveNavPresentation(viewportTier);
 
   useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    if (typeof window === "undefined") {
       return;
     }
-    const mediaQuery = window.matchMedia("(max-width: 767px)");
-    const updateViewport = () => setIsMobileViewport(mediaQuery.matches);
+    const updateViewport = () => {
+      setViewportTier(resolveViewportTier(window.innerWidth));
+    };
     updateViewport();
-    mediaQuery.addEventListener("change", updateViewport);
-    return () => mediaQuery.removeEventListener("change", updateViewport);
+    window.addEventListener("resize", updateViewport);
+    return () => window.removeEventListener("resize", updateViewport);
   }, []);
   const [roadmapViewMode, setRoadmapViewMode] = useState<RoadmapViewMode>(DEFAULT_ROADMAP_VIEW);
   const {
@@ -572,6 +581,32 @@ export function DepthShell({
     const held = new Set(remaining.filter(id => !available.has(id)));
     return { ...work, todayQueue: deriveTodayPracticeQueue(studyPath, curriculumProgress, TODAY_PANEL_QUEUE_LIMIT, held) };
   }, [questions, studyPath, curriculumProgress, sessions, dayStartMs, canonicalAttempts]);
+
+  const todayWorkspaceModel = useMemo(
+    () =>
+      deriveTodayWorkspace({
+        todayKey: todayStudyDayKey,
+        queue: todayQueue,
+        questionById: questions,
+        learningState,
+        daySummary: todayPlannerSummary,
+        hasStartDate: Boolean(planner.state.activeCycle),
+        activeSession: active ?? null,
+        attempts: canonicalAttempts,
+        studyDayConfig: learningPersistence.settings.studyDay,
+      }),
+    [
+      todayStudyDayKey,
+      todayQueue,
+      questions,
+      learningState,
+      todayPlannerSummary,
+      planner.state.activeCycle,
+      active,
+      canonicalAttempts,
+      learningPersistence.settings.studyDay,
+    ],
+  );
 
   const handleUpdateAttempt = useCallback(
     (attemptId: string, patch: Partial<AttemptRecord>) => {
@@ -1461,7 +1496,9 @@ export function DepthShell({
       data-attempts-persisted={attemptPersistence.isAttemptsPersisted ? "true" : "false"}
       data-preferences-hydrated={preferencesHydrated ? "true" : "false"}
       data-storage-status={attemptPersistence.storageStatus}
-      className="flex h-screen w-screen flex-col overflow-hidden bg-canvas text-ink-primary"
+      data-viewport-tier={viewportTier}
+      data-nav-presentation={navPresentation}
+      className="flex h-dvh w-full flex-col overflow-hidden bg-canvas text-ink-primary"
     >
       <header className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-border bg-sidebar px-3 md:gap-3 md:px-4">
         <div className="flex min-w-0 items-center gap-2 md:gap-2.5">
@@ -1473,7 +1510,7 @@ export function DepthShell({
             aria-expanded={mobileNavOpen}
             aria-controls="mobile-nav-drawer"
             onClick={() => setMobileNavOpen(true)}
-            className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-control border border-border bg-surface text-ink-secondary transition-colors duration-[110ms] ease-out hover:bg-surface-elevated hover:text-ink-primary motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary md:hidden"
+            className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-control border border-border bg-surface text-ink-secondary transition-colors duration-[110ms] ease-out hover:bg-surface-elevated hover:text-ink-primary motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary lg:hidden"
           >
             <Menu className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -1598,14 +1635,14 @@ export function DepthShell({
             <button
               type="button"
               data-testid="header-streak-button"
-              className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-control px-2 text-xs font-medium tabular-nums text-accent transition-colors duration-[110ms] ease-out hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+              className="inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-control px-2 text-xs font-medium tabular-nums text-accent transition-colors duration-[110ms] ease-out hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary lg:min-h-8 lg:h-8"
               onClick={() => setActiveView("analytics")}
             >
               <span className="sm:hidden">{activity.streak}d</span>
               <span className="hidden sm:inline">{activity.streak}-day streak</span>
             </button>
           )}
-          <div className="hidden md:block">
+          <div className="hidden lg:block">
             <PracticeProgress
               progress={curriculumProgress}
               isLoading={!attemptPersistence.attemptsHydrated}
@@ -1617,7 +1654,7 @@ export function DepthShell({
             disabled={!preferencesHydrated || !viewportPersistence.viewportHydrated || !problemsViewPersistence.hydrated}
             onClick={resetView}
             title="Restore workspace defaults and keep practice history"
-            className="hidden h-9 cursor-pointer rounded-control px-2 text-xs text-ink-secondary transition-colors duration-[180ms] ease-out hover:bg-surface-elevated hover:text-ink-primary disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary md:inline-flex md:items-center"
+            className="hidden h-9 cursor-pointer rounded-control px-2 text-xs text-ink-secondary transition-colors duration-[180ms] ease-out hover:bg-surface-elevated hover:text-ink-primary disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary lg:inline-flex lg:items-center"
           >
             Reset view
           </button>
@@ -1627,13 +1664,13 @@ export function DepthShell({
             aria-label="Search practice questions or open command palette"
             aria-keyshortcuts="Control+K /"
             onClick={() => openCommandPalette("search")}
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-control border border-border bg-surface text-xs text-ink-secondary transition-[background-color,border-color,color,transform] duration-[110ms] ease-out hover:border-[#3A3D47] hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary md:h-9 md:w-44 md:justify-between md:px-2.5 lg:w-52"
+            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-control border border-border bg-surface text-xs text-ink-secondary transition-[background-color,border-color,color,transform] duration-[110ms] ease-out hover:border-[#3A3D47] hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary lg:h-9 lg:w-44 lg:justify-between lg:px-2.5 xl:w-52"
           >
             <span className="inline-flex items-center gap-2">
               <Search className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden md:inline">Search</span>
+              <span className="hidden lg:inline">Search</span>
             </span>
-            <span className="hidden items-center gap-1 md:inline-flex">
+            <span className="hidden items-center gap-1 lg:inline-flex">
               <kbd className="rounded-[4px] border border-border bg-sidebar px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
                 Ctrl K
               </kbd>
@@ -1652,7 +1689,7 @@ export function DepthShell({
             aria-keyshortcuts="F"
             title={focusMode.active ? "Exit focus mode (Esc)" : "Focus mode (F)"}
             onClick={handleToggleFocus}
-            className="hidden h-9 cursor-pointer items-center gap-2 rounded-control border border-border bg-surface px-3 text-xs font-medium text-ink-secondary transition-[background-color,border-color,color,transform] duration-[180ms] ease-out hover:border-[#3A3D47] hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary aria-pressed:border-accent aria-pressed:bg-accent/15 aria-pressed:text-ink-primary md:inline-flex"
+            className="hidden h-9 cursor-pointer items-center gap-2 rounded-control border border-border bg-surface px-3 text-xs font-medium text-ink-secondary transition-[background-color,border-color,color,transform] duration-[180ms] ease-out hover:border-[#3A3D47] hover:bg-surface-elevated hover:text-ink-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary aria-pressed:border-accent aria-pressed:bg-accent/15 aria-pressed:text-ink-primary lg:inline-flex"
           >
             <Focus className="size-4" aria-hidden="true" />
             {focusMode.active ? "Exit focus" : "Focus"}
@@ -1667,7 +1704,7 @@ export function DepthShell({
           data-collapsed={railCollapsed ? "true" : "false"}
           aria-label="Primary navigation"
           className={cn(
-            "relative z-30 hidden shrink-0 flex-col border-r border-border bg-sidebar py-2 transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex",
+            "relative z-30 hidden shrink-0 flex-col border-r border-border bg-sidebar py-2 transition-[width] duration-200 ease-out motion-reduce:transition-none lg:flex",
             railCollapsed ? "w-14" : "w-52",
           )}
         >
@@ -2361,12 +2398,17 @@ export function DepthShell({
                     ) : null
                   }
                   queue={todayQueue}
+                  workspaceModel={todayWorkspaceModel}
                   topicById={topicById}
                   isLoading={!attemptPersistence.attemptsHydrated}
                   pendingFocusTarget={pendingTodayFocusTarget}
                   isCommandPaletteOpen={commandPalette.open}
                   isFocusModeActive={focusMode.active}
                   onFocusTargetRestored={handleTodayFocusTargetRestored}
+                  onStartSession={() => workspace.show("Today")}
+                  onOpenRevision={() => setActiveView("revision")}
+                  onOpenKnowledge={() => setActiveView("knowledge")}
+                  onOpenPlanner={() => setActiveView("planner")}
                   onOpenQueueItem={handleOpenTodayQueueItem}
                   onOpenAllProblems={() => {
                     setFocusMode(INITIAL_FOCUS_MODE_STATE);
@@ -2412,7 +2454,7 @@ export function DepthShell({
             onKeyDown={(event) =>
               handleModalFocusTrapKeyDown(event, mobileInspectorSheetRef.current)
             }
-            className="flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl border-t border-border bg-sidebar shadow-[0_-16px_40px_rgba(0,0,0,0.5)]"
+            className="flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t border-border bg-sidebar pb-[env(safe-area-inset-bottom)] shadow-[0_-16px_40px_rgba(0,0,0,0.5)]"
           >
             <div className="flex shrink-0 justify-center pt-2 pb-1" aria-hidden="true">
               <span className="h-1 w-10 rounded-full bg-border" />
@@ -2476,7 +2518,10 @@ export function DepthShell({
 
       {mobileNavOpen && (
         <div
-          className="fixed inset-0 z-50 flex bg-canvas/75 backdrop-blur-[2px] md:hidden"
+          className={cn(
+            "fixed inset-0 z-50 flex bg-canvas/75 backdrop-blur-[2px] lg:hidden",
+            isMobileViewport ? "items-end" : "items-stretch",
+          )}
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
               closeMobileNav(true);
@@ -2490,11 +2535,22 @@ export function DepthShell({
             aria-modal="true"
             aria-label="Navigation menu"
             data-testid="mobile-nav-drawer"
+            data-nav-presentation={isMobileViewport ? "mobile-sheet" : "tablet-overlay"}
             onKeyDown={(event) =>
               handleModalFocusTrapKeyDown(event, mobileNavDrawerRef.current)
             }
-            className="flex h-full w-72 max-w-[85vw] flex-col border-r border-border bg-sidebar p-3 shadow-xl"
+            className={cn(
+              "flex flex-col bg-sidebar p-3 shadow-xl",
+              isMobileViewport
+                ? "max-h-[85dvh] w-full rounded-t-2xl border-t border-border pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-16px_40px_rgba(0,0,0,0.5)]"
+                : "h-full w-72 max-w-[85vw] border-r border-border",
+            )}
           >
+            {isMobileViewport && (
+              <div className="mb-2 flex shrink-0 justify-center" aria-hidden="true">
+                <span className="h-1 w-10 rounded-full bg-border" />
+              </div>
+            )}
             <div className="mb-3 flex items-center justify-between border-b border-border pb-2">
               <DepthWordmark size={20} />
               <button
