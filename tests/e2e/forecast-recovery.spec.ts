@@ -69,7 +69,8 @@ test.describe("forecast and recovery options", () => {
     await expect(page.getByTestId("planner-forecast-panel")).toBeVisible();
     await expect(page.getByTestId("forecast-missed-badge")).toBeVisible();
 
-    // Capture first visible task identity before applying recovery
+    // Capture the first task of the missed week, as recovery can change its date.
+    await page.getByTestId("planner-day-2026-01-05").getByRole("button").click();
     const firstTaskLocator = page.locator('[data-testid^="planner-task-"]').first();
     await expect(firstTaskLocator).toBeVisible();
     const firstTaskTestId = await firstTaskLocator.getAttribute("data-testid");
@@ -91,6 +92,7 @@ test.describe("forecast and recovery options", () => {
     await page.getByTestId("today-open-planner").click();
     await expect(page.getByTestId("planner-forecast-panel")).toBeVisible();
     await expect(page.getByTestId("forecast-status-badge")).toHaveText("On track");
+    await page.getByTestId("planner-view-monthly").click();
     await expect(page.getByTestId(firstTaskTestId!)).toBeVisible();
     await page.getByTestId("planner-tab-availability").click();
     await expect(page.getByTestId("weekday-minutes-mon")).toHaveValue("60");

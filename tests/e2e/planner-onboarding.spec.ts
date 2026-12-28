@@ -44,6 +44,22 @@ test.describe("preparation planner, calendar and onboarding", () => {
     await rows.first().click();
     await expect(panel.getByRole("heading")).toHaveText("Monday, Jan 5");
 
+    const heading = panel.getByRole("heading");
+    const firstGroup = panel.locator('[data-testid^="planner-group-"]').first();
+    await expect(firstGroup).toBeVisible();
+    const titleBox = (await heading.boundingBox())!;
+    const groupBox = (await firstGroup.boundingBox())!;
+    expect(groupBox.y - titleBox.y - titleBox.height).toBeLessThan(48);
+    expect(groupBox.x).toBeGreaterThan((await rows.first().boundingBox())!.x);
+
+    await page.getByRole("button", { name: "Collapse right panel" }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const desk = page.getByTestId("planner-weekly-agenda");
+    await expect(desk).toBeVisible();
+    await expect.poll(() => desk.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    expect((await heading.boundingBox())!.y).toBeGreaterThan((await rows.last().boundingBox())!.y);
+    await page.setViewportSize({ width: 1920, height: 1080 });
+
     // Pin the first visible task
     const firstPinBtn = page.locator('[data-testid^="pin-task-"]').first();
     await expect(firstPinBtn).toBeVisible();

@@ -51,7 +51,11 @@ export function formatExactDuration(minutes: number): string {
 export function computeWeekScaleMinutes(summaries: readonly DaySummary[]): number {
   let maxMinutes = 60;
   for (const summary of summaries) {
-    maxMinutes = Math.max(maxMinutes, summary.capacityMinutes, summary.tasks.reduce((sum, task) => sum + task.estimateMinutes, summary.scheduledMockMinutes));
+    const planned = summary.tasks.reduce(
+      (sum, task) => sum + task.estimateMinutes,
+      summary.scheduledMockMinutes,
+    );
+    maxMinutes = Math.max(maxMinutes, summary.capacityMinutes, planned);
   }
   return maxMinutes;
 }
@@ -76,21 +80,12 @@ export function computeDayWorkloadBar(
       task.reflectionMinutes > 0 &&
       task.solveMinutes + task.reflectionMinutes === estimate;
 
+    const reflection = hasExactBreakdown ? task.reflectionMinutes : 0;
+    reflectionMinutes += reflection;
     if (task.kind === "revision") {
-      if (hasExactBreakdown) {
-        reviewMinutes += task.solveMinutes;
-        reflectionMinutes += task.reflectionMinutes;
-      } else {
-        reviewMinutes += estimate;
-      }
-      continue;
-    }
-
-    if (hasExactBreakdown) {
-      practiceMinutes += task.solveMinutes;
-      reflectionMinutes += task.reflectionMinutes;
+      reviewMinutes += estimate - reflection;
     } else {
-      practiceMinutes += estimate;
+      practiceMinutes += estimate - reflection;
     }
   }
 
