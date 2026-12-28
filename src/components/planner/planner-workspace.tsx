@@ -1,5 +1,6 @@
 "use client";
 
+import { WeeklyAgendaDesk } from "./weekly-agenda-desk";
 import { useMemo, useState, type DragEvent } from "react";
 import {
   AlertTriangle,
@@ -301,7 +302,7 @@ export function PlannerWorkspace({
     );
   };
 
-  const handleDropOnDay = (e: DragEvent<HTMLDivElement>, targetDate: string) => {
+  const handleDropOnDay = (e: DragEvent<HTMLElement>, targetDate: string) => {
     e.preventDefault();
     const taskId = e.dataTransfer.getData("text/plain") || draggedTaskId;
     if (taskId) {
@@ -524,9 +525,9 @@ export function PlannerWorkspace({
       </div>
 
       {/* Main content */}
-      <div className="flex-1 overflow-auto p-5">
+      <div className="flex-1 overflow-auto p-2 sm:p-4">
         {activeTab === "calendar" && (
-          <div className="space-y-4">
+          <div className="space-y-2">
             {forecastReport && (
               <ForecastPanel
                 forecast={forecastReport}
@@ -596,24 +597,42 @@ export function PlannerWorkspace({
               </div>
             )}
 
-            <div
-              className={
-                viewMode === "daily"
-                  ? "grid grid-cols-1 gap-3"
-                  : viewMode === "weekly"
-                    ? "grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-7"
-                    : "grid grid-cols-2 gap-2 md:grid-cols-5 xl:grid-cols-7"
-              }
-            >
+            {viewMode === "weekly" ? (
+              <WeeklyAgendaDesk
+                todayKey={todayKey}
+                selectedDayKey={anchorDate}
+                daySummaries={visibleDays.map((dayKey) =>
+                  computeDaySummary({ cycle, dayKey, sessions, minutesByDay, nowMs, studyDayConfig })
+                )}
+                selectedTaskIds={selectedTaskIds}
+                dayMoveTarget={dayMoveTarget}
+                onSelectDay={setAnchorDate}
+                onToggleSelectTask={toggleSelectTask}
+                onToggleSelectGroup={(ids) => setSelectedTaskIds((prev) =>
+                  ids.every((id) => prev.includes(id))
+                    ? prev.filter((id) => !ids.includes(id))
+                    : [...new Set([...prev, ...ids])]
+                )}
+                onDragStartTask={(event, id) => {
+                  setDraggedTaskId(id);
+                  event.dataTransfer.setData("text/plain", id);
+                }}
+                onDropOnDay={handleDropOnDay}
+                onToggleTaskStatus={onToggleTaskStatus}
+                onTogglePin={onTogglePin}
+                onMoveTask={onMoveTask}
+                onDayMoveTargetChange={(day, target) =>
+                  setDayMoveTarget((prev) => ({ ...prev, [day]: target }))
+                }
+                onMoveDayTasks={onMoveDayTasks}
+              />
+            ) : (
+            <div className={viewMode === "daily"
+              ? "grid grid-cols-1 gap-3"
+              : "grid grid-cols-2 gap-2 md:grid-cols-5 xl:grid-cols-7"
+            }>
               {visibleDays.map((dayKey) => {
-                const summary = computeDaySummary({
-                  cycle,
-                  dayKey,
-                  sessions,
-                  minutesByDay,
-                  nowMs,
-                  studyDayConfig,
-                });
+                const summary = computeDaySummary({ cycle, dayKey, sessions, minutesByDay, nowMs, studyDayConfig });
                 const isToday = dayKey === todayKey;
 
                 return (
@@ -818,6 +837,7 @@ export function PlannerWorkspace({
                 );
               })}
             </div>
+            )}
           </div>
         )}
 

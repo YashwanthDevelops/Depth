@@ -4,6 +4,8 @@ test.describe("preparation planner, calendar and onboarding", () => {
   test("shows dismissible onboarding, starts a cycle, edits weekend hours, moves/pins task, pauses and persists across reload", async ({
     page,
   }) => {
+    await page.clock.install({ time: new Date("2026-01-05T10:00:00Z") });
+    await page.setViewportSize({ width: 1920, height: 1080 });
     await page.goto("/");
 
     // Onboarding appears on Today before starting
@@ -27,6 +29,20 @@ test.describe("preparation planner, calendar and onboarding", () => {
 
     // Verify weekly buffer strip
     await expect(page.getByTestId("planner-weekly-buffer")).toBeVisible();
+
+    const rows = page.getByRole("list", { name: "Weekday workload rows" }).getByRole("button");
+    await expect(rows).toHaveCount(7);
+    for (const row of await rows.all()) {
+      const height = await row.evaluate((el) => el.parentElement!.offsetHeight);
+      expect(height).toBeGreaterThanOrEqual(44);
+      expect(height).toBeLessThanOrEqual(52);
+    }
+    const panel = page.getByTestId("planner-selected-day-panel");
+    await expect(page.getByTestId("workload-budget-marker-2026-01-05")).toBeVisible();
+    await rows.nth(1).press("Enter");
+    await expect(panel.getByRole("heading")).toHaveText("Tuesday, Jan 6");
+    await rows.first().click();
+    await expect(panel.getByRole("heading")).toHaveText("Monday, Jan 5");
 
     // Pin the first visible task
     const firstPinBtn = page.locator('[data-testid^="pin-task-"]').first();
