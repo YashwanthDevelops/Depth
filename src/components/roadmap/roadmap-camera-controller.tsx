@@ -63,6 +63,9 @@ const DEFAULT_FIT_VIEW_OPTIONS = {
   maxZoom: 1,
 } as const;
 
+const INITIAL_FIT_SETTLE_QUIET_MS = 60;
+const INITIAL_FIT_SETTLE_MAX_WAIT_MS = 600;
+
 const ARROW_KEY_TO_DIRECTION: Partial<Record<string, PanDirection>> = {
   ArrowLeft: "left",
   ArrowRight: "right",
@@ -139,6 +142,8 @@ export function RoadmapCameraController({
   const { fitView, setCenter, setViewport, zoomTo, getZoom, getViewport } =
     useReactFlow();
   const nodesInitialized = useNodesInitialized();
+  const paneWidth = useStore((state) => state.width);
+  const paneHeight = useStore((state) => state.height);
   const prefersReducedMotion = usePrefersReducedMotion();
   const scale = useStore((state) => getSemanticZoomScale(state.transform[2]));
 
@@ -233,7 +238,8 @@ export function RoadmapCameraController({
   }, [commitAfterCameraMove, currentTopicTarget, prefersReducedMotion, setCenter, viewMode]);
 
   // Initial viewport setup: restore persisted IndexedDB viewport if present,
-  // otherwise fit the whole curriculum on first entry.
+  // otherwise fit the whole curriculum once the canvas size stops transitioning
+  // (mobile navigation/panel width transitions otherwise fit at a transient width).
   useEffect(() => {
     const savedViewport = savedViewportState?.viewports[viewMode];
     if (
@@ -243,37 +249,70 @@ export function RoadmapCameraController({
         attemptsHydrated,
         hasSavedViewport: Boolean(savedViewport),
         nodesInitialized,
+        canvasWidth: paneWidth,
+        canvasHeight: paneHeight,
       })
     ) {
       return;
     }
 
-    const frameId = requestAnimationFrame(() => {
-      if (didApplyInitialViewportRef.current) {
+    let settleTimer: ReturnType<typeof setTimeout> | undefined;
+    let maxWaitTimer: ReturnType<typeof setTimeout> | undefined;
+    let frameId: number | undefined;
+
+    const scheduleFraming = () => {
+      if (frameId !== undefined) {
         return;
       }
-      didApplyInitialViewportRef.current = true;
-      previousViewModeRef.current = viewMode;
+      frameId = requestAnimationFrame(() => {
+        if (didApplyInitialViewportRef.current) {
+          return;
+        }
+        didApplyInitialViewportRef.current = true;
+        previousViewModeRef.current = viewMode;
 
-      const action = resolveInitialViewportAction(savedViewport);
-      const applyPromise =
-        action.kind === "restore"
-          ? setViewport(action.viewport, { duration: 0 })
-          : fitView({ ...DEFAULT_FIT_VIEW_OPTIONS, duration: 0 });
+        const action = resolveInitialViewportAction(savedViewport);
+        const applyPromise =
+          action.kind === "restore"
+            ? setViewport(action.viewport, { duration: 0 })
+            : fitView({ ...DEFAULT_FIT_VIEW_OPTIONS, duration: 0 });
 
-      void applyPromise.then(() => {
-        canPersistViewportRef.current = true;
-        onInitialViewportReady();
+        void applyPromise.then(() => {
+          canPersistViewportRef.current = true;
+          onInitialViewportReady();
+        });
       });
-    });
+    };
 
-    return () => cancelAnimationFrame(frameId);
+    if (savedViewport) {
+      scheduleFraming();
+    } else {
+      settleTimer = setTimeout(scheduleFraming, INITIAL_FIT_SETTLE_QUIET_MS);
+      maxWaitTimer = setTimeout(
+        scheduleFraming,
+        INITIAL_FIT_SETTLE_MAX_WAIT_MS,
+      );
+    }
+
+    return () => {
+      if (settleTimer !== undefined) {
+        clearTimeout(settleTimer);
+      }
+      if (maxWaitTimer !== undefined) {
+        clearTimeout(maxWaitTimer);
+      }
+      if (frameId !== undefined) {
+        cancelAnimationFrame(frameId);
+      }
+    };
   }, [
     attemptsHydrated,
     canPersistViewportRef,
     fitView,
     nodesInitialized,
     onInitialViewportReady,
+    paneHeight,
+    paneWidth,
     savedViewportState,
     setViewport,
     viewMode,
