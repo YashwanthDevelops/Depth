@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUpRight, ChevronRight, ExternalLink, History, Layers } from "lucide-react";
-import type { TopicDetail } from "@/lib/curriculum/types";
+import type { PracticeQuestion, TopicDetail } from "@/lib/curriculum/types";
 import {
   EMPTY_QUESTION_PROGRESS,
   type CurriculumProgress,
@@ -25,12 +25,14 @@ interface CurriculumTopicListProps {
   topicById: ReadonlyMap<string, TopicDetail>;
   selectedTopicId: string | null;
   selectedSubtopicId: string | null;
+  selectedQuestionId?: string | null;
   onSelectTopic: (topicId: string, returnFocusTo?: FocusReturnTarget) => void;
   onSelectSubtopic: (
     topicId: string,
     subtopicId: string,
     returnFocusTo?: FocusReturnTarget,
   ) => void;
+  onOpenQuestionDrawer: (question: PracticeQuestion) => void;
 }
 
 export function CurriculumTopicList({
@@ -39,16 +41,19 @@ export function CurriculumTopicList({
   topicById,
   selectedTopicId,
   selectedSubtopicId,
+  selectedQuestionId = null,
   onSelectTopic,
   onSelectSubtopic,
+  onOpenQuestionDrawer,
 }: CurriculumTopicListProps) {
   const {
     byTopic: topicProgressById,
     bySubtopic: subtopicProgressById,
     byQuestion: questionProgressById,
   } = progress;
+
   return (
-    <div data-testid="curriculum-topics-view" className="space-y-4">
+    <div data-testid="curriculum-topics-view" className="space-y-1.5">
       {topics.map((topic) => {
         const isSelected = selectedTopicId === topic.id;
         const topicProgress = topicProgressById.get(topic.id);
@@ -60,7 +65,7 @@ export function CurriculumTopicList({
             key={topic.id}
             data-testid={`curriculum-topic-${topic.id}`}
             className={cn(
-              "overflow-hidden rounded-card border bg-surface transition-[border-color,box-shadow] duration-[180ms] motion-reduce:transition-none",
+              "overflow-hidden rounded-card border bg-surface transition-[border-color,box-shadow] duration-[110ms] motion-reduce:transition-none",
               isSelected
                 ? "border-accent ring-1 ring-accent/35"
                 : "border-border",
@@ -121,14 +126,19 @@ export function CurriculumTopicList({
               {topic.subtopics.map((subtopic) => {
                 const subtopicProgress = subtopicProgressById.get(subtopic.id);
                 const subtopicCovered = subtopicProgress?.coveredCount ?? 0;
+                const subtopicIndependent = subtopicProgress?.independentCount ?? 0;
+                const subtopicTotal = subtopic.questions.length;
+                const assistedOrFailed = Math.max(0, subtopicCovered - subtopicIndependent);
+                const independentPct = subtopicTotal > 0 ? (subtopicIndependent / subtopicTotal) * 100 : 0;
+                const assistedPct = subtopicTotal > 0 ? (assistedOrFailed / subtopicTotal) * 100 : 0;
 
                 return (
                   <div
                     key={subtopic.id}
                     data-testid={`curriculum-subtopic-${subtopic.id}`}
-                    className="px-4 py-3"
+                    className="px-2 py-2 sm:px-3.5"
                   >
-                    <div className="mb-2 flex items-center justify-between">
+                    <div className="mb-2 flex items-center justify-between gap-3">
                       <button
                         type="button"
                         data-curriculum-subtopic-trigger={subtopic.id}
@@ -140,7 +150,7 @@ export function CurriculumTopicList({
                           })
                         }
                         className={cn(
-                          "group/subtopic inline-flex cursor-pointer items-center gap-2 rounded-control text-left transition-colors duration-[180ms] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
+                          "group/subtopic inline-flex cursor-pointer items-center gap-2 rounded-control text-left transition-colors duration-[110ms] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
                           selectedSubtopicId === subtopic.id && "text-accent",
                         )}
                       >
@@ -157,21 +167,42 @@ export function CurriculumTopicList({
                           {subtopic.title}
                         </h2>
                         <ChevronRight
-                          className="h-3.5 w-3.5 text-ink-secondary opacity-70 transition-transform duration-[180ms] motion-reduce:transition-none group-hover/subtopic:translate-x-0.5 group-hover/subtopic:text-ink-primary"
+                          className="h-3.5 w-3.5 text-ink-secondary opacity-70 transition-transform duration-[110ms] motion-reduce:transition-none group-hover/subtopic:translate-x-0.5 group-hover/subtopic:text-ink-primary"
                           aria-hidden="true"
                         />
                       </button>
-                      <span className="font-mono text-xs text-ink-secondary">
-                        {subtopicCovered}/{subtopic.questions.length}
-                      </span>
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          data-testid={`subtopic-progress-bar-${subtopic.id}`}
+                          aria-hidden="true"
+                          className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-border/60 sm:flex"
+                        >
+                          {independentPct > 0 && (
+                            <span
+                              className="h-full bg-status-optimal"
+                              style={{ width: `${independentPct}%` }}
+                            />
+                          )}
+                          {assistedPct > 0 && (
+                            <span
+                              className="h-full bg-status-assisted"
+                              style={{ width: `${assistedPct}%` }}
+                            />
+                          )}
+                        </div>
+                        <span className="font-mono text-xs tabular-nums text-ink-secondary">
+                          {subtopicCovered}/{subtopicTotal}
+                        </span>
+                      </div>
                     </div>
 
-                    <ul className="space-y-1">
+                    <ul className="divide-y divide-border/40">
                       {subtopic.questions.map((question) => {
                         const questionProgress =
                           questionProgressById.get(question.id) ?? EMPTY_QUESTION_PROGRESS;
                         const latestOutcome =
                           questionProgress.latestAttempt?.outcome ?? null;
+                        const isQuestionSelected = selectedQuestionId === question.id;
 
                         return (
                           <li
@@ -179,24 +210,42 @@ export function CurriculumTopicList({
                             data-testid={`topic-question-row-${question.id}`}
                             data-practice-number={question.practiceNumber}
                             data-latest-outcome={latestOutcome ?? "none"}
-                            className="group flex min-h-11 items-center justify-between gap-3 rounded-control border border-border/70 bg-sidebar px-3 py-2 text-xs transition-[background-color,border-color] duration-[180ms] ease-out motion-reduce:transition-none hover:border-[#364152] hover:bg-surface-elevated"
+                            data-selected={isQuestionSelected ? "true" : "false"}
+                            onClick={() => onOpenQuestionDrawer(question)}
+                            className={cn(
+                              "group flex min-h-10 cursor-pointer flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3 rounded-control px-2.5 py-1.5 text-xs transition-colors duration-[110ms] ease-out motion-reduce:transition-none hover:bg-surface-elevated",
+                              isQuestionSelected && "bg-accent/10",
+                            )}
                           >
                             <div className="flex min-w-0 flex-wrap items-center gap-2">
                               <QuestionStatusIcon outcome={latestOutcome} labelled />
-                              <span className="w-10 shrink-0 font-mono text-ink-secondary">
+                              <span className="w-10 shrink-0 font-mono tabular-nums text-ink-secondary">
                                 #{question.practiceNumber}
                               </span>
-                              <span className="w-16 shrink-0 font-mono text-[11px] text-ink-secondary">
+                              <span className="w-14 shrink-0 font-mono text-[11px] tabular-nums text-ink-secondary">
                                 LC {question.leetcodeId}
                               </span>
+                              <button
+                                type="button"
+                                data-problems-row-trigger={question.id}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  onOpenQuestionDrawer(question);
+                                }}
+                                className="cursor-pointer rounded-control text-left text-[length:var(--type-row-title-size)] text-ink-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+                              >
+                                {question.title}
+                              </button>
                               <a
                                 href={question.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 rounded-control text-sm text-ink-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+                                onClick={(event) => event.stopPropagation()}
+                                aria-label={`Open ${question.title} on LeetCode`}
+                                title="Open on LeetCode"
+                                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-control text-ink-secondary/70 transition-colors duration-[110ms] hover:bg-surface hover:text-ink-primary motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
                               >
-                                <span>{question.title}</span>
-                                <ExternalLink className="h-3 w-3 shrink-0 text-ink-secondary opacity-65 group-hover:opacity-100" />
+                                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                               </a>
                               <QuestionDependencyCue
                                 leetcodeId={question.leetcodeId}
@@ -204,12 +253,15 @@ export function CurriculumTopicList({
                               />
                             </div>
 
-                            <div className="flex shrink-0 items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
                               {latestOutcome && (
                                 <AttemptOutcomeBadge outcome={latestOutcome} compact />
                               )}
                               {question.priorReview && (
-                                <PriorReviewBadge attempted={Boolean(latestOutcome)} />
+                                <PriorReviewBadge
+                                  compact
+                                  attempted={Boolean(latestOutcome)}
+                                />
                               )}
                               <DifficultyBadge difficulty={question.difficulty} />
                             </div>

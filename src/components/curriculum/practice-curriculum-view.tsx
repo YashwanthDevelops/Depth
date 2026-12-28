@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { FilterX, Layers, ListOrdered, RotateCcw, X } from "lucide-react";
+import { FilterX, Layers, ListOrdered, RotateCcw, Search, X } from "lucide-react";
 import {
   ATTEMPT_STATUS_FILTER_OPTIONS,
   clearAllProblemsFilters,
@@ -62,6 +62,22 @@ type BrowseMode = "sequence" | "topics";
 
 const DIFFICULTY_OPTIONS: readonly Difficulty[] = ["Easy", "Medium", "Hard"];
 
+function navigateProblemRows(event: React.KeyboardEvent<HTMLDivElement>) {
+  if (!(event.target instanceof HTMLButtonElement) ||
+      !event.target.hasAttribute("data-problems-row-trigger") ||
+      !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+
+  const rows = Array.from(
+    event.currentTarget.querySelectorAll<HTMLButtonElement>("[data-problems-row-trigger]"),
+  );
+  const index = rows.indexOf(event.target);
+  const next = event.key === "Home" ? 0
+    : event.key === "End" ? rows.length - 1
+    : index + (event.key === "ArrowDown" ? 1 : -1);
+  event.preventDefault();
+  rows[next]?.focus();
+}
+
 const SELECT_CLASS =
   "h-8 w-full cursor-pointer rounded-control border border-border bg-surface px-2.5 text-xs text-ink-primary transition-colors duration-[180ms] ease-out hover:border-[#364152] hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary";
 
@@ -90,7 +106,7 @@ function FilterChipButton({
       )}
     >
       <span className="text-ink-secondary">{chip.label}:</span>
-      <span>{chip.valueLabel}</span>
+      <span className="max-w-[45vw] truncate">{chip.valueLabel}</span>
       <X aria-hidden="true" className="h-3 w-3 text-ink-secondary" />
     </button>
   );
@@ -320,13 +336,13 @@ export function PracticeCurriculumView({
       aria-label="Complete practice curriculum"
       className="flex h-full flex-col overflow-hidden bg-canvas"
     >
-      <div className="shrink-0 border-b border-border bg-sidebar px-6 py-4">
+      <div className="max-h-[55%] shrink-0 overflow-y-auto border-b border-border bg-sidebar px-3 py-2 sm:px-6 sm:py-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-base font-semibold tracking-tight text-ink-primary">
               All Problems
             </h1>
-            <p className="mt-1 text-xs text-ink-secondary">
+            <p className="mt-1 hidden text-xs text-ink-secondary sm:block">
               Curated practice sequence · Prior solves tracked separately from this pass
             </p>
           </div>
@@ -372,7 +388,7 @@ export function PracticeCurriculumView({
           </div>
         </div>
 
-        <div data-testid="curriculum-summary" className="mt-3 grid grid-cols-5 gap-3">
+        <div data-testid="curriculum-summary" className="mt-3 hidden gap-2.5 sm:grid sm:grid-cols-5 sm:gap-3">
           <div
             data-testid="summary-topics"
             className="rounded-card border border-border bg-surface px-3 py-2"
@@ -438,10 +454,48 @@ export function PracticeCurriculumView({
           </div>
         </div>
 
+        <div className="mt-3 flex flex-col gap-2.5">
+          <div className="relative">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-secondary"
+            />
+            <input
+              type="search"
+              aria-label="Search problems"
+              data-testid="problems-search-input"
+              value={filters.query ?? ""}
+              onChange={(event) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  query: event.target.value,
+                }))
+              }
+              placeholder="Title, LC number, #sequence or topic"
+              className="h-8 min-w-0 w-full rounded-control border border-border bg-surface pl-8 pr-8 text-xs text-ink-primary placeholder:text-ink-secondary/75 transition-colors duration-[110ms] ease-out hover:border-[#364152] focus:border-ink-primary/50 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary motion-reduce:transition-none"
+            />
+            {(filters.query?.length ?? 0) > 0 && (
+              <button
+                type="button"
+                data-testid="problems-search-clear"
+                aria-label="Clear search"
+                onClick={() =>
+                  setFilters((prev) => ({
+                    ...prev,
+                    query: "",
+                  }))
+                }
+                className="absolute right-1.5 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-control text-ink-secondary hover:bg-surface-elevated hover:text-ink-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+              >
+                <X className="h-3 w-3" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
         <div
           data-testid="problems-filter-bar"
           aria-label="Filter problems"
-          className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+          className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
         >
           <label className="flex flex-col gap-1">
             <span className="text-[10px] font-medium uppercase tracking-wider text-ink-secondary">
@@ -593,6 +647,7 @@ export function PracticeCurriculumView({
             </select>
           </label>
         </div>
+        </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -646,8 +701,9 @@ export function PracticeCurriculumView({
 
       <div
         ref={scrollContainerRef}
+        onKeyDown={navigateProblemRows}
         data-testid="problems-scroll-container"
-        className="flex-1 overflow-y-auto px-6 pb-6 pt-3"
+        className="flex-1 overflow-y-auto px-2 pb-6 pt-3 sm:px-6"
       >
         {!hydrated || !attemptsHydrated ? (
           <ProblemsTableSkeleton />
@@ -707,8 +763,10 @@ export function PracticeCurriculumView({
             topicById={topicById}
             selectedTopicId={selectedTopicId}
             selectedSubtopicId={selectedSubtopicId}
+            selectedQuestionId={selectedQuestionId}
             onSelectTopic={onSelectTopic}
             onSelectSubtopic={onSelectSubtopic}
+            onOpenQuestionDrawer={handleOpenRowDrawer}
           />
         )}
       </div>

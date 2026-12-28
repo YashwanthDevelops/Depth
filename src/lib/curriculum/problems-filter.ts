@@ -35,6 +35,7 @@ export type AttemptStatusFilter =
 export type PreviousExperienceFilter = "all" | "prior_review" | "new";
 
 export type ProblemsFilterFacet =
+  | "query"
   | "topic"
   | "subtopic"
   | "difficulty"
@@ -43,6 +44,7 @@ export type ProblemsFilterFacet =
   | "previousExperience";
 
 export interface ProblemsFilterState {
+  query?: string;
   topicId: string | null;
   subtopicId: string | null;
   difficulty: Difficulty | null;
@@ -146,6 +148,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function hasActiveProblemsFilters(filters: ProblemsFilterState): boolean {
   return (
+    Boolean(filters.query && filters.query.trim().length > 0) ||
     filters.topicId !== null ||
     filters.subtopicId !== null ||
     filters.difficulty !== null ||
@@ -180,6 +183,8 @@ export function removeProblemsFilter(
   facet: ProblemsFilterFacet,
 ): ProblemsFilterState {
   switch (facet) {
+    case "query":
+      return { ...filters, query: "" };
     case "topic":
       return { ...filters, topicId: null };
     case "subtopic":
@@ -215,11 +220,43 @@ export function toggleProblemsSort(
   };
 }
 
+function matchesQuery(question: PracticeQuestion, rawQuery: string | undefined): boolean {
+  const normalized = rawQuery?.trim().toLowerCase() ?? "";
+  if (normalized.length === 0) {
+    return true;
+  }
+
+  if (normalized.startsWith("#")) {
+    const numQuery = normalized.slice(1).trim();
+    if (numQuery.length > 0 && /^\d+$/.test(numQuery)) {
+      return String(question.practiceNumber) === numQuery;
+    }
+  }
+
+  const lcMatch = normalized.match(/^lc\s*(\d+)$/i);
+  if (lcMatch) {
+    return String(question.leetcodeId) === lcMatch[1];
+  }
+
+  return (
+    question.title.toLowerCase().includes(normalized) ||
+    question.topicTitle.toLowerCase().includes(normalized) ||
+    question.subtopicTitle.toLowerCase().includes(normalized) ||
+    String(question.leetcodeId).includes(normalized) ||
+    `lc ${question.leetcodeId}`.includes(normalized) ||
+    `#${question.practiceNumber}`.includes(normalized)
+  );
+}
+
 function matchesFilters(
   question: PracticeQuestion,
   progress: QuestionProgress,
   filters: ProblemsFilterState,
 ): boolean {
+  if (!matchesQuery(question, filters.query)) {
+    return false;
+  }
+
   if (filters.topicId !== null && question.topicId !== filters.topicId) {
     return false;
   }
@@ -326,6 +363,16 @@ export function deriveActiveFilterChips(
 ): ActiveFilterChip[] {
   const chips: ActiveFilterChip[] = [];
 
+  const trimmedQuery = filters.query?.trim() ?? "";
+  if (trimmedQuery.length > 0) {
+    chips.push({
+      id: "chip-query",
+      facet: "query",
+      label: "Search",
+      valueLabel: trimmedQuery,
+    });
+  }
+
   if (filters.topicId !== null) {
     const topicTitle = topicById.get(filters.topicId)?.title ?? filters.topicId;
     chips.push({
@@ -421,6 +468,11 @@ export function sanitizeProblemsViewState(
     return null;
   }
 
+  const query =
+    rawFilters && typeof rawFilters.query === "string"
+      ? rawFilters.query.trim()
+      : "";
+
   const topicId =
     rawFilters &&
     typeof rawFilters.topicId === "string" &&
@@ -480,6 +532,7 @@ export function sanitizeProblemsViewState(
 
   return {
     filters: {
+      ...(query.length > 0 ? { query } : {}),
       topicId: !topics || topics.some((topic) => topic.id === topicId) ? topicId : null,
       subtopicId: !topics || topics.some((topic) =>
         (!topicId || topic.id === topicId) &&

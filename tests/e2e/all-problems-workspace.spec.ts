@@ -222,3 +222,47 @@ test.describe("All Problems workspace and advanced filtering", () => {
     expect(runtimeErrors).toEqual([]);
   });
 });
+
+test("grouped search recovers and returns keyboard focus across the full list", async ({ page }) => {
+  const errors = await openAllProblemsWorkspace(page);
+  await page.getByRole("tab", { name: "By topic" }).click();
+  const rows = page.getByTestId("curriculum-topics-view").getByRole("button", { name: "Max Consecutive Ones", exact: true });
+  const search = page.getByRole("searchbox", { name: "Search problems" });
+  await search.fill("LC 485");
+  await expect(rows).toBeVisible();
+  await expect(page.getByTestId("problems-match-count")).toContainText("Showing 1 of 288");
+  await search.fill("no-such-practice-problem");
+  await page.getByTestId("empty-remove-chip-query").click();
+  const triggers = page.locator('[data-testid^="topic-question-row-"] button').filter({ hasText: /./ });
+  await rows.press("End");
+  await expect(triggers.last()).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(triggers.nth(286)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("subtopic-question-drawer")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(triggers.nth(286)).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(rows).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test("grouped results fit desktop and mobile with filters visible", async ({ page }) => {
+  await openAllProblemsWorkspace(page);
+  await page.getByRole("tab", { name: "By topic" }).click();
+  await page.getByRole("searchbox", { name: "Search problems" }).fill("Running state");
+  const list = page.getByTestId("problems-scroll-container");
+  await expect(list.getByTestId("topic-question-row-lc-485")).toBeVisible();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await expect(page.getByTestId("problems-search-input")).toBeInViewport();
+    await expect(list.getByTestId("topic-question-row-lc-485")).toBeInViewport();
+    expect(await list.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.screenshot({
+      path: `design/evidence/74/grouped-${width}.png`,
+      animations: "disabled",
+      mask: [list.locator("[data-problems-row-trigger]")],
+      maskColor: "#78869a",
+    });
+  }
+});

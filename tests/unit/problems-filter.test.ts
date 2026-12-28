@@ -276,3 +276,67 @@ it("drops obsolete curriculum filters while retaining difficulty", () => {
   expect(sanitizeProblemsViewState(saved, loadPracticeCurriculum().topics)?.filters)
     .toMatchObject({ topicId: null, subtopicId: null, difficulty: "Easy" });
 });
+
+describe("Problems text search and keyboard navigation", () => {
+  it("filters problems by title, LeetCode id, practice number, topic, and subtopic query", () => {
+    const progress = deriveCurriculumProgress(curriculum, []);
+
+    const byTitle = filterAndSortProblems(
+      curriculum.orderedQuestions,
+      progress.byQuestion,
+      { ...DEFAULT_PROBLEMS_FILTER_STATE, query: "majority element" },
+      DEFAULT_PROBLEMS_SORT_STATE,
+    );
+    expect(byTitle.some((q) => q.leetcodeId === 169)).toBe(true);
+    expect(byTitle.length).toBeLessThan(10);
+
+    const byLeetcodeId = filterAndSortProblems(
+      curriculum.orderedQuestions,
+      progress.byQuestion,
+      { ...DEFAULT_PROBLEMS_FILTER_STATE, query: "LC 485" },
+      DEFAULT_PROBLEMS_SORT_STATE,
+    );
+    expect(byLeetcodeId.map((q) => q.leetcodeId)).toEqual([485]);
+
+    const byPracticeNumber = filterAndSortProblems(
+      curriculum.orderedQuestions,
+      progress.byQuestion,
+      { ...DEFAULT_PROBLEMS_FILTER_STATE, query: "#1" },
+      DEFAULT_PROBLEMS_SORT_STATE,
+    );
+    expect(byPracticeNumber[0]!.practiceNumber).toBe(1);
+
+    expect(
+      hasActiveProblemsFilters({ ...DEFAULT_PROBLEMS_FILTER_STATE, query: "  " }),
+    ).toBe(false);
+    expect(
+      hasActiveProblemsFilters({ ...DEFAULT_PROBLEMS_FILTER_STATE, query: "stock" }),
+    ).toBe(true);
+
+    const chips = deriveActiveFilterChips(
+      { ...DEFAULT_PROBLEMS_FILTER_STATE, query: "stock" },
+      topicById,
+      subtopicById,
+    );
+    expect(chips).toEqual([
+      {
+        id: "chip-query",
+        facet: "query",
+        label: "Search",
+        valueLabel: "stock",
+      },
+    ]);
+
+    const clearedQuery = removeProblemsFilter(
+      { ...DEFAULT_PROBLEMS_FILTER_STATE, query: "stock" },
+      "query",
+    );
+    expect(clearedQuery.query).toBe("");
+
+    const sanitized = sanitizeProblemsViewState({
+      filters: { query: "  sliding window  " },
+      sort: DEFAULT_PROBLEMS_SORT_STATE,
+    });
+    expect(sanitized?.filters.query).toBe("sliding window");
+  });
+});

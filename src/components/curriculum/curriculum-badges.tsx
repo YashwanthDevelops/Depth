@@ -171,6 +171,13 @@ export function AttemptOutcomeIcon({
   );
 }
 
+const OUTCOME_BADGE_TONE: Record<AttemptOutcome, string> = {
+  could_not_solve: "border-status-critical/35 bg-status-critical/10 text-status-critical",
+  solved_with_help: "border-status-assisted/35 bg-status-assisted/10 text-status-assisted",
+  independent_with_difficulty: "border-status-optimal/35 bg-status-optimal/10 text-status-optimal",
+  confident_and_optimal: "border-status-optimal/50 bg-status-optimal/15 text-status-optimal",
+};
+
 export function AttemptOutcomeBadge({
   outcome,
   compact = false,
@@ -184,10 +191,7 @@ export function AttemptOutcomeBadge({
       variant={OUTCOME_BADGE_VARIANT[outcome]}
       data-attempt-outcome={outcome}
       title={meta.label}
-      className={cn(
-        outcome === "could_not_solve" && "text-ink-secondary",
-        outcome === "confident_and_optimal" && "border-success/60 bg-success/15",
-      )}
+      className={cn(OUTCOME_BADGE_TONE[outcome])}
     >
       <AttemptOutcomeIcon outcome={outcome} className="h-3 w-3" />
       <span>{compact ? meta.shortLabel : meta.label}</span>
