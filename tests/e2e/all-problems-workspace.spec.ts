@@ -275,12 +275,14 @@ test("grouped results fit desktop and mobile with filters visible", async ({ pag
 
 test("sorts within subtopics before and after search and persists grouped sort and query", async ({ page }) => {
   await openAllProblemsWorkspace(page);
+  await page.getByTestId("sort-col-topic").click();
   await page.getByRole("tab", { name: "By topic" }).click();
   const group = page.getByTestId("curriculum-subtopic-topic-1-running-state");
   const titles = group.locator("[data-problems-row-trigger]");
   const sort = page.getByLabel("Sort within subtopics");
   const directionButton = page.getByTestId("problems-grouped-sort-direction");
 
+  await expect(sort).toHaveValue("sequence");
   await expect(directionButton).toHaveText("\u2191");
   await sort.selectOption("title");
   const sorted = await titles.allTextContents();

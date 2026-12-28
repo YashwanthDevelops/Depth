@@ -99,7 +99,7 @@ function FilterChipButton({
       aria-label={`Remove ${chip.label} filter: ${chip.valueLabel}`}
       onClick={() => onRemove(chip.facet)}
       className={cn(
-        "inline-flex cursor-pointer items-center gap-1 rounded-control border border-border text-ink-primary transition-colors duration-[180ms] ease-out hover:border-[#364152] hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
+        "inline-flex cursor-pointer items-center gap-1 rounded-control border border-border text-ink-primary transition-colors duration-[110ms] ease-out hover:border-[#364152] hover:bg-surface-elevated motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
         variant === "bar"
           ? "bg-surface px-2 py-0.5 text-[11px]"
           : "bg-canvas px-2.5 py-1 text-xs",
@@ -380,7 +380,12 @@ export function PracticeCurriculumView({
               type="button"
               role="tab"
               aria-selected={browseMode === "topics"}
-              onClick={() => setBrowseMode("topics")}
+              onClick={() => {
+                setBrowseMode("topics");
+                if (sort.field === "topic") {
+                  setSort((prev) => ({ ...prev, field: "sequence" }));
+                }
+              }}
               className={cn(
                 "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border px-3 text-xs font-medium transition-[background-color,border-color,color,transform] duration-[180ms] ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary",
                 browseMode === "topics"
@@ -728,7 +733,7 @@ export function PracticeCurriculumView({
               type="button"
               data-testid="clear-all-filters"
               onClick={handleClearAll}
-              className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-control border border-border bg-surface px-2.5 text-xs font-medium text-ink-secondary transition-colors duration-[180ms] ease-out hover:border-[#364152] hover:bg-surface-elevated hover:text-ink-primary motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+              className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-control border border-border bg-surface px-2.5 text-xs font-medium text-ink-secondary transition-colors duration-[110ms] ease-out hover:border-[#364152] hover:bg-surface-elevated hover:text-ink-primary motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
             >
               <RotateCcw className="h-3 w-3" aria-hidden="true" />
               <span>Clear all</span>
@@ -777,7 +782,7 @@ export function PracticeCurriculumView({
               type="button"
               data-testid="empty-clear-all-filters"
               onClick={handleClearAll}
-              className="mt-4 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border border-accent/60 bg-accent/15 px-3 text-xs font-medium text-ink-primary transition-colors duration-[180ms] hover:bg-accent/25 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
+              className="mt-4 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border border-accent/60 bg-accent/15 px-3 text-xs font-medium text-ink-primary transition-colors duration-[110ms] hover:bg-accent/25 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-primary"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Clear all filters</span>
