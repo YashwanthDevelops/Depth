@@ -85,11 +85,11 @@ test.describe("Refined visual language", () => {
     expect(metrics.buttonRadius).toBe("6px");
     expect(metrics.cardRadius).toBe("10px");
 
-    // Transitions within 180-250ms range
+    // Buttons use the shared press timing. Panels and cards transition more slowly.
+    expect(metrics.buttonTransitionDuration).toBe("0.11s");
     for (const rawDuration of [
       metrics.asideTransitionDuration,
       metrics.cardTransitionDuration,
-      metrics.buttonTransitionDuration,
     ]) {
       const durationsMs = rawDuration
         .split(",")
