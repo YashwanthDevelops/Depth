@@ -68,16 +68,10 @@ export function SessionNotice({ model }: { model: Workspace }) {
 }
 
 export function TodayControls({ model }: { model: Workspace }) {
-  const { ready, state } = model.controller;
   const dueCount = model.dueReviewIds.length;
   return (
     <div className="space-y-2 border-b border-border bg-surface px-3.5 py-2.5 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <DailyTime model={model} />
-        <Button size="sm" variant="secondary" disabled={!ready} onClick={() => model.show("Today")}>
-          {state.active ? "Full Today" : "Start session"} <ArrowUpRight size={13} />
-        </Button>
-      </div>
+      <DailyTime model={model} />
       {dueCount > 0 && (
         <div className="flex items-center justify-between gap-2 text-[11px] text-ink-secondary">
           <span data-testid="today-due-summary" className="font-mono tabular-nums">

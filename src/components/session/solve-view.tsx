@@ -160,7 +160,7 @@ export function SolveWork({
   return (
     <fieldset
       disabled={!!error}
-      className="session-card min-w-0 space-y-5"
+      className="session-card min-w-0 space-y-5 max-sm:[&_:is(button,a,summary,select,input)]:min-h-11 max-sm:[&_summary]:content-center"
       tabIndex={-1}
       data-testid="solve-work"
       data-blind={blindActive ? "true" : "false"}
@@ -213,7 +213,7 @@ export function SolveWork({
           )}
         </div>
 
-        <h1 className="tracking-[-0.02em]">{question.title}</h1>
+        <h1 className="tracking-[-0.01em]">{question.title}</h1>
 
         {!hidePattern ? (
           <p className="text-xs text-ink-secondary" data-testid="solve-pattern-info">
@@ -264,30 +264,31 @@ export function SolveWork({
 
       {/* Revealed or guided prior notes & mistakes */}
       {!hideNotes && priorNotes.length > 0 && (
-        <div
+        <details
+          open={blindActive}
           data-testid="prior-notes-panel"
           className="space-y-1 rounded-control border border-border bg-canvas p-3 text-xs"
         >
-          <strong className="text-ink-primary">Prior notes & mistakes</strong>
+          <summary className="font-medium text-ink-primary">Prior notes & mistakes</summary>
           {priorNotes.slice(-3).map((a) => (
             <p key={a.id} className="text-ink-secondary">
               {a.tags?.length ? `[${a.tags.join(", ")}] ` : ""}
               {a.note ?? ""}
             </p>
           ))}
-        </div>
+        </details>
       )}
 
       {/* Revealed or guided previous work & scheduling context */}
       {!hidePreviousWork && qLearning && qLearning.effectiveAttemptCount > 0 && (
-        <div
+        <details
+          open={blindActive}
           data-testid="previous-work-panel"
           className="space-y-1 rounded-control border border-border bg-canvas p-3 text-xs"
         >
+          <summary className="font-medium text-ink-primary">Previous work</summary>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <strong className="text-ink-primary">
-              Previous work · {MASTERY_LABELS[qLearning.masteryState]}
-            </strong>
+            <strong>{MASTERY_LABELS[qLearning.masteryState]}</strong>
             <span className="font-mono text-ink-secondary">
               {qLearning.intervalDays ? `Interval ${qLearning.intervalDays}d` : ""}
               {qLearning.dueDate ? ` · Due ${qLearning.dueDate}` : ""}
@@ -300,7 +301,7 @@ export function SolveWork({
               {a.reflection ? ` — ${a.reflection}` : ""}
             </p>
           ))}
-        </div>
+        </details>
       )}
 
       {/* Timer & external launch strip */}
@@ -358,7 +359,7 @@ export function SolveWork({
             onClick={() => {
               if (!open || onBreak) send({ type: "start" });
             }}
-            className="inline-flex items-center gap-2 rounded-control bg-accent px-4 py-2 text-xs font-medium text-canvas transition-opacity hover:opacity-90"
+            className="inline-flex items-center justify-center gap-2 rounded-control bg-accent px-4 py-2 text-xs font-medium text-canvas transition-opacity hover:opacity-90"
           >
             Open on LeetCode <ExternalLink size={14} />
           </a>
