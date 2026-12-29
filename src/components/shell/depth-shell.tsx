@@ -770,6 +770,7 @@ export function DepthShell({
 
   const workspace: Workspace = {
     controller,
+    curriculum,
     questions,
     ready,
     unfinished,
@@ -778,6 +779,12 @@ export function DepthShell({
     learning: learningState,
     learningSettings: learningPersistence.settings,
     canonicalAttempts,
+    nextRecommendation: roadmapProgress.next
+      ? {
+          title: roadmapProgress.next.question.subtopicTitle,
+          topicTitle: roadmapProgress.next.question.topicTitle,
+        }
+      : null,
     onUpdateAttempt: handleUpdateAttempt,
     onDeleteAttempt: handleDeleteAttempt,
     onRestoreAttempt: handleRestoreAttempt,
@@ -785,6 +792,15 @@ export function DepthShell({
       show(null);
       setFocusMode(INITIAL_FOCUS_MODE_STATE);
       setActiveView("revision");
+    },
+    onOpenJournal: () => {
+      show(null);
+      setFocusMode(INITIAL_FOCUS_MODE_STATE);
+      setActiveView("knowledge");
+    },
+    onBackToToday: () => {
+      show(null);
+      handleOpenTodayPanel();
     },
     onExpandNote: (input) => void handleExpandNote(input),
     show,
@@ -968,8 +984,11 @@ export function DepthShell({
     [handleSelectSubtopic],
   );
 
+  const problemsReturnScrollTopRef = useRef<number | null>(null);
+
   const handleOpenProblemFromAllProblems = useCallback(
     (question: PracticeQuestion, scrollTop: number) => {
+      problemsReturnScrollTopRef.current = scrollTop;
       handleSelectSubtopic(
         question.topicId,
         question.subtopicId,
@@ -980,6 +999,22 @@ export function DepthShell({
     },
     [handleSelectSubtopic],
   );
+
+  useEffect(() => {
+    if (activeView !== "problems") return;
+    const savedScrollTop = problemsReturnScrollTopRef.current;
+    if (savedScrollTop === null) return;
+    problemsReturnScrollTopRef.current = null;
+    const frame = window.requestAnimationFrame(() => {
+      const scrollContainer = document.querySelector<HTMLElement>(
+        '[data-testid="problems-scroll-container"]',
+      );
+      if (scrollContainer) {
+        scrollContainer.scrollTop = savedScrollTop;
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeView]);
 
   const openCommandPalette = useCallback((mode: CommandPaletteMode) => {
     const activeEl = document.activeElement;
@@ -2191,6 +2226,8 @@ export function DepthShell({
               }}
               onCreateNote={(q) => void handleOpenQuestionNote(q)}
               onOpenRelatedQuestion={(qId) => setDetailQuestionId(qId)}
+              saveError={curriculumOverlay.saveError}
+              onRetrySave={curriculumOverlay.retrySave}
             />
           ) : (
             <PracticeCurriculumView
@@ -2345,6 +2382,12 @@ export function DepthShell({
                   returnLabel={subtopicReturnLabel}
                   onPractice={practice}
                   onOpenDetail={(qId) => {
+                    const scrollContainer = document.querySelector<HTMLElement>(
+                      '[data-testid="problems-scroll-container"]',
+                    );
+                    if (activeView === "problems" && scrollContainer) {
+                      problemsReturnScrollTopRef.current = scrollContainer.scrollTop;
+                    }
                     setDetailReturnView(activeView);
                     setDetailQuestionId(qId);
                     setActiveView("problem-detail");
@@ -2484,6 +2527,12 @@ export function DepthShell({
                   returnLabel={subtopicReturnLabel}
                   onPractice={practice}
                   onOpenDetail={(qId) => {
+                    const scrollContainer = document.querySelector<HTMLElement>(
+                      '[data-testid="problems-scroll-container"]',
+                    );
+                    if (activeView === "problems" && scrollContainer) {
+                      problemsReturnScrollTopRef.current = scrollContainer.scrollTop;
+                    }
                     setDetailReturnView(activeView);
                     setDetailQuestionId(qId);
                     setActiveView("problem-detail");

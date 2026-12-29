@@ -43,7 +43,7 @@ export function useCurriculumOverlay(repository?: DepthRepository, cloud = false
   }, [loadOverlay]);
 
   const commit = useCallback(
-    (nextOverlay: CurriculumOverlay) => {
+    async (nextOverlay: CurriculumOverlay): Promise<boolean> => {
       const next: CurriculumOverlay = {
         ...nextOverlay,
         revision: stateRef.current.revision + 1,
@@ -51,12 +51,14 @@ export function useCurriculumOverlay(repository?: DepthRepository, cloud = false
       };
       setState(next);
       stateRef.current = next;
-      repo
-        .saveCurriculumOverlay(next)
-        .then(() => setSaveError(null))
-        .catch((error: unknown) => {
-          setSaveError(error instanceof Error ? error.message : "Could not save curriculum edits.");
-        });
+      try {
+        await repo.saveCurriculumOverlay(next);
+        setSaveError(null);
+        return true;
+      } catch (error: unknown) {
+        setSaveError(error instanceof Error ? error.message : "Could not save curriculum edits.");
+        return false;
+      }
     },
     [repo],
   );
@@ -64,21 +66,57 @@ export function useCurriculumOverlay(repository?: DepthRepository, cloud = false
   const retrySave = useCallback(() => {
     return repo
       .saveCurriculumOverlay(stateRef.current)
-      .then(() => setSaveError(null))
+      .then(() => {
+        setSaveError(null);
+        return true;
+      })
       .catch((error: unknown) => {
         setSaveError(error instanceof Error ? error.message : "Could not save curriculum edits.");
+        return false;
       });
   }, [repo]);
 
+  const saveOverlay = useCallback(
+    async (next: CurriculumOverlay): Promise<boolean> => {
+      const catalog = Object.values(next.questions);
+      if (cloud && catalog.length) {
+        try {
+          const response = await fetch("/api/workspace/catalog", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ catalog }),
+          });
+          if (!response.ok) {
+            let reason =
+              "This edit was rejected because it conflicts with restricted content or failed validation.";
+            try {
+              const payload = (await response.json()) as { error?: string };
+              if (payload?.error) reason = payload.error;
+            } catch {
+              // keep default message
+            }
+            setSaveError(reason);
+            return false;
+          }
+        } catch {
+          setSaveError("Could not verify catalog edits against the workspace server.");
+          return false;
+        }
+      }
+      return commit(next);
+    },
+    [cloud, commit],
+  );
+
   const restoreDefaults = useCallback(() => {
-    commit(createEmptyCurriculumOverlay());
+    return commit(createEmptyCurriculumOverlay());
   }, [commit]);
 
   const updateQuestion = useCallback(
     (questionId: string, patch: Partial<QuestionOverlayItem>) => {
       const current = stateRef.current;
       const existing = current.questions[questionId] ?? { id: questionId };
-      commit({
+      return saveOverlay({
         ...current,
         questions: {
           ...current.questions,
@@ -90,19 +128,19 @@ export function useCurriculumOverlay(repository?: DepthRepository, cloud = false
         },
       });
     },
-    [commit],
+    [saveOverlay],
   );
 
   const archiveQuestion = useCallback(
     (questionId: string) => {
-      updateQuestion(questionId, { archived: true });
+      return updateQuestion(questionId, { archived: true });
     },
     [updateQuestion],
   );
 
   const restoreQuestion = useCallback(
     (questionId: string) => {
-      updateQuestion(questionId, { archived: false });
+      return updateQuestion(questionId, { archived: false });
     },
     [updateQuestion],
   );
@@ -115,22 +153,7 @@ export function useCurriculumOverlay(repository?: DepthRepository, cloud = false
     saveError,
     retryLoad: loadOverlay,
     retrySave,
-    saveOverlay: async (next: CurriculumOverlay) => {
-      const catalog = Object.values(next.questions);
-      if (cloud && catalog.length) {
-        try {
-          const response = await fetch("/api/workspace/catalog", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ catalog }),
-          });
-          if (!response.ok) throw Error();
-        } catch {
-          return false;
-        }
-      }
-      commit(next);
-      return true;
-    },
+    saveOverlay,
     restoreDefaults,
     updateQuestion,
     archiveQuestion,

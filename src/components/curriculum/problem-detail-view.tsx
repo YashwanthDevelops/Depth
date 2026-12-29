@@ -8,10 +8,11 @@ import {
   Clock,
   ExternalLink,
   FileText,
+  Pencil,
   Play,
   RotateCcw,
 } from "lucide-react";
-import type { PracticeCurriculum, PracticeQuestion } from "@/lib/curriculum/types";
+import type { Difficulty, PracticeCurriculum, PracticeQuestion } from "@/lib/curriculum/types";
 import type {
   ExtraPracticePriority,
   QuestionMetadata,
@@ -38,12 +39,17 @@ interface ProblemDetailViewProps {
   notes: readonly KnowledgeNote[];
   onBack: () => void;
   onPractice: (questionId: string, blind: boolean) => void;
-  onUpdateMetadata: (questionId: string, patch: Partial<QuestionOverlayItem>) => void;
-  onArchive: (questionId: string) => void;
-  onRestore: (questionId: string) => void;
+  onUpdateMetadata: (
+    questionId: string,
+    patch: Partial<QuestionOverlayItem>,
+  ) => Promise<boolean> | boolean | void;
+  onArchive: (questionId: string) => Promise<boolean> | boolean | void;
+  onRestore: (questionId: string) => Promise<boolean> | boolean | void;
   onOpenNote: (noteId: string) => void;
   onCreateNote: (question: PracticeQuestion) => void;
   onOpenRelatedQuestion: (questionId: string) => void;
+  saveError?: string | null;
+  onRetrySave?: () => void;
 }
 
 function formatDuration(ms: number | undefined): string {
@@ -68,10 +74,20 @@ export function ProblemDetailView({
   onOpenNote,
   onCreateNote,
   onOpenRelatedQuestion,
+  saveError,
+  onRetrySave,
 }: ProblemDetailViewProps) {
   const [tagDraft, setTagDraft] = useState("");
   const [compareLeftId, setCompareLeftId] = useState<string>("");
   const [compareRightId, setCompareRightId] = useState<string>("");
+  const [isEditing, setIsEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState(question.title);
+  const [editUrl, setEditUrl] = useState(question.url);
+  const [editDifficulty, setEditDifficulty] = useState<Difficulty>(question.difficulty);
+  const [editTopicId, setEditTopicId] = useState(question.topicId);
+  const [editSubtopicId, setEditSubtopicId] = useState(question.subtopicId);
+  const [editValidationError, setEditValidationError] = useState<string | null>(null);
+  const [confirmArchive, setConfirmArchive] = useState(false);
 
   const questionAttempts = useMemo(
     () =>
@@ -120,8 +136,45 @@ export function ProblemDetailView({
   const handleAddTag = () => {
     const cleaned = tagDraft.trim();
     if (!cleaned || tags.includes(cleaned)) return;
-    onUpdateMetadata(question.id, { tags: [...tags, cleaned] });
+    void onUpdateMetadata(question.id, { tags: [...tags, cleaned] });
     setTagDraft("");
+  };
+
+  const openEditPanel = () => {
+    setEditTitle(question.title);
+    setEditUrl(question.url);
+    setEditDifficulty(question.difficulty);
+    setEditTopicId(question.topicId);
+    setEditSubtopicId(question.subtopicId);
+    setEditValidationError(null);
+    setIsEditing(true);
+  };
+
+  const selectedEditTopic =
+    curriculum.topics.find((t) => t.id === editTopicId) ?? curriculum.topics[0];
+
+  const handleSaveEdit = async () => {
+    const trimmedTitle = editTitle.trim();
+    const trimmedUrl = editUrl.trim();
+    if (!trimmedTitle) {
+      setEditValidationError("Title cannot be empty.");
+      return;
+    }
+    if (trimmedUrl && !/^https?:\/\//i.test(trimmedUrl)) {
+      setEditValidationError("URL must start with http:// or https://.");
+      return;
+    }
+    setEditValidationError(null);
+    const result = await onUpdateMetadata(question.id, {
+      title: trimmedTitle,
+      url: trimmedUrl || question.url,
+      difficulty: editDifficulty,
+      primaryTopicId: editTopicId,
+      primarySubtopicId: editSubtopicId,
+    });
+    if (result !== false) {
+      setIsEditing(false);
+    }
   };
 
   return (
@@ -152,11 +205,20 @@ export function ProblemDetailView({
             <Button size="sm" variant="secondary" onClick={() => onPractice(question.id, false)}>
               Guided solve
             </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={isEditing ? () => setIsEditing(false) : openEditPanel}
+              data-testid="detail-edit-button"
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              {isEditing ? "Close edit" : "Edit & move"}
+            </Button>
             {isArchived ? (
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => onRestore(question.id)}
+                onClick={() => void onRestore(question.id)}
                 data-testid="detail-restore-button"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -166,7 +228,7 @@ export function ProblemDetailView({
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => onArchive(question.id)}
+                onClick={() => setConfirmArchive(true)}
                 data-testid="detail-archive-button"
               >
                 <Archive className="h-3.5 w-3.5" aria-hidden="true" />
@@ -175,6 +237,172 @@ export function ProblemDetailView({
             )}
           </div>
         </div>
+
+        {saveError && (
+          <div
+            role="alert"
+            data-testid="detail-save-error"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-warning/40 bg-warning/10 px-4 py-2.5 text-xs text-warning"
+          >
+            <span>{saveError}</span>
+            {onRetrySave && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={onRetrySave}
+                data-testid="detail-retry-save"
+              >
+                Retry save
+              </Button>
+            )}
+          </div>
+        )}
+
+        {confirmArchive && !isArchived && (
+          <div
+            role="alertdialog"
+            aria-label="Confirm archive problem"
+            data-testid="detail-archive-confirm-panel"
+            className="rounded-card border border-warning/40 bg-warning/10 p-4 text-xs"
+          >
+            <p className="font-semibold text-ink-primary">
+              Archive #{metadata?.originalPracticeNumber ?? question.practiceNumber} {question.title}?
+            </p>
+            <p className="mt-1 text-ink-secondary">
+              Archiving removes this problem from active counts, roadmap progress, and scheduled plans.
+              Its stable identity and all {questionAttempts.length} recorded attempt
+              {questionAttempts.length === 1 ? "" : "s"} remain preserved and can be restored anytime from
+              Curriculum Editor → Archived.
+            </p>
+            <div className="mt-3 flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={async () => {
+                  const ok = await onArchive(question.id);
+                  if (ok !== false) {
+                    setConfirmArchive(false);
+                  }
+                }}
+                data-testid="detail-archive-confirm"
+              >
+                Confirm archive
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setConfirmArchive(false)}
+                data-testid="detail-archive-cancel"
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {isEditing && (
+          <section
+            data-testid="detail-edit-panel"
+            className="rounded-card border border-border bg-surface p-4 text-xs"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-ink-primary">Edit & Move Problem</h3>
+                <p className="text-ink-secondary">
+                  Stable identity (#{metadata?.originalPracticeNumber ?? question.practiceNumber}) and
+                  all {questionAttempts.length} recorded attempt{questionAttempts.length === 1 ? "" : "s"}{" "}
+                  are preserved when editing or moving.
+                </p>
+              </div>
+            </div>
+
+            {editValidationError && (
+              <p role="alert" className="mb-3 text-warning">
+                {editValidationError}
+              </p>
+            )}
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="space-y-1">
+                <span className="text-ink-secondary">Title</span>
+                <input
+                  type="text"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  data-testid="detail-edit-title"
+                  className="h-8 w-full rounded-control border border-border bg-background px-2.5 text-xs text-ink-primary"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-ink-secondary">URL</span>
+                <input
+                  type="url"
+                  value={editUrl}
+                  onChange={(e) => setEditUrl(e.target.value)}
+                  data-testid="detail-edit-url"
+                  className="h-8 w-full rounded-control border border-border bg-background px-2.5 text-xs text-ink-primary"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-ink-secondary">Difficulty</span>
+                <select
+                  value={editDifficulty}
+                  onChange={(e) => setEditDifficulty(e.target.value as Difficulty)}
+                  data-testid="detail-edit-difficulty"
+                  className="h-8 w-full rounded-control border border-border bg-background px-2 text-xs text-ink-primary"
+                >
+                  <option value="Easy">Easy</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Hard">Hard</option>
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="text-ink-secondary">Primary Topic</span>
+                <select
+                  value={editTopicId}
+                  onChange={(e) => {
+                    const nextTopicId = e.target.value;
+                    setEditTopicId(nextTopicId);
+                    const nextTopic = curriculum.topics.find((t) => t.id === nextTopicId);
+                    setEditSubtopicId(nextTopic?.subtopics[0]?.id ?? "");
+                  }}
+                  data-testid="detail-edit-topic"
+                  className="h-8 w-full rounded-control border border-border bg-background px-2 text-xs text-ink-primary"
+                >
+                  {curriculum.topics.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1 md:col-span-2">
+                <span className="text-ink-secondary">Primary Subtopic</span>
+                <select
+                  value={editSubtopicId}
+                  onChange={(e) => setEditSubtopicId(e.target.value)}
+                  data-testid="detail-edit-subtopic"
+                  className="h-8 w-full rounded-control border border-border bg-background px-2 text-xs text-ink-primary"
+                >
+                  {(selectedEditTopic?.subtopics ?? []).map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="mt-3 flex items-center gap-2">
+              <Button size="sm" onClick={() => void handleSaveEdit()} data-testid="detail-edit-save">
+                Save changes
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setIsEditing(false)}>
+                Cancel
+              </Button>
+            </div>
+          </section>
+        )}
 
         <header className="rounded-card border border-border bg-surface p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">

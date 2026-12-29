@@ -89,6 +89,11 @@ export function CurriculumEditorWorkspace({
   const [history, setHistory] = useState(() => createDraftHistory<CurriculumOverlay>(overlay));
   const [isDirty, setIsDirty] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [confirmRestoreDefaults, setConfirmRestoreDefaults] = useState(false);
+  const [orderTopicId, setOrderTopicId] = useState(baseCurriculum.topics[0]?.id ?? "");
+  const [orderSubtopicId, setOrderSubtopicId] = useState(
+    baseCurriculum.topics[0]?.subtopics[0]?.id ?? "",
+  );
 
   // Add single URL form
   const [singleUrl, setSingleUrl] = useState("");
@@ -375,6 +380,28 @@ export function CurriculumEditorWorkspace({
 
   const effectiveEdges = activeDraft.prerequisiteEdgesOverride ?? [...baseEdges];
 
+  const orderTopicObj =
+    draftEffective.curriculum.topics.find((t) => t.id === orderTopicId) ??
+    draftEffective.curriculum.topics[0];
+  const orderSubtopicObj =
+    orderTopicObj?.subtopics.find((s) => s.id === orderSubtopicId) ??
+    orderTopicObj?.subtopics[0];
+
+  const handleMoveProblem = (fromIdx: number, delta: number) => {
+    if (!orderSubtopicObj) return;
+    const toIdx = fromIdx + delta;
+    if (toIdx < 0 || toIdx >= orderSubtopicObj.questions.length) return;
+    const ids = orderSubtopicObj.questions.map((q) => q.id);
+    const nextIds = moveItemInArray(ids, fromIdx, toIdx);
+    commitDraft({
+      ...activeDraft,
+      questionOrderBySubtopic: {
+        ...activeDraft.questionOrderBySubtopic,
+        [orderSubtopicObj.id]: nextIds,
+      },
+    });
+  };
+
   return (
     <div
       data-testid="curriculum-editor-workspace"
@@ -425,11 +452,8 @@ export function CurriculumEditorWorkspace({
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => {
-              onRestoreDefaults();
-              setIsDirty(false);
-              setStatusMessage("Restored baseline curriculum defaults.");
-            }}
+            onClick={() => setConfirmRestoreDefaults(true)}
+            data-testid="editor-restore-defaults-button"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             Restore defaults
@@ -437,10 +461,54 @@ export function CurriculumEditorWorkspace({
         </div>
       </div>
 
+      {confirmRestoreDefaults && (
+        <div
+          role="alertdialog"
+          aria-label="Confirm restore curriculum defaults"
+          data-testid="editor-restore-defaults-confirm-panel"
+          className="border-b border-warning/40 bg-warning/10 px-5 py-3 text-xs"
+        >
+          <p className="font-semibold text-ink-primary">
+            Restore baseline curriculum defaults?
+          </p>
+          <p className="mt-1 text-ink-secondary">
+            This removes custom topics, custom subtopics, problem edits, order overrides, and archived
+            overrides. Your recorded attempt history and learning progress remain preserved.
+          </p>
+          <div className="mt-2.5 flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                onRestoreDefaults();
+                setIsDirty(false);
+                setConfirmRestoreDefaults(false);
+                setStatusMessage("Restored baseline curriculum defaults.");
+              }}
+              data-testid="editor-restore-defaults-confirm"
+            >
+              Confirm restore defaults
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setConfirmRestoreDefaults(false)}
+              data-testid="editor-restore-defaults-cancel"
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+
       {saveError && (
-        <div className="flex items-center justify-between border-b border-warning/40 bg-warning/10 px-5 py-2 text-xs text-warning">
+        <div
+          role="alert"
+          data-testid="editor-save-error"
+          className="flex items-center justify-between border-b border-warning/40 bg-warning/10 px-5 py-2 text-xs text-warning"
+        >
           <span>{saveError}</span>
-          <Button size="sm" variant="ghost" onClick={onRetrySave}>
+          <Button size="sm" variant="ghost" onClick={onRetrySave} data-testid="editor-retry-save">
             Retry save
           </Button>
         </div>
@@ -659,6 +727,96 @@ export function CurriculumEditorWorkspace({
                     </li>
                   );
                 })}
+              </ul>
+            </section>
+
+            <section className="rounded-card border border-border bg-surface p-4 lg:col-span-2">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold">Subtopic Problem Order</h3>
+                  <p className="text-xs text-ink-secondary">
+                    Reorder problems within a subtopic while preserving stable IDs and attempt history.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={orderTopicObj?.id ?? ""}
+                    onChange={(e) => {
+                      setOrderTopicId(e.target.value);
+                      const nextTopic = draftEffective.curriculum.topics.find(
+                        (t) => t.id === e.target.value,
+                      );
+                      setOrderSubtopicId(nextTopic?.subtopics[0]?.id ?? "");
+                    }}
+                    aria-label="Order topic"
+                    data-testid="editor-order-topic"
+                    className="h-8 rounded-control border border-border bg-background px-2 text-xs text-ink-primary"
+                  >
+                    {draftEffective.curriculum.topics.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={orderSubtopicObj?.id ?? ""}
+                    onChange={(e) => setOrderSubtopicId(e.target.value)}
+                    aria-label="Order subtopic"
+                    data-testid="editor-order-subtopic"
+                    className="h-8 rounded-control border border-border bg-background px-2 text-xs text-ink-primary"
+                  >
+                    {(orderTopicObj?.subtopics ?? []).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <ul
+                data-testid="editor-problem-order-list"
+                className="max-h-[320px] space-y-1.5 overflow-y-auto pr-1"
+              >
+                {(orderSubtopicObj?.questions ?? []).map((q, idx, list) => (
+                  <li
+                    key={q.id}
+                    data-testid={`editor-order-row-${q.id}`}
+                    className="flex items-center justify-between gap-2 rounded-control border border-border bg-background px-3 py-1.5 text-xs"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onOpenQuestionDetail(q.id)}
+                      className="min-w-0 flex-1 cursor-pointer truncate text-left hover:text-accent"
+                    >
+                      <span className="mr-2 text-ink-secondary">#{q.practiceNumber}</span>
+                      <span className="font-medium">{q.title}</span>
+                    </button>
+                    <div className="flex items-center gap-1">
+                      <DifficultyBadge difficulty={q.difficulty} />
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={idx === 0}
+                        onClick={() => handleMoveProblem(idx, -1)}
+                        aria-label={`Move ${q.title} up`}
+                        data-testid={`editor-move-up-${q.id}`}
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={idx === list.length - 1}
+                        onClick={() => handleMoveProblem(idx, 1)}
+                        aria-label={`Move ${q.title} down`}
+                        data-testid={`editor-move-down-${q.id}`}
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </li>
+                ))}
               </ul>
             </section>
           </div>

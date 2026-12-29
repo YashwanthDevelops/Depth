@@ -198,4 +198,19 @@ describe("curriculum overlay engine", () => {
     expect(clean.questions["lc-1"].extraPracticePriority).toBeUndefined();
     expect(clean.questions[""]).toBeUndefined();
   });
+
+  it("reorders problems within a subtopic while preserving stable IDs and original practice numbers", () => {
+    const baseSubtopic = baseCurriculum.topics[0].subtopics[0];
+    const originalIds = baseSubtopic.questions.map((q) => q.id);
+    const reorderedIds = moveItemInArray(originalIds, 0, 1);
+
+    const overlay = createEmptyCurriculumOverlay();
+    overlay.questionOrderBySubtopic[baseSubtopic.id] = reorderedIds;
+
+    const effective = applyCurriculumOverlay(baseCurriculum, PREREQUISITE_EDGES, overlay);
+    const updatedSubtopic = effective.curriculum.topics[0].subtopics[0];
+    expect(updatedSubtopic.questions.map((q) => q.id)).toEqual(reorderedIds);
+    expect(updatedSubtopic.questions[0].practiceNumber).toBe(baseSubtopic.questions[1].practiceNumber);
+    expect(updatedSubtopic.questions[1].practiceNumber).toBe(baseSubtopic.questions[0].practiceNumber);
+  });
 });
