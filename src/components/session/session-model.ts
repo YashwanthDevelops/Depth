@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { PracticeQuestion } from "@/lib/curriculum/types";
+import type { PracticeCurriculum, PracticeQuestion } from "@/lib/curriculum/types";
 import type { AttemptRecord, RevisionMode } from "@/lib/learning/attempts";
 import {
   changeSession,
@@ -22,6 +22,7 @@ import type { SessionController } from "@/lib/storage/use-sessions";
 export type Screen = "Today" | "Solve" | "History";
 export type Workspace = {
   controller: SessionController;
+  curriculum: PracticeCurriculum;
   questions: Map<string, PracticeQuestion>;
   ready: string[];
   unfinished: string[];
@@ -30,10 +31,13 @@ export type Workspace = {
   learning: DerivedLearningState;
   learningSettings: LearningSettings;
   canonicalAttempts: readonly AttemptRecord[];
+  nextRecommendation: { title: string; topicTitle?: string } | null;
   onUpdateAttempt: (attemptId: string, patch: Partial<AttemptRecord>) => void;
   onDeleteAttempt: (attemptId: string) => void;
   onRestoreAttempt: (attemptId: string) => void;
   onOpenRevision: () => void;
+  onOpenJournal: () => void;
+  onBackToToday: () => void;
   onExpandNote?: (input: {
     question: PracticeQuestion;
     note?: string;

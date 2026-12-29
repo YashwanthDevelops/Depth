@@ -48,7 +48,7 @@ test("60-minute session recovers across reload and retains outcomes, skips and d
   await expect(dialog(page)).toContainText("Assistance 2");
   await expect(dialog(page)).toContainText("Check boundaries");
   await expect(dialog(page)).toContainText("Skipped at 05:00");
-  await dialog(page).getByRole("button", { name: "Today" }).click();
+  await dialog(page).getByRole("button", { name: "Today", exact: true }).click();
   await expect(dialog(page)).toContainText("30:00 active");
   await expect(dialog(page)).toContainText("2 covered");
 });
@@ -220,4 +220,60 @@ test("background drawer shortcuts stay inactive during a session and companion s
   await button(companion, "Start timer").click();
   await expect(button(companion, "Pause")).toBeVisible();
   await button(companion, "End session").click();
+});
+
+test("session summary celebrates a real coverage milestone once, never replays on reload, and links to Journal and Today", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await button(page, "Start session").click();
+  await dialog(page).getByRole("combobox", { name: "Source" }).selectOption("Custom");
+  await dialog(page).getByRole("button", { name: "Rotate Array", exact: true }).click();
+  await dialog(page).getByRole("button", { name: "Next Permutation", exact: true }).click();
+  await button(page, "Quick Start").click();
+  await button(page, "Solved with help").click();
+  await button(page, "Confident and optimal").click();
+
+  const summary = dialog(page).getByTestId("latest-session-summary");
+  const milestone = summary.getByTestId("coverage-milestone-banner");
+  await expect(milestone).toBeVisible();
+  await expect(milestone).toContainText("In-place ordering");
+  await expect(milestone).toContainText("2/2 covered");
+  await expect(milestone).toContainText("0/2 mastered");
+  await expect(milestone).toHaveAttribute("data-milestone-duration-ms", "460");
+  await expect(milestone).toHaveAttribute("data-milestone-animated", "true");
+
+  await summary.getByRole("button", { name: "Timeline", exact: true }).click();
+  await expect(summary.getByRole("button", { name: "Timeline", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await summary.getByRole("button", { name: "Ledger", exact: true }).click();
+
+  await page.screenshot({ path: "design/evidence/71/summary-1440.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "design/evidence/71/summary-390.png" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // Reloading must not replay the milestone animation while preserving equivalent static feedback.
+  await page.reload();
+  await button(page, "Start session").click();
+  await button(page, "History").click();
+  const reloadedMilestone = dialog(page)
+    .getByTestId("latest-session-summary")
+    .getByTestId("coverage-milestone-banner");
+  await expect(reloadedMilestone).toBeVisible();
+  await expect(reloadedMilestone).toContainText("2/2 covered");
+  await expect(reloadedMilestone).toHaveAttribute("data-milestone-animated", "false");
+
+  // Route back to Today works directly from the summary.
+  await dialog(page).getByTestId("latest-session-summary").getByRole("button", { name: "Back to Today" }).click();
+  await expect(dialog(page)).toBeHidden();
+
+  // Journal access works directly from the summary.
+  await button(page, "Start session").click();
+  await button(page, "History").click();
+  await dialog(page).getByTestId("latest-session-summary").getByRole("button", { name: "Journal" }).click();
+  await expect(dialog(page)).toBeHidden();
 });

@@ -2,27 +2,18 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUpRight, Check, Clock3, History, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Check, Clock3, History, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  activities,
   createSession,
   modes,
-  totals,
   type Settings,
-  type SolveSession,
 } from "@/lib/learning/solve-session";
 import {
-  ATTEMPT_OUTCOMES,
   REVISION_MODES,
-  getAttemptOutcomeMeta,
-  isIndependentOutcome,
-  type AttemptOutcome,
-  type AttemptRecord,
   type RevisionMode,
 } from "@/lib/learning/attempts";
 import { deriveMixedSessionQueue } from "@/lib/learning/revision-queue";
-import { MASTERY_LABELS } from "@/lib/learning/spaced-repetition";
 import {
   activeToday,
   clock,
@@ -32,6 +23,7 @@ import {
   type Screen,
   type Workspace,
 } from "./session-model";
+import { SessionSummary } from "./session-summary";
 import { SolveView, SolveWork } from "./solve-view";
 
 function DailyTime({ model }: { model: Workspace }) {
@@ -390,178 +382,6 @@ function Minutes({ value, save }: { value: number; save: (n: number) => void }) 
   );
 }
 
-function Summary({ session: s, model }: { session: SolveSession; model: Workspace }) {
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [lastEdit, setLastEdit] = useState<{ attemptId: string; previous: AttemptRecord } | null>(
-    null,
-  );
-  const canonicalById = useMemo(
-    () => new Map(model.canonicalAttempts.map((a) => [a.id, a])),
-    [model.canonicalAttempts],
-  );
-  const effectiveAttempts = s.attempts
-    .map((a) => canonicalById.get(a.id) ?? a)
-    .filter((a) => !a.deletedAt);
-  const deletedAttempts = s.attempts
-    .map((a) => canonicalById.get(a.id) ?? a)
-    .filter((a) => Boolean(a.deletedAt));
-
-  const time = totals(s, s.ended!);
-  const count = effectiveAttempts.length;
-  const independent = effectiveAttempts.filter((a) => isIndependentOutcome(a.outcome)).length;
-  const title = (id: string) => model.questions.get(id)?.title;
-
-  return (
-    <section className="session-card space-y-3">
-      <div className="session-row">
-        <h2>{new Date(s.started).toLocaleString()}</h2>
-        <strong>{clock(time.active)} active</strong> · {clock(time.break)} on break
-        {s.blind && <span className="rounded border border-border px-1.5 py-0.5 text-xs">Blind</span>}
-      </div>
-      <p>{activities.map((k) => k + " " + clock(time[k])).join(" · ")}</p>
-      <p>
-        {count} recorded ·{" "}
-        {count ? Math.round((independent * 100) / count) + "% independent" : "No outcomes"} ·{" "}
-        {s.skips.length} skipped
-      </p>
-      {lastEdit && (
-        <div role="status" className="session-row rounded-control border border-border px-3 py-2 text-xs">
-          <span>Attempt updated for {title(lastEdit.previous.questionId)}. Schedule recalculated.</span>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              model.onUpdateAttempt(lastEdit.attemptId, lastEdit.previous);
-              setLastEdit(null);
-            }}
-          >
-            <RotateCcw size={12} /> Undo edit
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setLastEdit(null)}>
-            Dismiss
-          </Button>
-        </div>
-      )}
-      {effectiveAttempts.map((a) => {
-        const qState = model.learning.byQuestion.get(a.questionId);
-        const isEditing = editingId === a.id;
-        return (
-          <div key={a.id} className="space-y-1.5 border-t border-border pt-3">
-            <div className="session-row">
-              <strong>{title(a.questionId)}</strong>
-              <span>{getAttemptOutcomeMeta(a.outcome).label}</span>
-              <span className="font-mono">{clock(a.durationMs ?? 0)}</span>
-              {qState && (
-                <span className="text-xs text-ink-secondary">
-                  {MASTERY_LABELS[qState.masteryState]}
-                  {qState.dueDate ? ` · Next ${qState.dueDate}` : ""}
-                </span>
-              )}
-              <div className="ml-auto flex items-center gap-1">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setEditingId(isEditing ? null : a.id)}
-                >
-                  {isEditing ? "Cancel" : "Edit"}
-                </Button>
-                {confirmDeleteId === a.id ? (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => {
-                        model.onDeleteAttempt(a.id);
-                        setConfirmDeleteId(null);
-                      }}
-                    >
-                      Confirm delete
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setConfirmDeleteId(null)}>
-                      Keep
-                    </Button>
-                  </>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label="Delete attempt"
-                    onClick={() => setConfirmDeleteId(a.id)}
-                  >
-                    <Trash2 size={14} />
-                  </Button>
-                )}
-              </div>
-            </div>
-            {a.assistance !== undefined && <p>Assistance {a.assistance}</p>}
-            {a.mode && a.mode !== "full_solve" && <p>Mode · {a.mode}</p>}
-            {a.gaveUp && <p>Gave up without viewing a solution</p>}
-            {a.tags?.length ? <p>Mistakes · {a.tags.join(", ")}</p> : null}
-            {a.note && <p>Note · {a.note}</p>}
-            {a.reflection && <p>Reflection · {a.reflection}</p>}
-            {qState && <p className="text-xs text-ink-secondary">{qState.explanation}</p>}
-            {isEditing && (
-              <form
-                className="session-row pt-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const fd = new FormData(e.currentTarget);
-                  const outcome = String(fd.get("outcome")) as AttemptOutcome;
-                  const assistanceRaw = String(fd.get("assistance"));
-                  setLastEdit({ attemptId: a.id, previous: a });
-                  model.onUpdateAttempt(a.id, {
-                    outcome,
-                    assistance: assistanceRaw === "" ? undefined : Number(assistanceRaw),
-                    editedAt: new Date().toISOString(),
-                  });
-                  setEditingId(null);
-                }}
-              >
-                <select name="outcome" defaultValue={a.outcome} aria-label="Corrected outcome">
-                  {ATTEMPT_OUTCOMES.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  name="assistance"
-                  defaultValue={a.assistance === undefined ? "" : String(a.assistance)}
-                  aria-label="Corrected assistance"
-                >
-                  <option value="">No assistance</option>
-                  {[0, 1, 2, 3, 4].map((lvl) => (
-                    <option key={lvl} value={lvl}>
-                      Help {lvl}
-                    </option>
-                  ))}
-                </select>
-                <Button size="sm" type="submit">
-                  Save
-                </Button>
-              </form>
-            )}
-          </div>
-        );
-      })}
-      {deletedAttempts.map((a) => (
-        <div key={a.id} className="session-row border-t border-border pt-2 text-xs text-ink-secondary">
-          <span>Deleted attempt on {title(a.questionId)}</span>
-          <Button size="sm" variant="ghost" onClick={() => model.onRestoreAttempt(a.id)}>
-            <RotateCcw size={12} /> Undo delete
-          </Button>
-        </div>
-      ))}
-      {s.skips.map((skip, i) => (
-        <div key={i} className="session-row">
-          <strong>{title(skip.question)}</strong> Skipped at {clock(skip.duration)} · {skip.to}
-        </div>
-      ))}
-    </section>
-  );
-}
-
 type PiPWindow = Window & {
   documentPictureInPicture?: {
     requestWindow: (options: { width: number; height: number }) => Promise<Window>;
@@ -578,7 +398,25 @@ export function SessionWorkspace({ model, screen }: { model: Workspace; screen: 
   const [focus, setFocus] = useState(false);
   const [companion, setCompanion] = useState<Window | null>(null);
   const [companionError, setCompanionError] = useState("");
+  const prevActiveIdRef = useRef<string | null>(active?.id ?? null);
+  const [liveEndedSessionId, setLiveEndedSessionId] = useState<string | null>(null);
   const view = screen === "Solve" && !active ? "History" : screen;
+
+  useEffect(() => {
+    const prevId = prevActiveIdRef.current;
+    const nextId = active?.id ?? null;
+    if (
+      prevId &&
+      !nextId &&
+      screen === "Solve" &&
+      typeof document !== "undefined" &&
+      document.hasFocus() &&
+      history.some((s) => s.id === prevId)
+    ) {
+      setLiveEndedSessionId(prevId);
+    }
+    prevActiveIdRef.current = nextId;
+  }, [active?.id, history, screen]);
 
   useEffect(() => {
     if (!companion) return;
@@ -710,8 +548,14 @@ export function SessionWorkspace({ model, screen }: { model: Workspace; screen: 
                 {history
                   .slice()
                   .reverse()
-                  .map((s) => (
-                    <Summary key={s.id} session={s} model={model} />
+                  .map((s, idx) => (
+                    <SessionSummary
+                      key={s.id}
+                      session={s}
+                      model={model}
+                      liveEndedSessionId={liveEndedSessionId}
+                      isLatest={idx === 0}
+                    />
                   ))}
               </>
             )}
