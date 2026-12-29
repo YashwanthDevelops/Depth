@@ -169,6 +169,23 @@ body {
   }
 }
 
+@keyframes roadmap-trace-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="Reduced"]) .roadmap-trace-overlay {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 0;
+    animation: roadmap-trace-draw 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
 :root[data-motion="Reduced"] *,
 :root[data-motion="Reduced"] *::before,
 :root[data-motion="Reduced"] *::after {
@@ -245,4 +262,69 @@ button.session-item { justify-content: space-between; }
 .session-ui [aria-pressed="true"], .session-ui [aria-current="true"] {
   color: var(--color-accent);
   border-color: var(--color-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="Reduced"]) .milestone-ring-animate {
+    animation: milestone-ring-fill 460ms cubic-bezier(0.22, 0.8, 0.24, 1) both;
+  }
+
+  :root:not([data-motion="Reduced"]) .milestone-check-animate {
+    animation: milestone-check-reveal 460ms cubic-bezier(0.22, 0.8, 0.24, 1) both;
+  }
+
+  :root:not([data-motion="Reduced"]) .milestone-next-animate {
+    animation: milestone-next-trace 460ms cubic-bezier(0.22, 0.8, 0.24, 1) both;
+  }
+
+  :root:not([data-motion="Reduced"]) .milestone-next-tile-animate {
+    animation: milestone-next-tile 460ms cubic-bezier(0.22, 0.8, 0.24, 1) both;
+  }
+}
+
+@keyframes milestone-ring-fill {
+  0% {
+    stroke-dashoffset: 106.81;
+  }
+  65%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes milestone-check-reveal {
+  0%,
+  48% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes milestone-next-trace {
+  0%,
+  55% {
+    opacity: 0.2;
+    stroke-dashoffset: 28;
+  }
+  100% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes milestone-next-tile {
+  0%,
+  65% {
+    border-color: var(--color-border);
+  }
+  82% {
+    border-color: var(--color-status-independent);
+  }
+  100% {
+    border-color: var(--color-border);
+  }
 }

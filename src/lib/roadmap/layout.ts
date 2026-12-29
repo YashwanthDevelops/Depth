@@ -115,6 +115,7 @@ export interface SubtopicNodeData extends NodeProgressOverlayData {
 
 export interface RoadmapEdgeData extends Record<string, unknown> {
   traceState: EdgeTraceState;
+  traceKey?: string | null;
   progressState?: EdgeProgressState;
   isSelectedPath?: boolean;
   expansionMuted?: boolean;

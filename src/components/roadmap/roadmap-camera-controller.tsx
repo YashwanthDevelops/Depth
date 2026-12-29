@@ -13,6 +13,15 @@ import {
   useStore,
 } from "@xyflow/react";
 import {
+  BRANCH_INSPECTION_ENTRANCE_MS,
+  computeMinimalRevealViewport,
+  createInspectionCameraState,
+  onInspectionBranchSelected,
+  onInspectionClosed,
+  onInspectionManualCameraInput,
+  type InspectionCameraState,
+} from "@/lib/roadmap/branch-inspection";
+import {
   computeBranchRevealViewport,
   type GraphRectBounds,
 } from "@/lib/roadmap/expansion";
@@ -105,6 +114,8 @@ interface RoadmapCameraControllerProps {
   viewMode: RoadmapViewMode;
   activeLayout: RoadmapLayoutResult;
   currentTopicTarget: CurrentTopicTarget | null;
+  selectedNodeId: string | null;
+  manualCameraInputSeq: number;
   branchCameraRequest: BranchCameraRequest | null;
   expandedTopicIds: ReadonlySet<string>;
   attemptsHydrated: boolean;
@@ -125,6 +136,8 @@ export function RoadmapCameraController({
   viewMode,
   activeLayout,
   currentTopicTarget,
+  selectedNodeId,
+  manualCameraInputSeq,
   branchCameraRequest,
   expandedTopicIds,
   attemptsHydrated,
@@ -153,6 +166,9 @@ export function RoadmapCameraController({
   const zoomedInForSeqRef = useRef<number>(0);
   const pendingPanTargetRef = useRef<CanvasViewport | null>(null);
   const panSeqRef = useRef(0);
+  const inspectionCameraRef = useRef<InspectionCameraState>(createInspectionCameraState());
+  const previousSelectedNodeIdRef = useRef<string | null>(null);
+  const previousManualInputSeqRef = useRef<number>(manualCameraInputSeq);
 
   const { savedViewportState, viewportHydrated, commitViewport } = viewportPersistence;
 
@@ -181,6 +197,9 @@ export function RoadmapCameraController({
 
   const handlePan = useCallback(
     (direction: PanDirection, stepPx: number = BUTTON_PAN_STEP_PX) => {
+      inspectionCameraRef.current = onInspectionManualCameraInput(
+        inspectionCameraRef.current,
+      );
       const baseViewport = pendingPanTargetRef.current ?? getViewport();
       const nextViewport = computePannedViewport(baseViewport, direction, stepPx);
       pendingPanTargetRef.current = nextViewport;
@@ -200,6 +219,9 @@ export function RoadmapCameraController({
   );
 
   const handleZoomIn = useCallback(() => {
+    inspectionCameraRef.current = onInspectionManualCameraInput(
+      inspectionCameraRef.current,
+    );
     pendingPanTargetRef.current = null;
     const targetZoom = computeSteppedZoom(getZoom(), "in");
     const duration = prefersReducedMotion ? 0 : 160;
@@ -207,6 +229,9 @@ export function RoadmapCameraController({
   }, [commitAfterCameraMove, getZoom, prefersReducedMotion, viewMode, zoomTo]);
 
   const handleZoomOut = useCallback(() => {
+    inspectionCameraRef.current = onInspectionManualCameraInput(
+      inspectionCameraRef.current,
+    );
     pendingPanTargetRef.current = null;
     const targetZoom = computeSteppedZoom(getZoom(), "out");
     const duration = prefersReducedMotion ? 0 : 160;
@@ -214,6 +239,9 @@ export function RoadmapCameraController({
   }, [commitAfterCameraMove, getZoom, prefersReducedMotion, viewMode, zoomTo]);
 
   const handleFitView = useCallback(() => {
+    inspectionCameraRef.current = onInspectionManualCameraInput(
+      inspectionCameraRef.current,
+    );
     pendingPanTargetRef.current = null;
     const duration = prefersReducedMotion ? 0 : 200;
     commitAfterCameraMove(
@@ -226,6 +254,9 @@ export function RoadmapCameraController({
     if (!currentTopicTarget) {
       return;
     }
+    inspectionCameraRef.current = onInspectionManualCameraInput(
+      inspectionCameraRef.current,
+    );
     pendingPanTargetRef.current = null;
     const duration = prefersReducedMotion ? 0 : 220;
     commitAfterCameraMove(
@@ -355,6 +386,103 @@ export function RoadmapCameraController({
     fitView,
     prefersReducedMotion,
     savedViewportState,
+    setViewport,
+    viewMode,
+  ]);
+
+  // Track user-initiated pointer/wheel camera moves during branch inspection
+  useEffect(() => {
+    if (manualCameraInputSeq === previousManualInputSeqRef.current) {
+      return;
+    }
+    previousManualInputSeqRef.current = manualCameraInputSeq;
+    inspectionCameraRef.current = onInspectionManualCameraInput(
+      inspectionCameraRef.current,
+    );
+  }, [manualCameraInputSeq]);
+
+  // Branch inspection: pan only when obscured, and restore camera on close if not manually interrupted
+  useEffect(() => {
+    if (!didApplyInitialViewportRef.current) {
+      return;
+    }
+    const previousSelectedNodeId = previousSelectedNodeIdRef.current;
+    if (previousSelectedNodeId === selectedNodeId) {
+      return;
+    }
+    previousSelectedNodeIdRef.current = selectedNodeId;
+
+    if (!selectedNodeId) {
+      const { restoreViewport, nextState } = onInspectionClosed(
+        inspectionCameraRef.current,
+      );
+      inspectionCameraRef.current = nextState;
+      if (restoreViewport) {
+        const duration = prefersReducedMotion ? 0 : BRANCH_INSPECTION_ENTRANCE_MS;
+        commitAfterCameraMove(
+          viewMode,
+          setViewport(restoreViewport, { duration }),
+          restoreViewport,
+        );
+      }
+      return;
+    }
+
+    const selectedNode = activeLayout.nodes.find((node) => node.id === selectedNodeId);
+    if (!selectedNode) {
+      return;
+    }
+
+    const frameId = requestAnimationFrame(() => {
+      const canvasRect = canvasRef.current?.getBoundingClientRect();
+      const canvasSize = {
+        width: canvasRect?.width ?? 0,
+        height: canvasRect?.height ?? 0,
+      };
+      const nodeWidth =
+        selectedNode.initialWidth ??
+        (isSubtopicFlowNode(selectedNode) ? SUBTOPIC_NODE_WIDTH : TOPIC_NODE_WIDTH);
+      const nodeHeight =
+        selectedNode.initialHeight ??
+        (isSubtopicFlowNode(selectedNode) ? SUBTOPIC_NODE_HEIGHT : TOPIC_NODE_HEIGHT);
+      const currentViewport = getViewport();
+      const reveal = computeMinimalRevealViewport({
+        viewport: currentViewport,
+        nodeBounds: {
+          minX: selectedNode.position.x,
+          minY: selectedNode.position.y,
+          maxX: selectedNode.position.x + nodeWidth,
+          maxY: selectedNode.position.y + nodeHeight,
+        },
+        canvasSize,
+      });
+
+      inspectionCameraRef.current = onInspectionBranchSelected(
+        inspectionCameraRef.current,
+        {
+          currentViewport,
+          didAutoPan: reveal.didPan,
+        },
+      );
+
+      if (reveal.didPan && !areViewportsEqual(currentViewport, reveal.viewport)) {
+        const duration = prefersReducedMotion ? 0 : BRANCH_INSPECTION_ENTRANCE_MS;
+        commitAfterCameraMove(
+          viewMode,
+          setViewport(reveal.viewport, { duration }),
+          reveal.viewport,
+        );
+      }
+    });
+
+    return () => cancelAnimationFrame(frameId);
+  }, [
+    activeLayout.nodes,
+    canvasRef,
+    commitAfterCameraMove,
+    getViewport,
+    prefersReducedMotion,
+    selectedNodeId,
     setViewport,
     viewMode,
   ]);

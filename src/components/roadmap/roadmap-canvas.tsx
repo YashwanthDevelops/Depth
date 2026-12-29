@@ -424,6 +424,7 @@ export function RoadmapCanvas({
     useState<RoadmapLayoutResult | null>(null);
   const [branchCameraRequest, setBranchCameraRequest] =
     useState<BranchCameraRequest | null>(null);
+  const [manualCameraInputSeq, setManualCameraInputSeq] = useState(0);
 
   const prefersReducedMotion = usePrefersReducedMotion();
   const canvasRef = useRef<HTMLDivElement | null>(null);
@@ -650,7 +651,16 @@ export function RoadmapCanvas({
     hoveredNodeId && nodeTopicIdById.has(hoveredNodeId) ? hoveredNodeId : null;
   const activeFocusedNodeId =
     focusedNodeId && nodeTopicIdById.has(focusedNodeId) ? focusedNodeId : null;
-  const tracedRawNodeId = activeHoveredNodeId ?? activeFocusedNodeId;
+  const activeSelectedNodeId =
+    hasExactSelectedSubtopicNode && selectedSubtopicNodeId
+      ? selectedSubtopicNodeId
+      : viewMode === "study-path" && effectiveSelectedStepId && nodeTopicIdById.has(effectiveSelectedStepId)
+        ? effectiveSelectedStepId
+        : selectedTopicId && nodeTopicIdById.has(selectedTopicId)
+          ? selectedTopicId
+          : null;
+  const tracedRawNodeId =
+    activeHoveredNodeId ?? activeFocusedNodeId ?? activeSelectedNodeId;
 
   const activeTrace = useMemo<ActiveTrace>(() => {
     const tracedParentNodeId =
@@ -822,7 +832,7 @@ export function RoadmapCanvas({
           }
         }
 
-        return styleRoadmapEdge(
+        const styledEdge = styleRoadmapEdge(
           edge,
           edgeKind,
           traceState,
@@ -830,6 +840,15 @@ export function RoadmapCanvas({
           isSelectedPath,
           isExpansionMuted,
         );
+        return {
+          ...styledEdge,
+          data: styledEdge.data
+            ? {
+                ...styledEdge.data,
+                traceKey: activeTrace.activeBranchNodeId,
+              }
+            : styledEdge.data,
+        };
       }),
     [
       activeLayout.edges,
@@ -1241,6 +1260,11 @@ export function RoadmapCanvas({
             onNodeClick={handleNodeClick}
             onNodeMouseEnter={handleNodeMouseEnter}
             onNodeMouseLeave={handleNodeMouseLeave}
+            onMoveStart={(event) => {
+              if (event) {
+                setManualCameraInputSeq((seq) => seq + 1);
+              }
+            }}
             onMoveEnd={handleMoveEnd}
             onPaneClick={handleClearSelection}
             nodesDraggable={false}
@@ -1256,6 +1280,8 @@ export function RoadmapCanvas({
               viewMode={viewMode}
               activeLayout={activeLayout}
               currentTopicTarget={currentTopicTarget}
+              selectedNodeId={activeSelectedNodeId}
+              manualCameraInputSeq={manualCameraInputSeq}
               branchCameraRequest={branchCameraRequest}
               expandedTopicIds={expandedTopicIds}
               attemptsHydrated={attemptsHydrated}

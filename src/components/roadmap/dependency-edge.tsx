@@ -58,10 +58,12 @@ export function DependencyEdge({
   })[0];
 
   const traceState = data?.traceState ?? "idle";
+  const traceKey = data?.traceKey ?? "";
   const progressState = data?.progressState ?? "unvisited";
   const isSelectedPath = data?.isSelectedPath ?? false;
   const isExpansionMuted = data?.expansionMuted ?? false;
   const edgeKind = data?.edgeKind ?? "prerequisite";
+  const shouldTraceDraw = traceState === "traced" || isSelectedPath;
 
   return (
     <g
@@ -69,6 +71,7 @@ export function DependencyEdge({
       data-source={source}
       data-target={target}
       data-trace-state={traceState}
+      data-trace-key={traceKey}
       data-progress-state={progressState}
       data-selected-path={isSelectedPath ? "true" : "false"}
       data-expansion-muted={isExpansionMuted ? "true" : "false"}
@@ -81,6 +84,20 @@ export function DependencyEdge({
         style={style}
         interactionWidth={0}
       />
+      {shouldTraceDraw && (
+        <path
+          key={`${id}:${traceKey || "selected"}`}
+          d={path}
+          pathLength={1}
+          fill="none"
+          stroke={typeof style?.stroke === "string" ? style.stroke : "#7FA2D6"}
+          strokeWidth={typeof style?.strokeWidth === "number" ? style.strokeWidth : 2.25}
+          strokeLinecap="round"
+          className="roadmap-trace-overlay pointer-events-none"
+          data-testid={`roadmap-edge-trace-${id}`}
+          data-trace-duration="320"
+        />
+      )}
     </g>
   );
 }
