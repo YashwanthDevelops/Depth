@@ -21,7 +21,7 @@ import {
   type WorkloadSegmentKind,
 } from "@/lib/planner/agenda";
 import type { DaySummary } from "@/lib/planner/plan-engine";
-import type { PlannedTask } from "@/lib/planner/types";
+import type { CalendarViewMode, PlannedTask } from "@/lib/planner/types";
 
 const SEGMENT_COLORS: Record<WorkloadSegmentKind, string> = {
   review: "bg-status-due",
@@ -45,6 +45,7 @@ const PHASE_LABELS: Record<1 | 2 | 3, string> = {
 interface WeeklyAgendaDeskProps {
   todayKey: string;
   selectedDayKey: string;
+  rangeMode?: CalendarViewMode;
   daySummaries: readonly DaySummary[];
   selectedTaskIds: readonly string[];
   dayMoveTarget: Record<string, string>;
@@ -63,6 +64,7 @@ interface WeeklyAgendaDeskProps {
 export function WeeklyAgendaDesk({
   todayKey,
   selectedDayKey,
+  rangeMode = "weekly",
   daySummaries,
   selectedTaskIds,
   dayMoveTarget,
@@ -137,7 +139,13 @@ export function WeeklyAgendaDesk({
           className="border-b border-border bg-canvas/35 lg:border-r lg:border-b-0"
         >
           <div className="flex items-center justify-between border-b border-border px-3.5 py-2">
-            <h2 className="text-xs font-semibold text-ink-primary">Weekly workload</h2>
+            <h2 className="text-xs font-semibold text-ink-primary">
+              {rangeMode === "daily"
+                ? "Daily workload"
+                : rangeMode === "monthly"
+                  ? "Monthly workload"
+                  : "Weekly workload"}
+            </h2>
             <span className="font-mono text-[11px] text-ink-secondary tabular-nums">
               {formatExactDuration(
                 bars.reduce((sum, bar) => sum + bar.totalMinutes, 0),
@@ -146,7 +154,11 @@ export function WeeklyAgendaDesk({
             </span>
           </div>
 
-          <div role="list" aria-label="Weekday workload rows">
+          <div
+            role="list"
+            aria-label="Weekday workload rows"
+            className={rangeMode === "monthly" ? "max-h-[480px] overflow-y-auto" : ""}
+          >
             {daySummaries.map((summary, idx) => {
               const bar = bars[idx]!;
               const isSelected = summary.dayKey === selectedSummary.dayKey;

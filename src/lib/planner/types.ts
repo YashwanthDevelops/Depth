@@ -16,6 +16,7 @@ export type LegacyHistoryChoice = "archive_clean" | "include_history";
 export type DeadlinePolicy = "extend_deadline" | "keep_deadline";
 export type DayOverrideKind = "normal" | "holiday" | "rest" | "extra_time" | "custom";
 export type CalendarViewMode = "daily" | "weekly" | "monthly";
+export type PlannerPresentationMode = "agenda" | "calendar" | "workload";
 export type LandingPageId =
   | "today"
   | "roadmap"
@@ -119,6 +120,8 @@ export interface PreparationPreferences {
   defaultLandingPage: LandingPageId;
   legacyHistoryChoice: LegacyHistoryChoice;
   calendarView: CalendarViewMode;
+  plannerPresentation: PlannerPresentationMode;
+  plannerSelectedDate?: string;
   mockDurationMinutes: number;
   mockPauseAllowed?: boolean;
 }
@@ -242,6 +245,7 @@ export function createDefaultPreparationPreferences(todayKey: string): Preparati
     defaultLandingPage: "today",
     legacyHistoryChoice: "archive_clean",
     calendarView: "weekly",
+    plannerPresentation: "agenda",
     mockDurationMinutes: DEFAULT_MOCK_DURATION_MINUTES,
     mockPauseAllowed: false,
   };
@@ -274,6 +278,11 @@ const VALID_OVERRIDE_KINDS: readonly DayOverrideKind[] = [
   "custom",
 ];
 const VALID_CALENDAR_VIEWS: readonly CalendarViewMode[] = ["daily", "weekly", "monthly"];
+const VALID_PLANNER_PRESENTATIONS: readonly PlannerPresentationMode[] = [
+  "agenda",
+  "calendar",
+  "workload",
+];
 const VALID_LANDING_PAGES: readonly LandingPageId[] = [
   "today",
   "roadmap",
@@ -377,6 +386,14 @@ export function sanitizePreparationPreferences(
     calendarView: VALID_CALENDAR_VIEWS.includes(raw.calendarView as CalendarViewMode)
       ? (raw.calendarView as CalendarViewMode)
       : defaults.calendarView,
+    plannerPresentation: VALID_PLANNER_PRESENTATIONS.includes(
+      raw.plannerPresentation as PlannerPresentationMode,
+    )
+      ? (raw.plannerPresentation as PlannerPresentationMode)
+      : defaults.plannerPresentation,
+    ...(isDayKey(raw.plannerSelectedDate)
+      ? { plannerSelectedDate: raw.plannerSelectedDate }
+      : {}),
     mockDurationMinutes: clampMockDuration(raw.mockDurationMinutes, defaults.mockDurationMinutes),
     mockPauseAllowed: typeof raw.mockPauseAllowed === "boolean" ? raw.mockPauseAllowed : false,
   };

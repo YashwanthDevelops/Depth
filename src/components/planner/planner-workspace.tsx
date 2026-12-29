@@ -1,7 +1,8 @@
 "use client";
 
 import { WeeklyAgendaDesk } from "./weekly-agenda-desk";
-import { useMemo, useState, type DragEvent } from "react";
+import { PlannerWorkloadView } from "./planner-workload-view";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -35,10 +36,15 @@ import {
 import {
   computeDaySummary,
   computeMilestones,
-  getWeekStartKey,
   getWeeklyBufferSummary,
   type SessionDurationLike,
 } from "@/lib/planner/plan-engine";
+import {
+  formatPlannerRangeLabel,
+  getPlannerVisibleDays,
+  isSameMonth,
+  shiftPlannerDate,
+} from "@/lib/planner/views";
 import type {
   CalendarViewMode,
   CycleBudgetConfig,
@@ -49,6 +55,7 @@ import type {
   LandingPageId,
   LegacyHistoryChoice,
   PlannedTask,
+  PlannerPresentationMode,
   PlannerState,
   PreparationPreferences,
 } from "@/lib/planner/types";
@@ -159,8 +166,16 @@ export function PlannerWorkspace({
   onApplyRecoveryOption,
   onUndo,
 }: PlannerWorkspaceProps) {
-  const [viewMode, setViewMode] = useState<CalendarViewMode>(plannerState.preferences.calendarView || "weekly");
-  const [anchorDate, setAnchorDate] = useState(todayKey);
+  const [viewMode, setViewMode] = useState<CalendarViewMode>(
+    plannerState.preferences.calendarView || "weekly",
+  );
+  const [presentationMode, setPresentationMode] = useState<PlannerPresentationMode>(
+    plannerState.preferences.plannerPresentation || "agenda",
+  );
+  const [anchorDate, setAnchorDate] = useState(
+    plannerState.preferences.plannerSelectedDate || todayKey,
+  );
+  const syncedHydratedRef = useRef(false);
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
   const [bulkTargetDate, setBulkTargetDate] = useState(addStudyDays(todayKey, 1));
   const [activeTab, setActiveTab] = useState<"calendar" | "availability" | "milestones">("calendar");
@@ -172,22 +187,122 @@ export function PlannerWorkspace({
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dayMoveTarget, setDayMoveTarget] = useState<Record<string, string>>({});
 
+  useEffect(() => {
+    if (!hydrated || syncedHydratedRef.current) return;
+    syncedHydratedRef.current = true;
+    setViewMode(plannerState.preferences.calendarView || "weekly");
+    setPresentationMode(plannerState.preferences.plannerPresentation || "agenda");
+    if (plannerState.preferences.plannerSelectedDate) {
+      setAnchorDate(plannerState.preferences.plannerSelectedDate);
+    }
+  }, [
+    hydrated,
+    plannerState.preferences.calendarView,
+    plannerState.preferences.plannerPresentation,
+    plannerState.preferences.plannerSelectedDate,
+  ]);
+
+  const selectRangeMode = useCallback(
+    (mode: CalendarViewMode) => {
+      setViewMode(mode);
+      onUpdatePreferences({ calendarView: mode });
+    },
+    [onUpdatePreferences],
+  );
+
+  const selectPresentationMode = useCallback(
+    (mode: PlannerPresentationMode) => {
+      setPresentationMode(mode);
+      onUpdatePreferences({ plannerPresentation: mode });
+    },
+    [onUpdatePreferences],
+  );
+
+  const selectAnchorDate = useCallback(
+    (nextDate: string) => {
+      setAnchorDate(nextDate);
+      onUpdatePreferences({ plannerSelectedDate: nextDate });
+    },
+    [onUpdatePreferences],
+  );
+
+  const shiftAnchor = useCallback(
+    (direction: -1 | 1) => {
+      setAnchorDate((prev) => {
+        const next = shiftPlannerDate(prev, viewMode, direction);
+        onUpdatePreferences({ plannerSelectedDate: next });
+        return next;
+      });
+    },
+    [onUpdatePreferences, viewMode],
+  );
+
   const cycle = plannerState.activeCycle;
 
-  const visibleDays = useMemo(() => {
-    if (viewMode === "daily") {
-      return [anchorDate];
-    }
-    if (viewMode === "weekly") {
-      const start = getWeekStartKey(anchorDate);
-      return Array.from({ length: 7 }, (_, i) => addStudyDays(start, i));
-    }
-    // Monthly: 30-day grid starting from week start of month's 1st
-    const [y, m] = anchorDate.split("-").map(Number);
-    const firstOfMonth = `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-01`;
-    const gridStart = getWeekStartKey(firstOfMonth);
-    return Array.from({ length: 35 }, (_, i) => addStudyDays(gridStart, i));
-  }, [anchorDate, viewMode]);
+  useEffect(() => {
+    if (!hydrated || !cycle || activeTab !== "calendar") return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      let handled = true;
+      if (key === "1") {
+        selectPresentationMode("agenda");
+      } else if (key === "2") {
+        selectPresentationMode("calendar");
+      } else if (key === "3") {
+        selectPresentationMode("workload");
+      } else if (key === "d") {
+        selectRangeMode("daily");
+      } else if (key === "w") {
+        selectRangeMode("weekly");
+      } else if (key === "m" && event.shiftKey) {
+        selectRangeMode("monthly");
+      } else if (event.key === "[") {
+        shiftAnchor(-1);
+      } else if (event.key === "]") {
+        shiftAnchor(1);
+      } else if (key === "t") {
+        selectAnchorDate(todayKey);
+      } else {
+        handled = false;
+      }
+      if (handled) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
+  }, [
+    activeTab,
+    cycle,
+    hydrated,
+    selectAnchorDate,
+    selectPresentationMode,
+    selectRangeMode,
+    shiftAnchor,
+    todayKey,
+  ]);
+
+  const visibleDays = useMemo(
+    () => getPlannerVisibleDays(anchorDate, viewMode),
+    [anchorDate, viewMode],
+  );
+
+  const rangeLabel = useMemo(
+    () => formatPlannerRangeLabel(anchorDate, viewMode),
+    [anchorDate, viewMode],
+  );
 
   const weekSummary = useMemo(
     () => (cycle ? getWeeklyBufferSummary(cycle, anchorDate) : null),
@@ -290,11 +405,6 @@ export function PlannerWorkspace({
 
   const cycleDaysRemaining = diffStudyDays(todayKey, cycle.targetEndDate);
   const isCycleAtEnd = cycleDaysRemaining <= 0 || cycle.status === "completed";
-
-  const shiftAnchor = (direction: -1 | 1) => {
-    const delta = viewMode === "daily" ? 1 : viewMode === "weekly" ? 7 : 30;
-    setAnchorDate((prev) => addStudyDays(prev, direction * delta));
-  };
 
   const toggleSelectTask = (taskId: string) => {
     setSelectedTaskIds((prev) =>
@@ -488,23 +598,64 @@ export function PlannerWorkspace({
 
         {activeTab === "calendar" && (
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center rounded-control border border-border bg-surface p-0.5">
-              {(["daily", "weekly", "monthly"] as const).map((mode) => (
+            {/* Presentation switcher: Agenda / Calendar / Workload */}
+            <div
+              role="group"
+              aria-label="Planner presentation"
+              className="flex items-center rounded-control border border-border bg-surface p-0.5"
+            >
+              {(
+                [
+                  { id: "agenda", label: "Agenda", shortcut: "1" },
+                  { id: "calendar", label: "Calendar", shortcut: "2" },
+                  { id: "workload", label: "Workload", shortcut: "3" },
+                ] as const
+              ).map(({ id, label, shortcut }) => (
                 <button
-                  key={mode}
+                  key={id}
                   type="button"
-                  data-testid={`planner-view-${mode}`}
-                  onClick={() => {
-                    setViewMode(mode);
-                    onUpdatePreferences({ calendarView: mode });
-                  }}
-                  className={`rounded-control px-2 py-0.5 text-[11px] font-medium capitalize ${
-                    viewMode === mode
+                  aria-pressed={presentationMode === id}
+                  title={`${label} (${shortcut})`}
+                  data-testid={`planner-presentation-${id}`}
+                  onClick={() => selectPresentationMode(id)}
+                  className={`rounded-control px-2 py-0.5 text-[11px] font-medium ${
+                    presentationMode === id
                       ? "bg-accent text-accent-foreground"
                       : "text-ink-secondary hover:text-ink-primary"
                   }`}
                 >
-                  {mode}
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {/* Independent date range switcher: Day / Week / Month */}
+            <div
+              role="group"
+              aria-label="Date range"
+              className="flex items-center rounded-control border border-border bg-surface p-0.5"
+            >
+              {(
+                [
+                  { id: "daily", label: "Day", shortcut: "D" },
+                  { id: "weekly", label: "Week", shortcut: "W" },
+                  { id: "monthly", label: "Month", shortcut: "Shift+M" },
+                ] as const
+              ).map(({ id, label, shortcut }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={viewMode === id}
+                  title={`${label} (${shortcut})`}
+                  data-testid={`planner-view-${id}`}
+                  onClick={() => selectRangeMode(id)}
+                  className={`rounded-control px-2 py-0.5 text-[11px] font-medium ${
+                    viewMode === id
+                      ? "bg-accent text-accent-foreground"
+                      : "text-ink-secondary hover:text-ink-primary"
+                  }`}
+                >
+                  {label}
                 </button>
               ))}
             </div>
@@ -513,12 +664,18 @@ export function PlannerWorkspace({
               <Button size="sm" variant="secondary" onClick={() => shiftAnchor(-1)} aria-label="Previous period">
                 <ArrowLeft className="h-3.5 w-3.5" />
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => setAnchorDate(todayKey)}>
+              <Button size="sm" variant="secondary" onClick={() => selectAnchorDate(todayKey)}>
                 Today
               </Button>
               <Button size="sm" variant="secondary" onClick={() => shiftAnchor(1)} aria-label="Next period">
                 <ArrowRight className="h-3.5 w-3.5" />
               </Button>
+              <span
+                data-testid="planner-range-label"
+                className="ml-1 font-mono text-[11px] font-medium text-ink-primary tabular-nums"
+              >
+                {rangeLabel}
+              </span>
             </div>
           </div>
         )}
@@ -597,16 +754,20 @@ export function PlannerWorkspace({
               </div>
             )}
 
-            {viewMode === "weekly" ? (
+            {presentationMode === "agenda" ? (
               <WeeklyAgendaDesk
                 todayKey={todayKey}
                 selectedDayKey={anchorDate}
-                daySummaries={visibleDays.map((dayKey) =>
+                rangeMode={viewMode}
+                daySummaries={(viewMode === "monthly"
+                  ? visibleDays.filter((dayKey) => isSameMonth(dayKey, anchorDate))
+                  : visibleDays
+                ).map((dayKey) =>
                   computeDaySummary({ cycle, dayKey, sessions, minutesByDay, nowMs, studyDayConfig })
                 )}
                 selectedTaskIds={selectedTaskIds}
                 dayMoveTarget={dayMoveTarget}
-                onSelectDay={setAnchorDate}
+                onSelectDay={selectAnchorDate}
                 onToggleSelectTask={toggleSelectTask}
                 onToggleSelectGroup={(ids) => setSelectedTaskIds((prev) =>
                   ids.every((id) => prev.includes(id))
@@ -626,7 +787,26 @@ export function PlannerWorkspace({
                 }
                 onMoveDayTasks={onMoveDayTasks}
               />
+            ) : presentationMode === "workload" ? (
+              <PlannerWorkloadView
+                todayKey={todayKey}
+                selectedDayKey={anchorDate}
+                rangeMode={viewMode}
+                daySummaries={visibleDays.map((dayKey) =>
+                  computeDaySummary({ cycle, dayKey, sessions, minutesByDay, nowMs, studyDayConfig })
+                )}
+                onSelectDay={selectAnchorDate}
+                onDropOnDay={handleDropOnDay}
+              />
             ) : (
+            <div data-testid="planner-calendar-view" className="space-y-1.5">
+              {viewMode !== "daily" && (
+                <div className="hidden grid-cols-7 gap-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-ink-muted xl:grid">
+                  {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
+                    <span key={day}>{day}</span>
+                  ))}
+                </div>
+              )}
             <div className={viewMode === "daily"
               ? "grid grid-cols-1 gap-3"
               : "grid grid-cols-2 gap-2 md:grid-cols-5 xl:grid-cols-7"
@@ -634,21 +814,42 @@ export function PlannerWorkspace({
               {visibleDays.map((dayKey) => {
                 const summary = computeDaySummary({ cycle, dayKey, sessions, minutesByDay, nowMs, studyDayConfig });
                 const isToday = dayKey === todayKey;
+                const isSelected = dayKey === anchorDate;
+                const inCurrentMonth = viewMode !== "monthly" || isSameMonth(dayKey, anchorDate);
 
                 return (
                   <div
                     key={dayKey}
                     data-testid={`planner-day-${dayKey}`}
+                    data-selected={isSelected ? "true" : "false"}
+                    data-rest={
+                      !summary.isPaused &&
+                      summary.capacityMinutes === 0 &&
+                      summary.scheduledTotalMinutes === 0
+                        ? "true"
+                        : "false"
+                    }
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={(e) => handleDropOnDay(e, dayKey)}
-                    className={`flex min-h-[140px] flex-col rounded-card border bg-surface p-2.5 ${
-                      isToday ? "border-accent ring-1 ring-accent/30" : "border-border"
-                    }`}
+                    className={`flex min-h-[140px] flex-col rounded-card border bg-surface p-2.5 transition-colors ${
+                      isSelected
+                        ? "border-status-due ring-1 ring-status-due/40"
+                        : isToday
+                          ? "border-accent ring-1 ring-accent/30"
+                          : "border-border"
+                    } ${!inCurrentMonth ? "opacity-55" : ""}`}
                   >
                     <div className="flex items-start justify-between gap-1 border-b border-border pb-1.5">
-                      <div>
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => selectAnchorDate(dayKey)}
+                        className="min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-ink-primary"
+                      >
                         <div className="flex items-center gap-1">
-                          <span className="text-[11px] font-semibold text-ink-primary tabular-nums">
+                          <span className={`text-[11px] font-semibold tabular-nums ${
+                            isSelected ? "text-status-due" : "text-ink-primary"
+                          }`}>
                             {dayKey.slice(5)}
                           </span>
                           {isToday && (
@@ -666,7 +867,7 @@ export function PlannerWorkspace({
                           {" · "}
                           {summary.scheduledTotalMinutes}/{summary.capacityMinutes}m
                         </span>
-                      </div>
+                      </button>
                       {summary.overloaded && (
                         <AlertTriangle
                           className="h-3.5 w-3.5 shrink-0 text-warning"
@@ -836,6 +1037,7 @@ export function PlannerWorkspace({
                   </div>
                 );
               })}
+            </div>
             </div>
             )}
           </div>

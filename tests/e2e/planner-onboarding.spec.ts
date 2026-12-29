@@ -91,4 +91,66 @@ test.describe("preparation planner, calendar and onboarding", () => {
     await page.getByTestId("planner-tab-availability").click();
     await expect(page.getByTestId("weekday-minutes-sat")).toHaveValue("120");
   });
+
+  test("switches Day/Week/Month independently of Agenda/Calendar/Workload, preserves date, supports keyboard and reload", async ({
+    page,
+  }) => {
+    await page.clock.install({ time: new Date("2026-01-05T10:00:00Z") });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+
+    await page.getByTestId("begin-preparation-button").click();
+    await page.getByTestId("today-open-planner").click();
+    await expect(page.getByTestId("planner-workspace")).toBeVisible();
+
+    // Defaults to Weekly Agenda
+    await expect(page.getByTestId("planner-presentation-agenda")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("planner-view-weekly")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("planner-weekly-agenda")).toBeVisible();
+
+    // Select Thursday, Jan 8 (2026-01-08)
+    await page.getByTestId("planner-day-2026-01-08").getByRole("button").click();
+    await expect(page.getByTestId("planner-selected-day-panel").getByRole("heading")).toHaveText("Thursday, Jan 8");
+
+    // Switch presentation via clicks & keyboard while preserving 2026-01-08
+    await page.getByTestId("planner-presentation-calendar").click();
+    await expect(page.getByTestId("planner-calendar-view")).toBeVisible();
+    await expect(page.getByTestId("planner-day-2026-01-08")).toHaveAttribute("data-selected", "true");
+
+    await page.keyboard.press("3");
+    await expect(page.getByTestId("planner-workload-view")).toBeVisible();
+    await expect(page.getByTestId("planner-day-2026-01-08")).toHaveAttribute("data-selected", "true");
+    await expect(page.getByTestId("planner-workload-selected-summary")).toContainText("Thursday, Jan 8");
+
+    // Switch date range via keyboard (d -> Day, m -> Month, ] -> Feb 2026, [ -> Jan 2026)
+    await page.keyboard.press("d");
+    await expect(page.getByTestId("planner-view-daily")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("planner-range-label")).toHaveText("Thu, Jan 8, 2026");
+
+    await page.keyboard.press("Shift+M");
+    await expect(page.getByTestId("planner-view-monthly")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("planner-range-label")).toHaveText("January 2026");
+    await expect(page.getByTestId("planner-day-2026-01-08")).toHaveAttribute("data-selected", "true");
+
+    await page.keyboard.press("]");
+    await expect(page.getByTestId("planner-range-label")).toHaveText("February 2026");
+    await expect(page.getByTestId("planner-day-2026-02-08")).toHaveAttribute("data-selected", "true");
+
+    // Reload and verify chosen view (Monthly Workload) and selected date (2026-02-08) persist
+    await page.reload();
+    await page.getByTestId("today-open-planner").click();
+    await expect(page.getByTestId("planner-workspace")).toBeVisible();
+    await expect(page.getByTestId("planner-presentation-workload")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("planner-view-monthly")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("planner-range-label")).toHaveText("February 2026");
+    await expect(page.getByTestId("planner-day-2026-02-08")).toHaveAttribute("data-selected", "true");
+
+    // Switch back to Agenda via keyboard and verify mobile layout has no horizontal overflow
+    await page.keyboard.press("1");
+    await page.keyboard.press("w");
+    await expect(page.getByTestId("planner-weekly-agenda")).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const desk = page.getByTestId("planner-weekly-agenda");
+    await expect.poll(() => desk.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  });
 });
